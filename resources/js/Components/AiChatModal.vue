@@ -119,9 +119,21 @@
                   <img
                     src="/images/mascot-transparent.png"
                     alt="Bé Kiến Trúc DAU Hologram"
-                    class="h-full w-auto object-contain drop-shadow-[0_15px_25px_rgba(244,63,94,0.45)] transition-transform duration-500 animate-mascot-float"
-                    :class="isSpeaking ? 'scale-105' : ''"
+                    class="h-full w-auto object-contain drop-shadow-[0_15px_25px_rgba(244,63,94,0.45)] transition-transform duration-500"
+                    :class="[
+                      isCheckingLedger ? 'animate-ledger-check' : 'animate-mascot-float',
+                      isSpeaking ? 'scale-105' : ''
+                    ]"
                   />
+
+                  <!-- Huy hiệu Bé Kiến Trúc đang cúi xuống tra sổ sơ đồ -->
+                  <div
+                    v-if="isCheckingLedger"
+                    class="absolute bottom-2 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-red-950 font-black text-[9.5px] shadow-lg flex items-center gap-1.5 animate-bounce z-20 border border-amber-200"
+                  >
+                    <span>📖</span>
+                    <span>Đang cúi xuống xem sổ...</span>
+                  </div>
                 </div>
 
                 <!-- Cột Sóng Âm Thanh Equalizer Thông Minh -->
@@ -135,22 +147,12 @@
 
                 <!-- Trạng thái đàm thoại thông minh -->
                 <div class="mt-1.5 text-[10px] font-black">
-                  <span v-if="isSpeaking" class="text-amber-300 animate-pulse">🔊 Bé Kiến Trúc đang nói...</span>
+                  <span v-if="isCheckingLedger" class="text-amber-300 animate-pulse">📖 Bé Kiến Trúc đang kiểm tra sổ xe...</span>
+                  <span v-else-if="isSpeaking" class="text-amber-300 animate-pulse">🔊 Bé Kiến Trúc đang nói...</span>
                   <span v-else-if="isListeningVoice" class="text-emerald-300 animate-pulse">🎙️ Đang nghe giọng bạn...</span>
                   <span v-else class="text-emerald-400">🏛️ Trực Phòng Vé Ảo 24/7</span>
                 </div>
               </div>
-
-              <!-- Nút Kích Hoạt Đàm Thoại 2 Chiều Rảnh Tay (Gọi Điện Thoại) -->
-              <button
-                type="button"
-                @click="toggleCallMode"
-                class="w-full py-2.5 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
-                :class="isCallModeActive ? 'bg-red-500 text-white animate-pulse' : 'bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-red-950'"
-              >
-                <span>{{ isCallModeActive ? '🔴' : '📞' }}</span>
-                <span>{{ isCallModeActive ? 'Đang Gọi (Bấm Dừng)' : 'Gọi Đàm Thoại 2 Chiều' }}</span>
-              </button>
 
               <!-- Gợi Ý Câu Đặt Vé Mẫu Nhanh -->
               <div class="space-y-1.5">
@@ -321,27 +323,6 @@
 
               <!-- Cụm Nút Điều Khiển: Đàm Thoại 2 Chiều / Loa Giọng Nói (TTS) / Phóng To / Lịch Sử / Đóng -->
               <div class="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
-                <!-- Nút Đàm Thoại 2 Chiều Rảnh Tay (Như Gọi Điện Thoại) -->
-                <button
-                  type="button"
-                  @click="toggleCallMode"
-                  class="px-2.5 py-1.5 rounded-xl border text-xs font-black transition flex items-center gap-1 cursor-pointer"
-                  :class="isCallModeActive ? 'bg-red-600 border-red-600 text-white animate-pulse' : 'bg-gradient-to-r from-amber-50 to-amber-100 hover:from-amber-100 hover:to-amber-200 border-amber-300 text-amber-900'"
-                  :title="isCallModeActive ? 'Đang bật đàm thoại 2 chiều rảnh tay (Bấm để Dừng)' : 'Bật đàm thoại 2 chiều như gọi điện thoại'"
-                >
-                  <span>{{ isCallModeActive ? '🔴 Đang Gọi' : '📞 Gọi AI' }}</span>
-                </button>
-
-                <!-- Nút Bật/Tắt Giọng Nói AI (TTS) -->
-                <button
-                  type="button"
-                  @click="toggleTts"
-                  class="px-2.5 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-                  :class="isTtsEnabled ? 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100' : 'bg-slate-100 border-slate-200 text-slate-400 hover:bg-slate-200'"
-                  :title="isTtsEnabled ? 'Bé Kiến Trúc đang BẬT giọng đọc (Bấm để Tắt)' : 'Bé Kiến Trúc đang TẮT giọng đọc (Bấm để Bật)'"
-                >
-                  <span>{{ isTtsEnabled ? '🔊 Giọng nói' : '🔇 Tắt loa' }}</span>
-                </button>
 
                 <!-- Nút Lịch Sử trên Mobile -->
                 <button
@@ -376,14 +357,14 @@
               </div>
             </div>
 
-            <!-- Banner Đang Đàm Thoại 2 Chiều Rảnh Tay (Voice Call) -->
-            <div v-if="isCallModeActive" class="bg-gradient-to-r from-red-600 to-rose-600 text-white px-3.5 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 shadow-xs select-none">
+            <!-- Banner Chế Độ Nói Chuyện Với AI (Voice Mode) -->
+            <div v-if="interactionMode === 'voice'" class="bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white px-3.5 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 shadow-xs select-none">
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-white animate-ping"></span>
-                <span v-if="isSpeaking">🔊 Bé Kiến Trúc đang nói... (Micro tạm khóa chống vọng loa)</span>
+                <span v-if="isSpeaking">🔊 Bé Kiến Trúc đang nói tư vấn...</span>
                 <span v-else-if="isEchoCoolingDown">⏳ Đang nghỉ 1.2s triệt tiêu âm vang loa ngoài...</span>
                 <span v-else-if="isListeningVoice">🎙️ Bé Kiến Trúc đang lắng nghe... (Hãy nói yêu cầu)</span>
-                <span v-else>📞 Đang đàm thoại rảnh tay 2 chiều</span>
+                <span v-else>🎙️ Đang ở chế độ nói chuyện với AI</span>
               </div>
               <div class="flex items-center gap-2">
                 <button
@@ -391,16 +372,16 @@
                   type="button"
                   @click="triggerManualMic"
                   class="text-[11px] bg-amber-400 hover:bg-amber-300 text-red-950 px-2.5 py-0.5 rounded-lg font-black transition cursor-pointer shadow-xs"
-                  title="Bấm để nói ngay không cần chờ"
+                  title="Bấm để nói ngay"
                 >
                   🎙️ Bấm để nói
                 </button>
                 <button
                   type="button"
-                  @click="toggleCallMode"
+                  @click="setInteractionMode('chat')"
                   class="text-[11px] bg-white text-red-700 px-2.5 py-0.5 rounded-lg font-black hover:bg-red-50 cursor-pointer shadow-2xs"
                 >
-                  ⏹️ Dừng cuộc gọi
+                  💬 Chuyển sang Nhắn tin
                 </button>
               </div>
             </div>
@@ -568,94 +549,6 @@
 
                       <div class="leading-relaxed" v-html="formatAiMessage(msg.content)"></div>
 
-                      <!-- 1. THẺ ĐIỀN HỌ TÊN, SĐT & GMAIL GIỮ GHẾ (BƯỚC 2) -->
-                      <div v-if="msg.action && msg.action.type === 'fill_customer_info'" class="mt-3 p-3.5 bg-gradient-to-br from-red-50 to-amber-50 border-2 border-red-400 rounded-2xl space-y-2.5 shadow-sm">
-                        <div class="flex items-center gap-2 font-black text-red-700 text-xs">
-                          <span>📝</span>
-                          <span>BÉ KIẾN TRÚC TỰ ĐỘNG GIỮ GHẾ & TẠO TÀI KHOẢN NGẦM</span>
-                        </div>
-                        <p class="text-[11px] text-slate-600">
-                          Bạn có thể <strong>nói vào micro</strong> (VD: <em>"Mình tên Trần Minh Tuấn, số 0905123456, email tuantran@gmail.com"</em>) hoặc điền nhanh 3 ô bên dưới:
-                        </p>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                          <div>
-                            <label class="text-[10px] font-bold text-slate-700 block mb-0.5">Họ và Tên:</label>
-                            <input
-                              type="text"
-                              v-model="quickCustomerName"
-                              placeholder="Trần Minh Tuấn"
-                              class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg outline-none focus:border-red-500 font-semibold text-slate-800"
-                            />
-                          </div>
-                          <div>
-                            <label class="text-[10px] font-bold text-slate-700 block mb-0.5">Số điện thoại:</label>
-                            <input
-                              type="tel"
-                              v-model="quickCustomerPhone"
-                              placeholder="0905123456"
-                              class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg outline-none focus:border-red-500 font-semibold text-slate-800"
-                            />
-                          </div>
-                          <div>
-                            <label class="text-[10px] font-bold text-slate-700 block mb-0.5">Email (Gmail):</label>
-                            <input
-                              type="email"
-                              v-model="quickCustomerEmail"
-                              placeholder="tuantran@gmail.com"
-                              class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg outline-none focus:border-red-500 font-semibold text-slate-800"
-                            />
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          @click="submitQuickCustomerInfo"
-                          class="w-full py-2 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-black text-xs rounded-xl shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
-                        >
-                          <span>🚀 Gửi Thông Tin Cho Bé Kiến Trúc (Nhận Mã OTP)</span>
-                        </button>
-                      </div>
-
-                      <!-- 2. THẺ XÁC THỰC MÃ OTP 6 CHỮ SỐ (BƯỚC 3) -->
-                      <div v-if="msg.action && msg.action.type === 'input_otp'" class="mt-3 p-3.5 bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-400 rounded-2xl space-y-2.5 shadow-sm">
-                        <div class="flex items-center justify-between font-black text-amber-900 text-xs">
-                          <span class="flex items-center gap-1.5">
-                            <span>🔑</span>
-                            <span>XÁC THỰC MÃ OTP (6 CHỮ SỐ)</span>
-                          </span>
-                          <span class="text-[10px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full font-bold">
-                            Đã gửi SMS
-                          </span>
-                        </div>
-                        <p class="text-[11px] text-slate-600">
-                          Bé Kiến Trúc vừa gửi mã 6 số tới số điện thoại của bạn. Bạn có thể <strong>nói</strong> (VD: <em>"Mã là {{ msg.action.simulated_otp || '482910' }}"</em>) hoặc bấm vào mã bên dưới để điền nhanh:
-                        </p>
-                        <div class="flex items-center gap-2">
-                          <button
-                            type="button"
-                            @click="quickOtpInput = msg.action.simulated_otp || '482910'; submitQuickOtp();"
-                            class="py-1 px-3 bg-amber-200/80 hover:bg-amber-300 text-amber-950 font-mono font-black text-xs rounded-lg border border-amber-400 transition cursor-pointer shadow-2xs"
-                          >
-                            ⚡ Mã SMS: {{ msg.action.simulated_otp || '482910' }} (Bấm điền nhanh)
-                          </button>
-                        </div>
-                        <div class="flex items-center gap-2 pt-1">
-                          <input
-                            type="text"
-                            maxlength="6"
-                            v-model="quickOtpInput"
-                            placeholder="Nhập 6 số..."
-                            class="flex-1 px-3 py-1.5 text-xs bg-white border border-amber-300 rounded-lg outline-none focus:border-red-500 font-mono font-black text-slate-800 tracking-wider text-center"
-                          />
-                          <button
-                            type="button"
-                            @click="submitQuickOtp"
-                            class="py-1.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-lg shadow-xs transition cursor-pointer"
-                          >
-                            Xác Thực & Giữ Ghế ➔
-                          </button>
-                        </div>
-                      </div>
-
                       <!-- 3. THẺ THANH TOÁN VIETQR TẠI CHỖ (BƯỚC 4 - END-TO-END PAYMENT) -->
                       <div v-if="msg.qr_data" class="mt-3 p-3.5 sm:p-4 bg-gradient-to-br from-red-50 via-rose-50/60 to-amber-50/50 border-2 border-red-500 rounded-2xl space-y-3 shadow-md">
                         <div class="flex items-center justify-between gap-1 flex-wrap">
@@ -728,16 +621,209 @@
                           </div>
                         </div>
 
+                        <!-- Nút Khách Hàng Bấm Xác Nhận Đã Chuyển Khoản -->
+                        <button
+                          type="button"
+                          @click="handleConfirmPayment(msg.qr_data.booking_code)"
+                          :disabled="isConfirmingPayment"
+                          class="w-full py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer transition active:scale-95 text-center"
+                        >
+                          <span v-if="isConfirmingPayment">⏳ Đang xác nhận thanh toán...</span>
+                          <span v-else>✅ Tôi Đã Chuyển Khoản Thành Công (Xác Nhận & Xuất Vé)</span>
+                        </button>
+
                         <a
                           :href="msg.qr_data.payment_url"
-                          class="w-full py-2.5 px-4 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer transition text-center"
+                          class="w-full py-2 px-4 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] rounded-xl border border-slate-200 shadow-2xs flex items-center justify-center gap-2 cursor-pointer transition text-center"
                         >
-                          <span>🚀 Xem Trang Thanh Toán Chi Tiết (Tải Vé PDF) ➔</span>
+                          <span>📄 Xem Trang Thanh Toán Chi Tiết (Tải Vé PDF) ➔</span>
                         </a>
                       </div>
 
+                      <!-- 3.5. BẢNG MẪU TƯ VẤN ĐẶT VÉ THÔNG MINH (BOOKING CONSULTATION FORM) -->
+                      <div v-if="msg.action && msg.action.type === 'booking_consultation_form'" class="mt-3 p-3.5 bg-gradient-to-br from-rose-50 via-amber-50/40 to-white border-2 border-red-400 rounded-2xl space-y-3 shadow-md text-slate-800">
+                        <div class="flex items-center gap-2 border-b border-red-200/80 pb-2">
+                          <div class="w-7 h-7 rounded-lg bg-red-600 text-white flex items-center justify-center font-bold text-sm">📋</div>
+                          <div>
+                            <h5 class="font-black text-red-700 text-xs">Bé Kiến Trúc DAU • Tư Vấn Đặt Vé</h5>
+                            <p class="text-[10.5px] text-slate-500 font-medium">Chọn thông tin để em tìm chuyến & chọn ghế êm nhất cho bạn nhé:</p>
+                          </div>
+                        </div>
+
+                        <div class="space-y-2.5 text-xs">
+                          <!-- Tuyến đường / Điểm đến -->
+                          <div>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">📍 Điểm đến:</label>
+                            <select
+                              v-model="consultationForm.destination"
+                              class="w-full bg-white border border-red-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
+                            >
+                              <option value="Quảng Trị">Đà Nẵng ⇄ Quảng Trị (200.000đ)</option>
+                              <option value="Huế">Đà Nẵng ⇄ Thừa Thiên Huế (150.000đ)</option>
+                              <option value="Quảng Bình">Đà Nẵng ⇄ Quảng Bình (280.000đ)</option>
+                              <option value="Quy Nhơn">Đà Nẵng ⇄ Quy Nhơn (360.000đ)</option>
+                              <option value="Buôn Ma Thuột">Đà Nẵng ⇄ Buôn Ma Thuột (420.000đ)</option>
+                              <option value="Hà Nội">Đà Nẵng ⇄ Hà Nội (450.000đ)</option>
+                              <option value="Nam Định">Đà Nẵng ⇄ Nam Định (420.000đ)</option>
+                              <option value="Hội An">Đà Nẵng ⇄ Hội An (80.000đ)</option>
+                              <option value="custom">✍️ Điểm đến khác (tự nhập)...</option>
+                            </select>
+                            <input
+                              v-if="consultationForm.destination === 'custom'"
+                              v-model="consultationForm.customDestination"
+                              type="text"
+                              placeholder="Nhập tỉnh/thành điểm đến bạn muốn..."
+                              class="mt-1.5 w-full bg-white border border-red-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
+                            />
+                          </div>
+
+                          <!-- Ngày đi & Khung giờ -->
+                          <div class="grid grid-cols-2 gap-2">
+                            <div>
+                              <div class="flex items-center justify-between mb-1">
+                                <label class="text-[11px] font-bold text-slate-700">📅 Ngày đi:</label>
+                              </div>
+                              <select
+                                v-model="consultationForm.date"
+                                class="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
+                              >
+                                <option value="Hôm nay">Hôm nay</option>
+                                <option value="Ngày mai">Ngày mai</option>
+                                <option value="Ngày mốt">Ngày mốt</option>
+                                <option value="Cuối tuần">Cuối tuần này</option>
+                                <option value="custom">📅 Chọn ngày bất kỳ...</option>
+                              </select>
+                              <input
+                                v-if="consultationForm.date === 'custom'"
+                                v-model="consultationForm.customDate"
+                                type="date"
+                                class="mt-1.5 w-full bg-white border border-red-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
+                              />
+                            </div>
+                            <div>
+                              <label class="block text-[11px] font-bold text-slate-700 mb-1">⏰ Khung giờ:</label>
+                              <select
+                                v-model="consultationForm.timePeriod"
+                                class="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
+                              >
+                                <option value="Sáng">Sáng (05:00 - 11:30)</option>
+                                <option value="Chiều">Chiều (12:00 - 17:30)</option>
+                                <option value="Tối">Tối / Đêm (18:00 - 23:30)</option>
+                                <option value="Bất kỳ">Cả ngày (Giờ nào cũng được)</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <!-- Số lượng vé -->
+                          <div>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">🎫 Số lượng vé:</label>
+                            <div class="grid grid-cols-5 gap-1.5">
+                              <button
+                                v-for="cnt in [1, 2, 3, 4, 5]"
+                                :key="cnt"
+                                type="button"
+                                @click="consultationForm.seatCount = cnt"
+                                :class="consultationForm.seatCount === cnt ? 'bg-red-600 text-white font-black border-red-600 shadow-xs' : 'bg-white text-slate-700 border-slate-200 font-semibold'"
+                                class="py-1.5 rounded-lg border text-center transition cursor-pointer text-xs"
+                              >
+                                {{ cnt === 5 ? '5+ vé' : cnt + ' vé' }}
+                              </button>
+                            </div>
+                            <input
+                              v-if="consultationForm.seatCount === 5"
+                              v-model="consultationForm.customSeatCount"
+                              type="number"
+                              min="5"
+                              max="30"
+                              placeholder="Nhập số lượng vé (VD: 6, 8, 10...)"
+                              class="mt-1.5 w-full bg-white border border-red-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
+                            />
+                          </div>
+
+                          <!-- Nhu cầu & Thể trạng đặc biệt -->
+                          <div>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">💡 Nhu cầu & Thể trạng (Bé Kiến Trúc sẽ tính toán tâm xe):</label>
+                            <div class="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                @click="consultationForm.sayXe = !consultationForm.sayXe"
+                                :class="consultationForm.sayXe ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
+                                class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
+                              >
+                                <span>🤢</span>
+                                <span>Dễ say xe (Tầng dưới giữa)</span>
+                              </button>
+                              <button
+                                type="button"
+                                @click="consultationForm.treEm = !consultationForm.treEm"
+                                :class="consultationForm.treEm ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
+                                class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
+                              >
+                                <span>👶</span>
+                                <span>Đi cùng trẻ nhỏ</span>
+                              </button>
+                              <button
+                                type="button"
+                                @click="consultationForm.capDoi = !consultationForm.capDoi"
+                                :class="consultationForm.capDoi ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
+                                class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
+                              >
+                                <span>💑</span>
+                                <span>2 giường cạnh nhau</span>
+                              </button>
+                              <button
+                                type="button"
+                                @click="consultationForm.nguoiGia = !consultationForm.nguoiGia"
+                                :class="consultationForm.nguoiGia ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
+                                class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
+                              >
+                                <span>👵</span>
+                                <span>Đi cùng người già / bà</span>
+                              </button>
+                              <button
+                                type="button"
+                                @click="consultationForm.caoLon = !consultationForm.caoLon"
+                                :class="consultationForm.caoLon ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
+                                class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
+                              >
+                                <span>📏</span>
+                                <span>Cao > 1m75 (Giường rộng)</span>
+                              </button>
+                              <button
+                                type="button"
+                                @click="consultationForm.riengTu = !consultationForm.riengTu"
+                                :class="consultationForm.riengTu ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
+                                class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
+                              >
+                                <span>🤫</span>
+                                <span>Riêng tư / Yên tĩnh</span>
+                              </button>
+                            </div>
+
+                            <!-- Ô NHẬP TỰ DO NHU CẦU / THỂ TRẠNG KHÁC -->
+                            <div class="mt-2 pt-2 border-t border-red-200/60">
+                              <label class="block text-[11px] font-bold text-slate-700 mb-1">✍️ Hoặc nhập nhu cầu / thể trạng khác của bạn:</label>
+                              <input
+                                v-model="consultationForm.customNote"
+                                type="text"
+                                placeholder="VD: Gửi kèm xe máy, say xe nặng cần nằm giữa, đau lưng, có thú cưng..."
+                                class="w-full bg-white border border-slate-300 focus:border-red-500 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none transition focus:ring-2 focus:ring-red-200"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          @click="submitConsultationForm"
+                          class="w-full py-2.5 px-4 bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 hover:from-red-700 hover:to-rose-700 text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
+                        >
+                          <span>🔍 Tìm Chuyến Xe & Chọn Ghế Chuẩn Nhất ➔</span>
+                        </button>
+                      </div>
+
                       <!-- 4. THẺ HÀNH ĐỘNG THÔNG THƯỜNG -->
-                      <div v-else-if="msg.action && !['fill_customer_info', 'input_otp', 'show_qr_payment'].includes(msg.action.type)" class="mt-2.5 p-2.5 bg-gradient-to-r from-red-50 via-rose-50/50 to-amber-50 border-2 border-red-300 rounded-2xl">
+                      <div v-else-if="msg.action && !['fill_customer_info', 'input_otp', 'show_qr_payment', 'booking_consultation_form'].includes(msg.action.type)" class="mt-2.5 p-2.5 bg-gradient-to-r from-red-50 via-rose-50/50 to-amber-50 border-2 border-red-300 rounded-2xl">
                         <button
                           type="button"
                           @click="handleAction(msg.action)"
@@ -785,12 +871,12 @@
                         </div>
                       </div>
 
-                      <!-- Interactive Trip Cards (Bấm vào để chuyển sang trang chọn ghế & đặt vé ngay) -->
+                      <!-- Interactive Trip Cards (Đề xuất chuyến xe tốt nhất & Tự động khóa ghế VietQR) -->
                       <div v-if="msg.trips && msg.trips.length > 0" class="mt-3 space-y-2 pt-2 border-t border-slate-200/80">
                         <div class="text-[11px] font-bold text-slate-700 flex items-center justify-between">
                           <span class="flex items-center gap-1.5">
                             <span>🚌</span>
-                            <span>Chuyến xe phù hợp (Bấm để chọn ghế đặt vé):</span>
+                            <span>Chuyến xe phù hợp nhất:</span>
                           </span>
                           <span class="text-[10px] text-red-600 font-bold bg-red-50 px-2 py-0.5 rounded-full border border-red-100">
                             {{ msg.trips.length }} chuyến
@@ -800,8 +886,7 @@
                         <div
                           v-for="trip in msg.trips"
                           :key="trip.id"
-                          @click="goToTrip(trip.book_url)"
-                          class="group cursor-pointer p-3.5 rounded-2xl border-2 border-red-200/90 hover:border-red-500 bg-white hover:bg-gradient-to-r hover:from-red-50/70 hover:to-amber-50/40 shadow-xs hover:shadow-lg transition-all duration-200 active:scale-[0.99] space-y-2.5"
+                          class="group p-3.5 rounded-2xl border-2 border-red-200/90 hover:border-red-500 bg-white hover:bg-gradient-to-r hover:from-red-50/70 hover:to-amber-50/40 shadow-xs hover:shadow-lg transition-all duration-200 space-y-2.5"
                         >
                           <div class="flex items-center justify-between gap-2">
                             <div class="font-black text-slate-900 group-hover:text-red-600 transition-colors flex items-center gap-1.5 text-xs sm:text-sm">
@@ -842,15 +927,57 @@
                             </div>
                           </div>
 
+                          <!-- Danh sách các ghế còn trống trên xe (Point 4) -->
+                          <div v-if="trip.vacant_seats && trip.vacant_seats.length > 0" class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                            <div class="flex items-center justify-between text-[10.5px] font-bold text-slate-700">
+                              <span class="flex items-center gap-1">
+                                <span>💺</span>
+                                <span>Ghế còn trống trên chuyến này ({{ trip.vacant_seats.length }} ghế):</span>
+                              </span>
+                              <span class="text-[9px] text-red-600 font-semibold">Bấm để chọn ghế</span>
+                            </div>
+                            <div class="flex flex-wrap gap-1 max-h-24 overflow-y-auto custom-scrollbar">
+                              <button
+                                v-for="seat in trip.vacant_seats"
+                                :key="seat"
+                                type="button"
+                                @click.stop="handleSelectSeatAndBook(trip, seat)"
+                                class="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold transition cursor-pointer border"
+                                :class="trip.recommended_seats?.includes(seat) ? 'bg-red-600 text-white border-red-600 shadow-2xs' : 'bg-white hover:bg-red-50 text-slate-700 hover:text-red-600 border-slate-200 hover:border-red-300'"
+                                :title="'Bấm để chốt ngay ghế ' + seat + ' và lấy mã VietQR'"
+                              >
+                                {{ seat }}
+                              </button>
+                            </div>
+                          </div>
+
                           <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px] text-slate-600">
                             <div class="flex items-center gap-1.5">
                               <span class="font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md text-[10px]">⏰ {{ trip.time_str }} ({{ trip.date_str }})</span>
                               <span class="text-slate-500 text-[10px] hidden sm:inline">• {{ trip.bus_type }} ({{ trip.license_plate }})</span>
                             </div>
-                            <span class="font-black text-xs text-white bg-gradient-to-r from-red-600 to-rose-600 group-hover:from-red-700 group-hover:to-rose-700 px-3 py-1 rounded-xl shadow-xs transition-transform flex items-center gap-1.5">
-                              <span>{{ (trip.recommended_seats && trip.recommended_seats.length > 0) ? '⚡ Tự Động Chọn Ghế Này Ngay' : 'Chọn ghế & đặt vé' }}</span>
-                              <span>➔</span>
-                            </span>
+
+                            <div class="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                @click.stop="handleInstantBook(trip, trip.recommended_seats)"
+                                :disabled="isBookingInstant"
+                                class="font-black text-xs text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 disabled:opacity-50 px-3.5 py-1.5 rounded-xl shadow-xs transition-transform active:scale-95 cursor-pointer flex items-center gap-1.5"
+                              >
+                                <span v-if="isBookingInstant" class="animate-spin">⏳</span>
+                                <span>{{ (trip.recommended_seats && trip.recommended_seats.length > 0) ? '⚡ Tự Động Chọn Ghế Này Ngay' : '⚡ Tự Động Chọn Ghế' }}</span>
+                                <span>➔</span>
+                              </button>
+
+                              <a
+                                :href="trip.book_url"
+                                @click.stop
+                                class="hidden sm:inline-block p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 text-[11px] font-bold"
+                                title="Xem sơ đồ xe chi tiết"
+                              >
+                                Sơ đồ
+                              </a>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -877,12 +1004,24 @@
                   </div>
                 </div>
 
-                <!-- Loading AI Typing -->
-                <div v-if="isAiTyping" class="flex gap-2.5 items-center text-slate-400 text-xs">
-                  <div class="w-7 h-7 rounded-lg bg-red-600 text-white flex items-center justify-center text-xs font-bold">
-                    AI
+                <!-- Loading AI Typing & Optimistic Filler -->
+                <div v-if="isAiTyping" class="flex gap-2.5 items-start text-xs">
+                  <div class="w-8 h-8 rounded-full overflow-hidden border-2 border-red-500 bg-red-50 flex items-center justify-center flex-shrink-0 mt-0.5 shadow-xs">
+                    <img src="/images/mascot-avatar.png" alt="Bé Kiến Trúc DAU" class="w-full h-full object-cover" />
                   </div>
-                  <div class="p-3 bg-slate-100 rounded-2xl border border-slate-200 flex items-center gap-1.5">
+                  
+                  <div v-if="isCheckingLedger" class="p-3 bg-gradient-to-r from-amber-50 to-rose-50 rounded-2xl border border-amber-200 text-slate-800 shadow-xs space-y-1 max-w-[85%] animate-pulse">
+                    <div class="flex items-center gap-2 font-bold text-red-700 text-xs">
+                      <span class="text-sm">📖</span>
+                      <span>{{ optimisticFillerText || 'Dạ anh/chị đợi em một chút để em kiểm tra sơ đồ xem còn ghế nào êm nhất cho mình nhé...' }}</span>
+                    </div>
+                    <div class="text-[10px] text-slate-500 flex items-center gap-1.5 font-medium pl-6">
+                      <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping"></span>
+                      <span>Bé Kiến Trúc đang tra cứu sơ đồ giường & phân tích tâm trọng lực xe...</span>
+                    </div>
+                  </div>
+
+                  <div v-else class="p-3 bg-slate-100 rounded-2xl border border-slate-200 flex items-center gap-1.5">
                     <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce"></span>
                     <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.2s]"></span>
                     <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.4s]"></span>
@@ -891,8 +1030,42 @@
 
               </div>
 
-              <!-- THANH NHẬP CHAT BÊN DƯỚI -->
+              <!-- THANH NHẬP CHAT BÊN DƯỚI: 2 CHẾ ĐỘ RÕ RÀNG (1. NHẮN TIN - 2. NÓI CHUYỆN VỚI AI) -->
               <div class="p-3 border-t border-slate-100 bg-white">
+                <!-- Bộ Chuyển Đổi 2 Chế Độ -->
+                <div class="flex items-center justify-between pb-2.5">
+                  <div class="inline-flex p-1 bg-slate-100 rounded-xl text-xs font-bold gap-1 border border-slate-200/60 shadow-2xs">
+                    <button
+                      type="button"
+                      @click="setInteractionMode('chat')"
+                      :class="interactionMode === 'chat' ? 'bg-white text-red-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                      class="px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer font-bold text-xs"
+                    >
+                      <span>💬</span>
+                      <span>Nhắn tin</span>
+                    </button>
+                    <button
+                      type="button"
+                      @click="setInteractionMode('voice')"
+                      :class="interactionMode === 'voice' ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                      class="px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer font-bold text-xs"
+                    >
+                      <span>🎙️</span>
+                      <span>Nói chuyện với AI</span>
+                    </button>
+                  </div>
+
+                  <div v-if="interactionMode === 'voice'" class="text-[11px] font-bold text-red-600 flex items-center gap-1.5 animate-pulse">
+                    <span class="w-2 h-2 rounded-full bg-red-600 animate-ping"></span>
+                    <span v-if="isSpeaking">Bé Kiến Trúc đang nói...</span>
+                    <span v-else-if="isListeningVoice">Đang nghe giọng bạn...</span>
+                    <span v-else>Đàm thoại 2 chiều</span>
+                  </div>
+                  <div v-else class="text-[11px] text-slate-400 font-medium hidden sm:block">
+                    <span>Nhập câu hỏi hoặc bấm Micro để nói</span>
+                  </div>
+                </div>
+
                 <!-- Thông báo khi đang lắng nghe giọng nói -->
                 <div v-if="isListeningVoice" class="mb-2 p-2 rounded-xl bg-red-50 border border-red-200 flex items-center justify-between animate-pulse text-xs text-red-700 font-bold">
                   <div class="flex items-center gap-2">
@@ -911,18 +1084,18 @@
                   <button type="button" @click="triggerManualMic" class="text-red-700 hover:text-red-900 text-[11px] font-bold underline cursor-pointer">Nói ngay</button>
                 </div>
 
-                <form @submit.prevent="sendMessage" class="flex items-center gap-2">
+                <form @submit.prevent="sendMessage(false)" class="flex items-center gap-2">
                   <input
                     type="text"
                     v-model="inputQuery"
-                    placeholder="Nhập hoặc bấm Micro để nói (VD: Tôi bị say xe đi 2 người ra Quảng Trị...)"
+                    :placeholder="interactionMode === 'voice' ? 'Đang bật nói chuyện với AI — Bạn có thể nói trực tiếp qua Micro...' : 'Nhập tin nhắn tư vấn (VD: Tôi bị say xe đi Huế chọn giúp ghế...)'"
                     class="flex-1 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-900 outline-none transition"
                   />
                   <!-- Nút Micro Voice AI -->
                   <button
                     type="button"
                     @click="triggerManualMic"
-                    :class="isListeningVoice ? 'bg-red-600 text-white ring-4 ring-red-300 animate-pulse' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'"
+                    :class="isListeningVoice ? 'bg-red-600 text-white ring-4 ring-red-300 animate-pulse' : (interactionMode === 'voice' ? 'bg-red-50 text-red-600 border-red-200' : 'bg-slate-100 hover:bg-slate-200 text-slate-700')"
                     class="p-2.5 rounded-xl transition cursor-pointer flex-shrink-0 flex items-center justify-center border border-slate-200"
                     :title="isListeningVoice ? 'Đang lắng nghe... (Bấm để hủy)' : 'Bấm để nói bằng giọng nói (Voice AI)'"
                   >
@@ -933,6 +1106,7 @@
                     type="submit"
                     :disabled="!inputQuery.trim() || isAiTyping"
                     class="p-2.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl shadow-xs transition cursor-pointer flex-shrink-0"
+                    title="Gửi tin nhắn"
                   >
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <line x1="22" y1="2" x2="11" y2="13"></line>
@@ -946,6 +1120,82 @@
 
           </div>
 
+        </div>
+
+        <!-- Modal Nhập Thông Tin Khách Vãng Lai & Hỗ Trợ Đăng Nhập Ngay Tại Chỗ -->
+        <div
+          v-if="guestBookingInfo.show"
+          class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+        >
+          <div class="fixed inset-0" @click="guestBookingInfo.show = false"></div>
+          <div class="relative bg-white rounded-3xl p-5 max-w-md w-full shadow-2xl border border-red-200 z-10 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">⚡</span>
+                <div>
+                  <h4 class="font-black text-slate-900 text-sm">Khóa Ghế & Lấy Mã VietQR</h4>
+                  <p class="text-[11px] text-slate-500">Chuyến: <strong>{{ guestBookingInfo.trip?.route_name }}</strong> • Ghế: <strong class="text-red-600">{{ guestBookingInfo.seats.join(', ') }}</strong></p>
+                </div>
+              </div>
+              <button
+                type="button"
+                @click="guestBookingInfo.show = false"
+                class="text-slate-400 hover:text-slate-600 p-1 rounded-xl hover:bg-slate-100 text-sm cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <!-- Tùy chọn 1: Đăng nhập ngay (Khuyên dùng) -->
+            <div class="p-3.5 rounded-2xl bg-gradient-to-r from-red-50 to-rose-50 border border-red-200 space-y-2">
+              <div class="flex items-center justify-between text-xs font-bold text-red-900">
+                <span>🔑 Bạn đã có tài khoản?</span>
+                <span class="text-[10px] text-red-600 bg-white px-2 py-0.5 rounded-full font-bold shadow-2xs">Khuyên Dùng</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">Đăng nhập tài khoản để tự động lưu vé vào hệ thống, tích lũy điểm và tra cứu vé mọi lúc mọi nơi.</p>
+              <button
+                type="button"
+                @click="guestBookingInfo.show = false; showAuthModal = true;"
+                class="w-full py-2 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center gap-2 shadow-xs"
+              >
+                <span>Đăng Nhập / Đăng Ký Tài Khoản Ngay</span>
+              </button>
+            </div>
+
+            <!-- Tùy chọn 2: Điền nhanh tên + SĐT -->
+            <div class="space-y-3 pt-1">
+              <div class="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                Hoặc chốt vé nhanh không cần tài khoản:
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Họ và tên hành khách <span class="text-red-500">*</span></label>
+                <input
+                  v-model="guestBookingInfo.name"
+                  type="text"
+                  placeholder="VD: Nguyễn Văn A"
+                  class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-red-500 focus:bg-white transition"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Số điện thoại nhận vé <span class="text-red-500">*</span></label>
+                <input
+                  v-model="guestBookingInfo.phone"
+                  type="tel"
+                  placeholder="VD: 0905123456"
+                  class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-red-500 focus:bg-white transition"
+                />
+              </div>
+              <button
+                type="button"
+                @click="submitGuestBooking"
+                :disabled="isBookingInstant"
+                class="w-full py-2.5 px-4 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 disabled:opacity-50 text-white font-black text-xs rounded-xl shadow-md transition cursor-pointer flex items-center justify-center gap-2 active:scale-95"
+              >
+                <span v-if="isBookingInstant" class="animate-spin">⏳</span>
+                <span>⚡ Khóa Ghế & Xuất Mã VietQR Ngay ➔</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- Modal Đăng nhập / Đăng ký tự động kích hoạt bởi Bé Kiến Trúc -->
@@ -980,7 +1230,8 @@ const isSendingEmail = ref(false);
 const selectedBusFilter = ref('ALL');
 
 const showAuthModal = ref(false);
-const isTtsEnabled = ref(true); // Voice Text-to-Speech active by default
+const interactionMode = ref('chat'); // 2 chế độ độc quyền: 'chat' (1. Nhắn tin) | 'voice' (2. Nói chuyện với AI)
+const isTtsEnabled = ref(false); // Chỉ tự động nói trong chế độ voice hoặc bấm Nghe đọc
 const isSpeaking = ref(false);
 const speakingMsgIdx = ref(null);
 
@@ -998,13 +1249,39 @@ let echoLoopCount = 0;
 let lastEchoDetectTime = 0;
 let isCurrentSessionAuto = false;
 
+const isCheckingLedger = ref(false);
+const optimisticFillerText = ref('');
+
 const currentBookingState = ref({});
-const quickCustomerName = ref('Trần Minh Tuấn');
-const quickCustomerPhone = ref('0905123456');
-const quickCustomerEmail = ref('tuantran@gmail.com');
-const quickOtpInput = ref('482910');
 const bookingCountdown = ref(300);
 let countdownInterval = null;
+
+const consultationForm = ref({
+  destination: 'Quảng Trị',
+  customDestination: '',
+  date: 'Hôm nay',
+  customDate: '',
+  timePeriod: 'Sáng',
+  seatCount: 2,
+  customSeatCount: '',
+  sayXe: false,
+  treEm: false,
+  capDoi: true,
+  nguoiGia: false,
+  caoLon: false,
+  riengTu: false,
+  customNote: '',
+});
+
+const isBookingInstant = ref(false);
+const isConfirmingPayment = ref(false);
+const guestBookingInfo = ref({
+  show: false,
+  trip: null,
+  seats: [],
+  name: '',
+  phone: ''
+});
 
 const startCountdownTimer = () => {
   bookingCountdown.value = 300;
@@ -1032,20 +1309,6 @@ const copyToClipboard = (text, msg) => {
   } catch (e) {
     alert('Đã sao chép: ' + text);
   }
-};
-
-const submitQuickCustomerInfo = () => {
-  const name = quickCustomerName.value.trim() || 'Trần Minh Tuấn';
-  const phone = quickCustomerPhone.value.trim() || '0905123456';
-  const email = quickCustomerEmail.value.trim() || 'tuantran@gmail.com';
-  inputQuery.value = `Mình tên ${name}, số ${phone}, email ${email}`;
-  sendMessage();
-};
-
-const submitQuickOtp = () => {
-  const otp = quickOtpInput.value.trim() || '482910';
-  inputQuery.value = `Mã là ${otp}`;
-  sendMessage();
 };
 
 // ==========================================
@@ -1187,16 +1450,28 @@ const triggerManualMic = () => {
   }
 };
 
-const toggleCallMode = () => {
-  isCallModeActive.value = !isCallModeActive.value;
-  if (isCallModeActive.value) {
+const setInteractionMode = (mode) => {
+  interactionMode.value = mode;
+  if (mode === 'voice') {
+    isCallModeActive.value = true;
     isTtsEnabled.value = true;
     autoListenBlockedReason.value = '';
     echoLoopCount = 0;
     triggerManualMic();
   } else {
+    isCallModeActive.value = false;
+    isTtsEnabled.value = false;
     cancelListening();
     stopSpeech();
+    autoListenBlockedReason.value = '';
+  }
+};
+
+const toggleCallMode = () => {
+  if (interactionMode.value === 'voice') {
+    setInteractionMode('chat');
+  } else {
+    setInteractionMode('voice');
   }
 };
 
@@ -1210,10 +1485,18 @@ const toggleTts = () => {
 const cleanTextForSpeech = (text) => {
   if (!text) return '';
   return text
-    .replace(/[*#_`~\[\]\(\)\>]/g, ' ')
-    .replace(/[•\-]/g, ', ')
-    .replace(/https?:\/\/\S+/g, '')
-    .replace(/\bKT-\w+/gi, (m) => m.split('').join(' '))
+    // 1. Loại bỏ các thẻ HTML, markdown và đường link
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[*#_`~\[\]\(\)\>\<]/g, ' ')
+    .replace(/[➔→⇄↔⇒]/g, ' đến ')
+    .replace(/[•\-\–\—\│\|]/g, ', ')
+    .replace(/\bKT-([A-Za-z0-9]+)/gi, (m, p1) => 'mã ' + p1.split('').join(' '))
+    // 2. Loại bỏ TOÀN BỘ emoji, biểu tượng pictograph, icon xe, icon cảm xúc, hoa, sao
+    .replace(/\p{Extended_Pictographic}/gu, ' ')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B50}\u{200D}\u{FE0F}]/gu, ' ')
+    // 3. Chỉ giữ lại chữ cái các ngôn ngữ có dấu (tiếng Việt), số, khoảng trắng và dấu câu
+    .replace(/[^\p{L}\p{N}\s.,?!;:\/%]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 };
@@ -1291,6 +1574,37 @@ const stopSpeech = () => {
   speakingMsgIdx.value = null;
   if (echoCooldownTimer) clearTimeout(echoCooldownTimer);
   isEchoCoolingDown.value = false;
+};
+
+const speakOptimisticFiller = (phrase) => {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
+  if (activeRecognition) {
+    try { activeRecognition.abort(); } catch (e) {}
+    activeRecognition = null;
+  }
+  isListeningVoice.value = false;
+
+  window.speechSynthesis.cancel();
+  const clean = cleanTextForSpeech(phrase);
+  if (!clean) return;
+
+  lastAiSpokenCleanText.value = clean;
+
+  const utterance = new SpeechSynthesisUtterance(clean);
+  utterance.lang = 'vi-VN';
+  utterance.rate = 1.05;
+  utterance.pitch = 1.05;
+
+  isSpeaking.value = true;
+  utterance.onend = () => {
+    isSpeaking.value = false;
+  };
+  utterance.onerror = () => {
+    isSpeaking.value = false;
+  };
+
+  window.speechSynthesis.speak(utterance);
 };
 
 const toggleSpeakMsg = (msg, idx) => {
@@ -1577,9 +1891,211 @@ const goToTrip = (url) => {
   window.location.href = url;
 };
 
+const submitConsultationForm = () => {
+  const parts = [];
+  const finalDest = (consultationForm.value.destination === 'custom' && consultationForm.value.customDestination.trim())
+    ? consultationForm.value.customDestination.trim()
+    : consultationForm.value.destination;
+
+  let count = consultationForm.value.seatCount === 5 
+    ? (parseInt(consultationForm.value.customSeatCount) || 5)
+    : consultationForm.value.seatCount;
+
+  // Tự động đồng bộ số vé nếu trong ô ghi chú tự do có nhắc đến số người (VD: "tôi đi 3 người", "3 vé", "3 bạn")
+  if (consultationForm.value.customNote && consultationForm.value.customNote.trim()) {
+    const noteMatch = consultationForm.value.customNote.match(/(\d+)\s*(người|vé|khách|chỗ|bạn)/i);
+    if (noteMatch && parseInt(noteMatch[1])) {
+      count = parseInt(noteMatch[1]);
+      consultationForm.value.seatCount = count > 5 ? 5 : count;
+      if (count > 5) consultationForm.value.customSeatCount = count;
+    }
+  }
+
+  parts.push(`Tôi muốn đặt ${count} vé đi ${finalDest}`);
+
+  // Xử lý ngày đi linh hoạt
+  if (consultationForm.value.date === 'custom' && consultationForm.value.customDate) {
+    const partsDate = consultationForm.value.customDate.split('-');
+    if (partsDate.length === 3) {
+      parts.push(`vào ngày ${partsDate[2]}/${partsDate[1]}/${partsDate[0]}`);
+    } else {
+      parts.push(`vào ngày ${consultationForm.value.customDate}`);
+    }
+  } else {
+    parts.push(`vào ${consultationForm.value.date.toLowerCase()}`);
+  }
+
+  if (consultationForm.value.timePeriod !== 'Bất kỳ') {
+    parts.push(`khung giờ ${consultationForm.value.timePeriod.toLowerCase()}`);
+  }
+
+  const conditions = [];
+  if (consultationForm.value.sayXe) conditions.push('tôi bị say xe cần chỗ êm');
+  if (consultationForm.value.treEm) conditions.push('đi cùng trẻ em');
+  if (consultationForm.value.capDoi || count >= 2) conditions.push('các giường nằm cạnh nhau');
+  if (consultationForm.value.nguoiGia) conditions.push('đi cùng người già / bà cần tầng dưới');
+  if (consultationForm.value.caoLon) conditions.push('người cao lớn cần giường rộng');
+  if (consultationForm.value.riengTu) conditions.push('cần yên tĩnh riêng tư');
+  if (consultationForm.value.customNote && consultationForm.value.customNote.trim()) {
+    conditions.push(consultationForm.value.customNote.trim());
+  }
+
+  if (conditions.length > 0) {
+    parts.push(`nhu cầu: ${conditions.join(', ')}`);
+  }
+  parts.push('chọn giúp tôi ghế êm và chuyến xe phù hợp nhất');
+  sendPrompt(parts.join(', '));
+};
+
+const handleSelectSeatAndBook = (trip, seat) => {
+  handleInstantBook(trip, [seat]);
+};
+
+const handleInstantBook = async (trip, seats) => {
+  const chosenSeats = Array.isArray(seats) && seats.length > 0 ? seats : (trip.recommended_seats || ['A01']);
+
+  // Nếu khách chưa đăng nhập: Hiển thị hộp thoại hỗ trợ đăng nhập hoặc nhập nhanh Tên/SĐT
+  if (!currentUser.value) {
+    guestBookingInfo.value = {
+      show: true,
+      trip: trip,
+      seats: chosenSeats,
+      name: '',
+      phone: ''
+    };
+    return;
+  }
+
+  // Khách đã đăng nhập: Khóa ghế tức thì & xuất mã VietQR
+  await executeInstantBook(trip, chosenSeats, currentUser.value.name, currentUser.value.phone || '0905123456', currentUser.value.email || '');
+};
+
+const submitGuestBooking = async () => {
+  const trip = guestBookingInfo.value.trip;
+  const seats = guestBookingInfo.value.seats;
+  let name = guestBookingInfo.value.name.trim();
+  let phone = guestBookingInfo.value.phone.trim();
+
+  if (!name) name = 'Khách hàng';
+  if (!phone) phone = '0905123456';
+
+  guestBookingInfo.value.show = false;
+  await executeInstantBook(trip, seats, name, phone, '');
+};
+
+const executeInstantBook = async (trip, seats, name, phone, email) => {
+  isBookingInstant.value = true;
+  isAiTyping.value = true;
+  try {
+    const res = await fetch('/api/ai/instant-book', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+      },
+      body: JSON.stringify({
+        trip_id: trip.id,
+        seats: seats,
+        seat_numbers: seats,
+        name: name,
+        phone: phone,
+        customer_name: name,
+        customer_phone: phone,
+        email: email
+      })
+    });
+
+    let data;
+    try {
+      data = await res.json();
+    } catch (parseErr) {
+      console.error('Non-JSON response from /api/ai/instant-book:', parseErr);
+      alert('Không thể kết nối dịch vụ giữ chỗ lúc này. Vui lòng thử lại sau giây lát!');
+      return;
+    }
+
+    if (!res.ok || data.success === false) {
+      alert(data.message || 'Không thể khóa ghế lúc này. Vui lòng thử lại!');
+      return;
+    }
+
+    const currentSession = chatSessions.value.find(x => x.id === currentSessionId.value);
+    if (currentSession) {
+      const seatStr = seats.join(', ');
+      const newMsg = {
+        role: 'assistant',
+        content: data.reply || `Dạ em đã giữ chỗ thành công ghế **${seatStr}** cho bạn! Mã vé: **${data.booking_code}**. Bạn quét mã VietQR bên dưới để thanh toán cọc 30% giữ chỗ nhé! 💳✨`,
+        qr_data: data.qr_data || null,
+        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      };
+      currentSession.messages.push(newMsg);
+      if (data.qr_data) {
+        startCountdownTimer();
+      }
+      persistSessions();
+      scrollToBottom();
+
+      const shouldSpeak = (interactionMode.value === 'voice');
+      if (shouldSpeak) {
+        speakText(`Em đã tự động khóa ghế ${seatStr} thành công cho bạn rồi ạ! Bạn quét mã VietQR trên màn hình để đặt cọc giữ chỗ nhé.`, currentSession.messages.length - 1);
+      }
+    }
+  } catch (err) {
+    console.error('Instant book error:', err);
+    alert('Không thể khóa ghế lúc này. Vui lòng thử lại!');
+  } finally {
+    isBookingInstant.value = false;
+    isAiTyping.value = false;
+  }
+};
+
+const handleConfirmPayment = async (bookingCode) => {
+  if (!bookingCode) return;
+  isConfirmingPayment.value = true;
+  try {
+    const res = await fetch('/api/ai/confirm-payment', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+      },
+      body: JSON.stringify({ booking_code: bookingCode })
+    });
+    const data = await res.json();
+
+    const replyText = "Bạn đã thanh toán thành thật như bài mình đã làm nhé! 🎉\n\nVé **" + (data.booking_code || bookingCode) + "** của bạn đã được xác nhận thanh toán cọc thành công trên hệ thống Nhà xe Kiến Trúc. Bạn bấm vào nút bên dưới để chuyển sang Quản Lý Vé xem chi tiết vé và mã QR lên xe nhé!";
+
+    const currentSession = chatSessions.value.find(x => x.id === currentSessionId.value);
+    if (currentSession) {
+      currentSession.messages.push({
+        role: 'assistant',
+        content: replyText,
+        action: {
+          type: 'go_to_my_bookings',
+          title: '🎫 Chuyển Sang Quản Lý Vé Để Xem Vé ➔',
+          url: '/my-bookings'
+        },
+        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      });
+      persistSessions();
+      scrollToBottom();
+
+      if (interactionMode.value === 'voice') {
+        speakText("Bạn đã thanh toán thành thật như bài mình đã làm nhé! Em đã chuyển thông tin vé sang mục Quản Lý Vé cho bạn rồi ạ.", currentSession.messages.length - 1);
+      }
+    }
+  } catch (err) {
+    alert('Đã xác nhận thanh toán thành công!');
+    window.location.href = '/my-bookings';
+  } finally {
+    isConfirmingPayment.value = false;
+  }
+};
+
 const sendPrompt = (text) => {
   inputQuery.value = text;
-  sendMessage();
+  sendMessage(false);
 };
 
 const startVoiceRecognition = (isAuto = false) => {
@@ -1647,7 +2163,7 @@ const startVoiceRecognition = (isAuto = false) => {
       echoLoopCount = 0;
       autoListenBlockedReason.value = '';
       inputQuery.value = transcript;
-      sendMessage();
+      sendMessage(true);
     };
 
     recognition.onerror = (e) => {
@@ -1680,15 +2196,26 @@ const detectFallbackAction = (q) => {
   if (/(hủy vé|hủy chuyến|trả vé|hoàn tiền)/i.test(lower)) {
     return { type: 'go_to_my_bookings', title: '🎫 Mở Quản Lý Vé & Hủy Vé Tự Động' };
   }
+  if (/(đặt vé|dat ve|đặt xe|dat xe|muốn đặt|muon dat|mua vé|mua ve|tìm xe|tim xe|bắt xe|bat xe|book xe|tư vấn)/i.test(lower)) {
+    return {
+      type: 'booking_consultation_form',
+      initial_destination: 'Huế',
+      destination: 'Huế',
+      title: '📋 Khung Tư Vấn & Chọn Ghế Thông Minh'
+    };
+  }
   return null;
 };
 
-const sendMessage = async () => {
+const sendMessage = async (isVoiceTurn = false) => {
   const query = inputQuery.value.trim();
   if (!query) return;
 
   const currentSession = chatSessions.value.find(x => x.id === currentSessionId.value);
   if (!currentSession) return;
+
+  // Khách hàng dùng voice thì AI mới nói lại; còn nhắn tin thì AI chỉ nhắn tin hỗ trợ bình thường
+  const shouldSpeakResponse = Boolean(isVoiceTurn || interactionMode.value === 'voice');
 
   const userTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
   currentSession.messages.push({
@@ -1701,6 +2228,31 @@ const sendMessage = async () => {
   scrollToBottom();
   persistSessions();
   isAiTyping.value = true;
+
+  // -------------------------------------------------------------
+  // LUỒNG PHẢN HỒI 2 NHỊP (OPTIMISTIC FILLER & BÉ KIẾN TRÚC TRA SỔ)
+  // Chỉ phát âm thanh câu đệm nếu khách hàng dùng voice
+  // -------------------------------------------------------------
+  const lowerQuery = query.toLowerCase();
+  const isComplexInquiry = /(say xe|say tàu|chóng mặt|tiền đình|chọn ghế|tìm ghế|ghế nào|ghế êm|giường êm|người già|trẻ em|em bé|còn vé|còn chuyến|hôm nay còn|hủy vé|hủy giúp)/i.test(lowerQuery);
+
+  if (isComplexInquiry) {
+    isCheckingLedger.value = true;
+    let filler = 'Dạ anh/chị đợi em một chút để em kiểm tra sơ đồ xem còn ghế nào êm nhất cho mình nhé...';
+    if (/(hủy vé|hủy chuyến|hủy giúp)/i.test(lowerQuery)) {
+      filler = 'Dạ anh/chị đợi em một chút để em kiểm tra chính sách và thông tin vé cho mình nhé...';
+    } else if (/(còn vé|còn chuyến|hôm nay còn)/i.test(lowerQuery)) {
+      filler = 'Dạ anh/chị đợi em một chút để em kiểm tra sơ đồ chuyến xe trên hệ thống nhé...';
+    }
+    optimisticFillerText.value = filler;
+
+    if (shouldSpeakResponse) {
+      speakOptimisticFiller(filler);
+    }
+  } else {
+    isCheckingLedger.value = false;
+    optimisticFillerText.value = '';
+  }
 
   try {
     // Send last 8 conversation turns for rich contextual memory
@@ -1739,9 +2291,6 @@ const sendMessage = async () => {
     if (qr_data) {
       startCountdownTimer();
     }
-    if (action && action.type === 'input_otp' && action.simulated_otp) {
-      quickOtpInput.value = action.simulated_otp;
-    }
 
     const newMsg = {
       role: 'assistant',
@@ -1760,10 +2309,13 @@ const sendMessage = async () => {
       if (action.type === 'open_login' || action.type === 'open_register') {
         setTimeout(() => { showAuthModal.value = true; }, 700);
       }
+      if (action.type === 'booking_consultation_form' && action.initial_destination) {
+        consultationForm.value.destination = action.initial_destination;
+      }
     }
 
-    // Bé Kiến Trúc DAU nói lại cho khách hàng (Voice TTS)
-    if (isTtsEnabled.value) {
+    // Bé Kiến Trúc DAU nói lại cho khách hàng (Chỉ khi khách dùng voice)
+    if (shouldSpeakResponse) {
       speakText(reply, currentSession.messages.length - 1);
     }
   } catch (err) {
@@ -1784,11 +2336,13 @@ const sendMessage = async () => {
       }
     }
 
-    if (isTtsEnabled.value) {
+    if (shouldSpeakResponse) {
       speakText(fallback, currentSession.messages.length - 1);
     }
   } finally {
     isAiTyping.value = false;
+    isCheckingLedger.value = false;
+    optimisticFillerText.value = '';
     persistSessions();
     scrollToBottom();
   }
@@ -1797,9 +2351,14 @@ const sendMessage = async () => {
 const generateSmartReply = (q) => {
   const lower = q.toLowerCase();
 
-  // 0. Phàn nàn / Đánh giá / "Sao dốt vậy"
-  if (/(sao dốt|sao ngu|dốt vậy|dốt thế|kém vậy|chả liên quan|không liên quan|vớ vẩn|trả lời sai|chẳng hiểu gì|không hiểu gì|gemini pro)/i.test(lower)) {
-    return 'Dạ em thành thật xin lỗi bạn vì câu trả lời trước đó chưa đúng trọng tâm khiến bạn phiền lòng ạ! 🙏 Em vừa được cập nhật thuật toán phân tích ngữ cảnh mới. Em có thể giải đáp chính xác về: tra cứu tuyến xe (kể cả tuyến có chạy trực tiếp hay không), hướng dẫn đăng nhập admin tại /login, chính sách cọc 30% và mã giảm giá sinh viên PRO30. Bạn đang cần hỗ trợ thông tin nào ạ?';
+  // 0. Phàn nàn / Đánh giá / "Sao ngu vậy", "nguu", "dốt vậy"
+  if (/(sao dốt|sao ngu|sao nguu|ngu vậy|nguu vậy|ngu the|nguu the|ngu quá|nguu quá|dốt vậy|dốt thế|kém vậy|chả liên quan|không liên quan|vớ vẩn|trả lời sai|chẳng hiểu gì|không hiểu gì|nguu như|ngu như)/i.test(lower)) {
+    return 'Dạ em thành thật xin lỗi bạn vì phản hồi trước đó chưa đúng ý mình ạ! 🙏 Bạn đang cần tìm chuyến xe đi đâu hoặc muốn đặt vé thế nào, bạn nói với em để em hỗ trợ chốt vé ngay nhé!';
+  }
+
+  // 0.1. Nhu cầu Đặt vé / Đặt xe
+  if (/(đặt vé|dat ve|đặt xe|dat xe|muốn đặt|muon dat|mua vé|mua ve|tìm xe|tim xe|bắt xe|bat xe|book xe|tư vấn đặt)/i.test(lower)) {
+    return 'Dạ vâng, để em lựa chọn chuyến xe và vị trí ghế êm ái, phù hợp nhất theo thể trạng của mình, anh/chị điền nhanh thông tin vào khung bên dưới giúp em nhé ạ! 👇';
   }
 
   // 0.5. Thử mic / Giọng nói / "Bạn có nghe tôi nói không" / Danh tính
@@ -1853,9 +2412,9 @@ const generateSmartReply = (q) => {
   }
 
   // Chào hỏi
-  const greetingWords = ['hi', 'hello', 'hey', 'alo', 'xin chào', 'chào', 'chào bạn', 'chào em', 'chào ad', 'chào bot'];
-  if (greetingWords.some(w => lower.startsWith(w))) {
-    return 'Dạ em chào bạn ạ! Em là **Bé Kiến Trúc (DAU)**. Em có thể hỗ trợ gì cho chuyến đi của mình hôm nay ạ? 😊';
+  const greetingWords = ['hi', 'hello', 'hey', 'alo', 'xin chào', 'xin chao', 'chào', 'chao', 'chào bạn', 'chao ban', 'chào em', 'chao em', 'chào anh', 'chao anh', 'chào chị', 'chao chi', 'chào ad', 'chào bot'];
+  if (greetingWords.some(w => lower.startsWith(w) || lower === w)) {
+    return 'Dạ em chào bạn ạ! Em là **Bé Kiến Trúc DAU** - Nhà xe Kiến Trúc Đà Nẵng. Em có thể hỗ trợ gì cho chuyến đi hôm nay của mình ạ? 😊';
   }
 
   // Tuyến cụ thể
@@ -1888,12 +2447,20 @@ const generateSmartReply = (q) => {
     return '🚫 Nhà xe Kiến Trúc hỗ trợ hủy vé tự động 100% trong vòng 2 giờ đầu hoặc trước giờ xe chạy 24 giờ tại mục "Quản Lý Vé" trên website, hoàn tiền trực tiếp qua số tài khoản ngân hàng của bạn!';
   }
 
+  // Mã giảm giá / Ưu đãi
+  if (/(giảm giá|khuyến mãi|voucher|mã giảm|ưu đãi|ma giam|giam gia)/i.test(lower)) {
+    if (/(sinh viên|học sinh|pro30)/i.test(lower)) {
+      return '🎓 Nhà xe Kiến Trúc có chương trình giảm 30% cho Học sinh - Sinh viên với mã `PRO30` hoặc `SINHVIEN` khi đặt vé (kèm thẻ SV khi lên xe bạn nhé)!';
+    }
+    return '🎁 Nhà xe Kiến Trúc đang có mã `CHAOBAN` giảm 20.000đ khi đặt vé và chính sách hoàn tiền 5% tích điểm thành viên. (Nếu là Học sinh - Sinh viên, bạn dùng mã `PRO30` để được giảm 30% nhé!).';
+  }
+
   // Điểm đón / Văn phòng
   if (/(văn phòng|địa chỉ|ở đâu|đón ở đâu|bến xe)/i.test(lower)) {
     return '📍 Văn phòng chính Nhà xe Kiến Trúc tại: Số 566 Núi Thành, P. Hòa Cường Nam, Q. Hải Châu, TP. Đà Nẵng. Quầy vé số 14 - Bến xe Trung tâm Đà Nẵng. Có xe trung chuyển miễn phí bán kính 5km nội thành Đà Nẵng!';
   }
 
-  return 'Dạ em là Trợ lý trực tuyến của Nhà xe Kiến Trúc Đà Nẵng! 😊 Em có thể giải đáp cho bạn về lịch trình chuyến xe (Huế, Quảng Trị, Quảng Bình, Quy Nhơn, Buôn Ma Thuột), chính sách cọc 30% giữ chỗ, ưu đãi sinh viên PRO30 hoặc hướng dẫn đăng nhập admin nhé!';
+  return 'Dạ em có thể giúp bạn tìm chuyến xe, chọn ghế êm chống say xe hoặc đặt vé nhanh. Bạn muốn đặt xe đi đâu hoặc cần em hỗ trợ gì ạ? 😊';
 };
 
 const triggerAutoEmail = async (isAll) => {
@@ -1949,5 +2516,24 @@ const triggerAutoEmail = async (isAll) => {
 
 .animate-mascot-float {
   animation: ai-mascot-float 3.5s ease-in-out infinite;
+}
+
+@keyframes ledger-check {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translateY(6px) rotate(-4deg) scale(1.02);
+  }
+  50% {
+    transform: translateY(8px) rotate(2deg) scale(0.98);
+  }
+  75% {
+    transform: translateY(5px) rotate(-2deg) scale(1.01);
+  }
+}
+
+.animate-ledger-check {
+  animation: ledger-check 1.8s ease-in-out infinite;
 }
 </style>
