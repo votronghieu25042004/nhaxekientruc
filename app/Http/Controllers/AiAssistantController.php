@@ -171,9 +171,20 @@ class AiAssistantController extends Controller
         }
 
         // 5. Kiểm tra xem người dùng đã cung cấp đủ thông tin chuyến đi chưa (Ngày, Giờ)
-        $hasDate = (bool) preg_match('/(hom nay|ngay mai|sang mai|chieu mai|toi mai|mai|ngay \d+|\d{1,2}\/\d{1,2})/i', $currentUnaccented);
-        $hasTime = (bool) preg_match('/(sang|chieu|toi|dem|trua|\d{1,2}h|\d{1,2}:\d{2})/i', $currentUnaccented);
-        $hasOrigin = (bool) preg_match('/(da nang|xuat phat|don o|don tai|ben xe)/i', $currentUnaccented);
+        // Dùng từ khóa nguyên từ và phân biệt chữ "tôi" (đại từ xưng hô) với "buổi tối"
+        $hasDate = (bool) preg_match('/\b(hôm nay|hom nay|ngày mai|ngay mai|sáng mai|sang mai|chiều mai|chieu mai|tối mai|toi mai|ngày kia|ngay kia|tuần sau|tuan sau)\b/ui', $currentMessage)
+            || (bool) preg_match('/\b(ngày|ngay)\s*\d{1,2}\b/ui', $currentMessage)
+            || (bool) preg_match('/\b\d{1,2}[\/\-]\d{1,2}\b/', $currentMessage)
+            || (preg_match('/\bmai\b/ui', $currentMessage) && !preg_match('/\b(khuyến mãi|khuyen mai)\b/ui', $currentMessage));
+
+        $hasTime = (bool) preg_match('/\b(buổi sáng|buoi sang|sáng sớm|sang som|sáng mai|sang mai|sáng nay|sang nay|\bsáng\b)\b/ui', $currentMessage)
+            || (bool) preg_match('/\b(buổi trưa|buoi trua|giữa trưa|trua nay|trua mai|\btrưa\b)\b/ui', $currentMessage)
+            || (bool) preg_match('/\b(buổi chiều|buoi chieu|chiều mai|chieu mai|chiều nay|chieu nay)\b/ui', $currentMessage)
+            || (bool) preg_match('/\b(buổi tối|buoi toi|tối nay|toi nay|tối mai|toi mai|chuyến tối|chuyen toi|chiều tối|chieu toi|\btối\b)\b/ui', $currentMessage)
+            || (bool) preg_match('/\b(ban đêm|ban dem|buổi đêm|buoi dem|nửa đêm|nua dem|\bđêm\b)\b/ui', $currentMessage)
+            || (bool) preg_match('/\b(\d{1,2}h(\d{2})?|\d{1,2}:\d{2})\b/', $currentMessage);
+
+        $hasOrigin = (bool) preg_match('/\b(đà nẵng|da nang|xuất phát|xuat phat|đón ở|don o|đón tại|don tai|bến xe|ben xe)\b/ui', $currentMessage);
 
         // 6. Nhận diện sở thích vị trí ghế & yêu cầu đổi ghế
         $isWindowPreferred = (bool) preg_match('/(cua so|cửa sổ|sat cua|sát cửa|canh cua|cạnh cửa|ngoi gan cua|ngồi gần cửa|view dep|ngam canh)/ui', $unaccentedCombined);
@@ -2608,13 +2619,23 @@ class AiAssistantController extends Controller
 
         // 2. Tra cứu theo tuyến và ngày giờ nếu chưa có chuyến cố định
         if ($trips->isEmpty()) {
-            // NẾU KHÁCH CHỈ NÓI ĐIỂM ĐẾN (VÍ DỤ "TÔI ĐI BUÔN MA THUỘT", "TÔI ĐI QUẢNG TRỊ")
-            // MÀ CHƯA CÓ NGÀY, CHƯA CÓ GIỜ VÀ KHÔNG HỎI LỊCH CHẠY -> ĐỂ TRỢ LÝ HỎI LẠI TRƯỚC, KHÔNG XUẤT THẺ CHUYẾN SỚM
-            $hasDateInfo = (bool) preg_match('/(hom nay|ngay mai|sang mai|chieu mai|toi mai|mai|ngay \d+|\d{1,2}\/\d{1,2})/i', $unaccented);
-            $hasTimeInfo = (bool) preg_match('/(sang|chieu|toi|dem|trua|\d{1,2}h|\d{1,2}:\d{2})/i', $unaccented);
-            $isAskingSchedule = (bool) preg_match('/(xem lich|lich chay|may gio|gio chay|co nhung chuyen|co chuyen nao|tat ca cac chuyen|co xe nao)/i', $unaccented);
+            // NẾU KHÁCH CHỈ NÓI ĐIỂM ĐẾN (VÍ DỤ "TÔI CẦN ĐẶT XE ĐI HUẾ", "TÔI ĐI BUÔN MA THUỘT", "TÔI ĐI QUẢNG TRỊ")
+            // MÀ CHƯA CÓ NGÀY, CHƯA CÓ GIỜ VÀ KHÔNG HỎI LỊCH CHẠY -> ĐỂ TRỢ LÝ HỎI LẠI TRƯỚC, TUYỆT ĐỐI KHÔNG XUẤT THẺ CHUYẾN SỚM
+            $hasDateInfo = (bool) preg_match('/\b(hôm nay|hom nay|ngày mai|ngay mai|sáng mai|sang mai|chiều mai|chieu mai|tối mai|toi mai|ngày kia|ngay kia|tuần sau|tuan sau)\b/ui', $query)
+                || (bool) preg_match('/\b(ngày|ngay)\s*\d{1,2}\b/ui', $query)
+                || (bool) preg_match('/\b\d{1,2}[\/\-]\d{1,2}\b/', $query)
+                || (preg_match('/\bmai\b/ui', $query) && !preg_match('/\b(khuyến mãi|khuyen mai)\b/ui', $query));
 
-            if (!$isSeatChangeOrPref && !$hasDateInfo && !$hasTimeInfo && !$isAskingSchedule && empty($memory['has_date'])) {
+            $hasTimeInfo = (bool) preg_match('/\b(buổi sáng|buoi sang|sáng sớm|sang som|sáng mai|sang mai|sáng nay|sang nay|\bsáng\b)\b/ui', $query)
+                || (bool) preg_match('/\b(buổi trưa|buoi trua|giữa trưa|trua nay|trua mai|\btrưa\b)\b/ui', $query)
+                || (bool) preg_match('/\b(buổi chiều|buoi chieu|chiều mai|chieu mai|chiều nay|chieu nay)\b/ui', $query)
+                || (bool) preg_match('/\b(buổi tối|buoi toi|tối nay|toi nay|tối mai|toi mai|chuyến tối|chuyen toi|chiều tối|chieu toi|\btối\b)\b/ui', $query)
+                || (bool) preg_match('/\b(ban đêm|ban dem|buổi đêm|buoi dem|nửa đêm|nua dem|\bđêm\b)\b/ui', $query)
+                || (bool) preg_match('/\b(\d{1,2}h(\d{2})?|\d{1,2}:\d{2})\b/', $query);
+
+            $isAskingSchedule = (bool) preg_match('/\b(xem lịch|xem lich|lịch chạy|lich chay|mấy giờ|may gio|giờ chạy|gio chay|có những chuyến|co nhung chuyen|có chuyến nào|co chuyen nao|tất cả các chuyến|tat ca cac chuyen|có xe nào|co xe nao|lịch trình|lich trinh|mấy chuyến|may chuyen)\b/ui', $query);
+
+            if (!$isSeatChangeOrPref && !$hasDateInfo && !$hasTimeInfo && !$isAskingSchedule) {
                 return [];
             }
 
@@ -2629,8 +2650,10 @@ class AiAssistantController extends Controller
                 });
             }
 
-            // Xử lý ngày đi: ngày mai, hôm nay hoặc ngày cụ thể (ví dụ: ngày 29 hoặc 29/11)
-            if (preg_match('/(ngày mai|sáng mai|chiều mai|tối mai|mai)/u', $lower) || (!empty($memory['has_date']) && preg_match('/(mai)/i', $memory['combined_user_text'] ?? ''))) {
+            // Xử lý ngày đi: hôm nay, ngày mai hoặc ngày cụ thể (ví dụ: ngày 29 hoặc 29/11)
+            if (preg_match('/\b(hôm nay|hom nay|nay)\b/ui', $query)) {
+                $queryBuilder->whereDate('departure_time', Carbon::today()->toDateString());
+            } elseif (preg_match('/\b(ngày mai|ngay mai|sáng mai|sang mai|chiều mai|chieu mai|tối mai|toi mai|\bmai\b)\b/ui', $query)) {
                 $queryBuilder->whereDate('departure_time', Carbon::tomorrow()->toDateString());
             } elseif (preg_match('/(ngay\s*(\d{1,2})(?:\/(\d{1,2}))?)/i', $unaccented, $mDate)) {
                 $targetDay = (int) $mDate[2];
@@ -2642,13 +2665,13 @@ class AiAssistantController extends Controller
                 } catch (\Throwable $dErr) {}
             }
 
-            if (preg_match('/(sáng|sáng mai)/u', $lower)) {
+            if (preg_match('/\b(buổi sáng|sáng sớm|sáng mai|sáng nay|\bsáng\b)\b/ui', $query)) {
                 $queryBuilder->whereTime('departure_time', '>=', '05:00:00')
                     ->whereTime('departure_time', '<=', '11:59:59');
-            } elseif (preg_match('/(chiều|chiều mai)/u', $lower)) {
+            } elseif (preg_match('/\b(buổi chiều|chiều mai|chiều nay|\bchiều\b)\b/ui', $query)) {
                 $queryBuilder->whereTime('departure_time', '>=', '12:00:00')
                     ->whereTime('departure_time', '<=', '17:59:59');
-            } elseif (preg_match('/(tối|tối mai|đêm)/u', $lower)) {
+            } elseif (preg_match('/\b(buổi tối|tối mai|tối nay|chuyến tối|chiều tối|\btối\b|ban đêm|buổi đêm|\bđêm\b)\b/ui', $query)) {
                 $queryBuilder->whereTime('departure_time', '>=', '18:00:00')
                     ->whereTime('departure_time', '<=', '23:59:59');
             }
