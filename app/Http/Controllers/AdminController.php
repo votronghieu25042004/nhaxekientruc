@@ -431,11 +431,14 @@ class AdminController extends Controller
         }
 
         if ($filterType === 'TRIP_DATE') {
-            $bookingsQuery->join('trips', 'bookings.trip_id', '=', 'trips.id')
+            $bookingsQuery->leftJoin('trips', 'bookings.trip_id', '=', 'trips.id')
                           ->select('bookings.*');
             
             if ($bookingFilter === 'TODAY') {
-                $bookingsQuery->whereDate('trips.departure_time', $today);
+                $bookingsQuery->where(function($q) use ($today) {
+                    $q->whereDate('trips.departure_time', $today)
+                      ->orWhereDate('bookings.created_at', $today);
+                });
             } elseif ($bookingFilter === 'TOMORROW') {
                 $bookingsQuery->whereDate('trips.departure_time', Carbon::tomorrow('Asia/Ho_Chi_Minh'));
             } elseif ($bookingFilter === 'ADVANCE') {
@@ -451,14 +454,9 @@ class AdminController extends Controller
                 $bookingsQuery->whereDate('trips.departure_time', Carbon::parse($customBookingDate));
             }
             
-            // Khi chọn "Tất cả các ngày": Hiển thị sắp xếp theo ngày khởi hành mới nhất đến cũ nhất
-            // Giữ đầy đủ tất cả các ngày từ quá khứ đến tương lai, không bị mất ngày cũ!
-            if ($bookingFilter === 'ALL') {
-                $bookingsQuery->orderBy('trips.departure_time', 'desc')
-                              ->orderBy('bookings.id', 'desc');
-            } else {
-                $bookingsQuery->orderBy('bookings.id', 'desc');
-            }
+            // Luôn sắp xếp vé mới nhất lên đầu tiên (bookings.id desc) để mọi vé khách hoặc admin vừa đặt thử
+            // lập tức hiển thị ngay dòng đầu trang 1 mà không bị chìm xuống dưới các chuyến tháng sau!
+            $bookingsQuery->orderBy('bookings.id', 'desc');
         } else {
             if ($bookingFilter === 'TODAY') {
                 $bookingsQuery->whereDate('bookings.created_at', $today);

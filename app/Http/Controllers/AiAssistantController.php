@@ -305,6 +305,15 @@ class AiAssistantController extends Controller
         }
 
         // =========================================================================
+        // 0.4. KIỂM TRA ĐIỂM ĐẾN CHƯA KHAI THÁC HOẶC KHÔNG CÓ CHUYẾN (MỸ ĐÌNH, HÀ NỘI...)
+        // Báo trung thực chưa có vé và liệt kê rõ 5 tuyến xe đang phục vụ xuất phát từ Đà Nẵng
+        // =========================================================================
+        $unoperatedDestResult = $this->handleUnoperatedDestinationInquiry($message, $unaccented, $user);
+        if ($unoperatedDestResult !== null) {
+            return response()->json($unoperatedDestResult);
+        }
+
+        // =========================================================================
         // 1. ƯU TIÊN GỌI GEMINI API TRỰC TIẾP (NATURAL CONVERSATIONAL FIRST)
         // Khi người dùng trò chuyện, hỏi lịch trình, tư vấn đặt vé... Hãy để Gemini
         // phản hồi tự nhiên, linh hoạt và thông minh như trên Google AI Studio!
@@ -2252,6 +2261,96 @@ class AiAssistantController extends Controller
     }
 
     /**
+     * Nhận diện và phản hồi rõ ràng khi khách hỏi các tuyến chưa khai thác hoặc không có chuyến
+     * (như Mỹ Đình, Hà Nội, Sài Gòn, Nha Trang, Đà Lạt, Cần Thơ, Hải Phòng...)
+     */
+    private function handleUnoperatedDestinationInquiry(string $message, string $unaccented, $user): ?array
+    {
+        $unacc = $unaccented;
+
+        $unoperatedDestinations = [
+            'my dinh' => 'Mỹ Đình',
+            'mỹ đình' => 'Mỹ Đình',
+            'giap bat' => 'Giáp Bát',
+            'giáp bát' => 'Giáp Bát',
+            'nuoc ngam' => 'Nước Ngầm',
+            'nước ngầm' => 'Nước Ngầm',
+            'ha noi' => 'Hà Nội',
+            'hà nội' => 'Hà Nội',
+            'sai gon' => 'Sài Gòn (TP.HCM)',
+            'sài gòn' => 'Sài Gòn (TP.HCM)',
+            'tphcm' => 'TP. Hồ Chí Minh',
+            'tp hcm' => 'TP. Hồ Chí Minh',
+            'ho chi minh' => 'TP. Hồ Chí Minh',
+            'hồ chí minh' => 'TP. Hồ Chí Minh',
+            'da lat' => 'Đà Lạt (Lâm Đồng)',
+            'đà lạt' => 'Đà Lạt (Lâm Đồng)',
+            'nha trang' => 'Nha Trang (Khánh Hòa)',
+            'can tho' => 'Cần Thơ',
+            'cần thơ' => 'Cần Thơ',
+            'hai phong' => 'Hải Phòng',
+            'hải phòng' => 'Hải Phòng',
+            'quang ninh' => 'Quảng Ninh',
+            'quảng ninh' => 'Quảng Ninh',
+            'nam dinh' => 'Nam Định',
+            'nam định' => 'Nam Định',
+            'thai binh' => 'Thái Bình',
+            'thái bình' => 'Thái Bình',
+            'ninh binh' => 'Ninh Bình',
+            'ninh bình' => 'Ninh Bình',
+            'thanh hoa' => 'Thanh Hóa',
+            'thanh hóa' => 'Thanh Hóa',
+            'nghe an' => 'Nghệ An',
+            'nghệ an' => 'Nghệ An',
+            'vinh' => 'Vinh (Nghệ An)',
+            'ha tinh' => 'Hà Tĩnh',
+            'hà tĩnh' => 'Hà Tĩnh',
+            'hoi an' => 'Hội An',
+            'hội an' => 'Hội An',
+            'vung tau' => 'Vũng Tàu',
+            'vũng tàu' => 'Vũng Tàu',
+            'phu quoc' => 'Phú Quốc',
+            'phú quốc' => 'Phú Quốc',
+        ];
+
+        $matchedName = null;
+        foreach ($unoperatedDestinations as $kw => $name) {
+            if (preg_match('/\b' . preg_quote($kw, '/') . '\b/ui', $message) || preg_match('/\b' . preg_quote($kw, '/') . '\b/i', $unacc)) {
+                $matchedName = $name;
+                break;
+            }
+        }
+
+        if (!$matchedName) {
+            return null;
+        }
+
+        // Kiểm tra xem khách có đang hỏi vé / đi / chuyến đến điểm đó không
+        $isTravelQuery = preg_match('/(ve|xe|chuyen|dat|di|toi|den|khoi hanh|lich|chay|co.*khong|giup|co xe|co chuyen|muon di|ban giup)/i', $unacc)
+            || preg_match('/(vé|xe|chuyến|đặt|đi|tới|đến|khởi hành|lịch|chạy|có.*không|giúp|có xe|có chuyến|muốn đi|bạn giúp)/u', mb_strtolower($message, 'UTF-8'));
+
+        if (!$isTravelQuery) {
+            return null;
+        }
+
+        $reply = "Dạ hiện tại Nhà xe Kiến Trúc **chưa có vé / chuyến xe đi {$matchedName}** ạ. 🙏\n\n"
+            . "Hiện tại nhà xe bên em đang phục vụ các tuyến xe xuất phát từ Đà Nẵng với lịch chạy cố định hàng ngày như sau:\n"
+            . "• 🚍 **Đà Nẵng ⇄ Thừa Thiên - Huế** (Xuất bến liên tục từ 04:00 - 18:00 hàng ngày)\n"
+            . "• 🚍 **Đà Nẵng ⇄ Quảng Trị (Đông Hà)** (Xe Limousine VIP 30 phòng cao cấp)\n"
+            . "• 🚍 **Đà Nẵng ⇄ Quảng Bình (Đồng Hới)** (Xe Limousine êm ái, đón trả tận nơi)\n"
+            . "• 🚍 **Đà Nẵng ⇄ Quy Nhơn (Bình Định)** (Giường nằm tiện nghi, chống rung lắc tối đa)\n"
+            . "• 🚍 **Đà Nẵng ⇄ Buôn Ma Thuột (Đắk Lắk)** (Chuyên tuyến Tây Nguyên giường nằm cao cấp)\n\n"
+            . "Anh/chị có nhu cầu đặt vé hoặc tham khảo lịch trình trên một trong các tuyến này không ạ? Em luôn sẵn lòng hỗ trợ mình nhé! 😊";
+
+        return [
+            'reply' => $reply,
+            'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Đà Nẵng đi Quảng Bình', 'Đà Nẵng đi Quy Nhơn', 'Đà Nẵng đi Buôn Ma Thuột'],
+            'trips' => [],
+            'source' => 'unoperated-destination'
+        ];
+    }
+
+    /**
      * Gọi Gemini API nếu có cấu hình Google API Studio Key hợp lệ
      * Hỗ trợ đa lượt đàm thoại (multi-turn context), tự động dự phòng đa model (gemini-3.1-flash-lite, gemini-3-flash-preview)
      */
@@ -2286,8 +2385,15 @@ class AiAssistantController extends Controller
                 $tripInfoContext .= "Hãy giới thiệu các chuyến xe này để khách chọn và thông báo khách có thể bấm trực tiếp vào mã ghế màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' trên thẻ chuyến xe bên dưới tin nhắn để giữ chỗ 5 phút qua mã VietQR.\n";
             }
 
-            $activeRoutes = Route::all();
+            $activeRouteIds = Trip::whereDate('departure_time', '>=', Carbon::today())
+                ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING', 'IN_TRANSIT'])
+                ->pluck('route_id')
+                ->unique();
+            $activeRoutes = Route::whereIn('id', $activeRouteIds)->get();
             $routesSummary = $activeRoutes->map(fn($r) => "{$r->origin} ⇄ {$r->destination}")->unique()->implode(', ');
+            if (empty($routesSummary)) {
+                $routesSummary = "Đà Nẵng ⇄ Thừa Thiên - Huế, Đà Nẵng ⇄ Quảng Trị (Đông Hà), Đà Nẵng ⇄ Quảng Bình (Đồng Hới), Đà Nẵng ⇄ Quy Nhơn (Bình Định), Đà Nẵng ⇄ Buôn Ma Thuột (Đắk Lắk)";
+            }
 
             $memoryText = "\n[HỒ SƠ HÀNH KHÁCH & BỘ NHỚ HỘI THOẠI XUYÊN SUỐT (DEEP CONTEXT RETENTION - GIỐNG GEMINI PRO)]:\n"
                 . "- Thể trạng sức khỏe: " . (!empty($memory['has_motion_sickness']) ? 'BỊ SAY XE NẶNG (Bắt buộc luôn ghi nhớ ưu tiên ghế tầng 1 dãy giữa A04-A08 để chống xóc)' : 'Bình thường') . "\n"
@@ -2308,7 +2414,7 @@ class AiAssistantController extends Controller
             $systemPrompt = "Bạn là Trợ lý AI thông minh của Nhà xe Kiến Trúc Đà Nẵng (nhaxekientruc).\n"
                 . "QUY TẮC CỐT LÕI (BẮT BUỘC TUÂN THỦ ĐỂ ĐẠT ĐỘ THÔNG MINH NHƯ GEMINI PRO):\n"
                 . "1. PHONG CÁCH & ĐỘ DÀI: Trả lời tự nhiên, thân thiện, ngắn gọn và hữu ích (2 đến 5 câu). Đi thẳng vào trọng tâm câu hỏi. Xưng 'em', gọi 'bạn' (hoặc tên khách).\n"
-                . "2. HỎI LẠI ĐẦY ĐỦ KHI THIẾU THÔNG TIN: Khi khách nói muốn đi một điểm đến (ví dụ 'tôi đi Quảng Trị', 'tôi muốn đi Buôn Ma Thuột', 'có xe đi Huế không') mà chưa nói rõ thời gian (khi nào, ngày nào), khung giờ nào, số người, hoặc điểm bắt đầu xuất phát ở đâu:\n"
+                . "2. HỎI LẠI ĐẦY ĐỦ KHI THIẾU THÔNG TIN: Khi khách nói muốn đi một điểm đến ĐANG CÓ CHUYẾN (như Huế, Quảng Trị, Quảng Bình, Quy Nhơn, Buôn Ma Thuột) mà chưa nói rõ thời gian (khi nào, ngày nào), khung giờ nào, số người, hoặc điểm bắt đầu xuất phát ở đâu:\n"
                 . "   Bạn BẮT BUỘC PHẢI HỎI LẠI ĐẦY ĐỦ CÁC Ý SAU MỘT CÁCH ÂN CẦN:\n"
                 . "   - Bạn dự kiến đi ngày nào (hôm nay, ngày mai hay ngày cụ thể)?\n"
                 . "   - Khung giờ bạn muốn xuất phát (sáng, trưa, chiều hay tối)?\n"
@@ -2328,8 +2434,10 @@ class AiAssistantController extends Controller
                 . "- Say xe, người già, trẻ nhỏ, đau lưng: Chọn Tầng 1 (êm ái, giảm xóc 98%, trọng tâm cân bằng).\n"
                 . "- Riêng tư, ngắm cảnh: Chọn Tầng 2 (rèm kín 100%, ngắm cảnh đẹp).\n"
                 . "9. DANH SÁCH CÁC TUYẾN ĐƯỜNG ĐANG KHAI THÁC THỰC TẾ:\n"
-                . "- Nhà xe Kiến Trúc CHỈ KHAI THÁC CÁC TUYẾN SAU: {$routesSummary}.\n"
-                . "- TUYỆT ĐỐI KHÔNG TỰ BỊA RA HOẶC NHẬN CÁC TUYẾN KHÁC (như Cà Mau, Cần Thơ, Sài Gòn, TP.HCM, Hải Phòng...). Nếu khách hỏi tuyến không nằm trong danh sách trên, bạn BẮT BUỘC phải thông báo lịch sự là Nhà xe Kiến Trúc hiện chưa khai thác tuyến đó và gợi ý các tuyến nhà xe đang phục vụ.\n"
+                . "- Nhà xe Kiến Trúc HIỆN CHỈ KHAI THÁC CÁC TUYẾN SAU: {$routesSummary}.\n"
+                . "- TUYỆT ĐỐI KHÔNG TỰ BỊA RA HOẶC NHẬN CÁC TUYẾN KHÁC (như Mỹ Đình, Hà Nội, Sài Gòn, TP.HCM, Nha Trang, Cần Thơ, Hải Phòng, Nam Định, Đà Lạt...).\n"
+                . "- ĐẶC BIỆT KHI KHÁCH HỎI ĐI MỸ ĐÌNH (hoặc bất kỳ tuyến nào không có trong 5 tuyến trên):\n"
+                . "  BẠN BẮT BUỘC PHẢI NÓI RÕ: 'Dạ hiện tại Nhà xe Kiến Trúc chưa có vé / chuyến xe đi [Mỹ Đình / điểm khách hỏi] ạ.' và LIỆT KÊ ĐẦY ĐỦ các tuyến xe đang phục vụ xuất phát từ Đà Nẵng ({$routesSummary}) để khách nắm rõ! TUYỆT ĐỐI KHÔNG ĐƯỢC nói 'Nhà xe Kiến Trúc có chuyến từ Đà Nẵng đi Mỹ Đình' hay hỏi han đặt vé đi Mỹ Đình!\n"
                 . $deepMemoryRule10
                 . "11. XỬ LÝ MÂU THUẪN: Nếu khách nói mâu thuẫn như 'đặt 1 vé cho 2 người', hãy khéo léo xác nhận lại: 'Dạ em hiểu mình cần đặt 2 giường cho 2 người đi cùng nhau đúng không ạ?' trước khi giữ chỗ.\n"
                 . "12. ĐỒNG BỘ NÚT BẤM: Khi hướng dẫn khách giữ vé trên thẻ chuyến xe, chỉ hướng dẫn bấm trực tiếp vào mã ghế màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' trên thẻ (chỗ ngồi được giữ 5 phút qua mã VietQR).\n"
