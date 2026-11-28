@@ -34,52 +34,6 @@
                 <span>1900 6067</span>
               </a>
             </div>
-
-            <!-- Role Selector Strip on Mobile: Khách hàng / Bác tài / Lơ xe / Admin -->
-            <div class="mt-3 pt-2.5 border-t border-slate-800/80">
-              <div class="flex items-center justify-between text-[11px] text-slate-400 font-bold mb-1.5 px-0.5">
-                <span>Chọn vai trò đăng nhập nhanh:</span>
-                <span class="text-amber-400 text-[10px]">1 chạm tự điền</span>
-              </div>
-              <div class="grid grid-cols-4 gap-1.5">
-                <button
-                  type="button"
-                  @click="selectRoleQuickLogin('customer')"
-                  class="py-2 px-1 rounded-xl text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 h-[48px]"
-                  :class="activeRoleTab === 'customer' ? 'bg-red-600 text-white font-black shadow-xs' : 'bg-slate-800/90 text-slate-300 hover:bg-slate-800'"
-                >
-                  <span class="text-sm">👤</span>
-                  <span class="text-[10px] leading-tight">Khách</span>
-                </button>
-                <button
-                  type="button"
-                  @click="selectRoleQuickLogin('driver')"
-                  class="py-2 px-1 rounded-xl text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 h-[48px]"
-                  :class="activeRoleTab === 'driver' ? 'bg-amber-500 text-slate-950 font-black shadow-xs' : 'bg-slate-800/90 text-slate-300 hover:bg-slate-800'"
-                >
-                  <span class="text-sm">👨‍✈️</span>
-                  <span class="text-[10px] leading-tight">Bác Tài</span>
-                </button>
-                <button
-                  type="button"
-                  @click="selectRoleQuickLogin('conductor')"
-                  class="py-2 px-1 rounded-xl text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 h-[48px]"
-                  :class="activeRoleTab === 'conductor' ? 'bg-blue-600 text-white font-black shadow-xs' : 'bg-slate-800/90 text-slate-300 hover:bg-slate-800'"
-                >
-                  <span class="text-sm">🎫</span>
-                  <span class="text-[10px] leading-tight">Lơ Xe</span>
-                </button>
-                <button
-                  type="button"
-                  @click="selectRoleQuickLogin('admin')"
-                  class="py-2 px-1 rounded-xl text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 h-[48px]"
-                  :class="activeRoleTab === 'admin' ? 'bg-purple-600 text-white font-black shadow-xs' : 'bg-slate-800/90 text-slate-300 hover:bg-slate-800'"
-                >
-                  <span class="text-sm">🛡️</span>
-                  <span class="text-[10px] leading-tight">Admin</span>
-                </button>
-              </div>
-            </div>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 lg:min-h-[680px]">
@@ -1284,31 +1238,12 @@ const page = usePage();
 
 // Tab state: 'login' | 'register'
 const activeTab = ref(props.initialTab || 'login');
-const activeRoleTab = ref('customer');
 const isStudentRegistration = ref(false);
 const showPassword = ref(false);
 const showForgotModal = ref(false);
 const showTermsModal = ref(false);
 const agreeTerms = ref(true);
 const otpDeliveryMethod = ref('sms'); // 'sms' | 'voice'
-
-const selectRoleQuickLogin = (role) => {
-  activeRoleTab.value = role;
-  switchTab('login');
-  if (role === 'driver') {
-    loginForm.email = 'taixe1@gmail.com';
-    loginForm.password = '123456';
-  } else if (role === 'conductor') {
-    loginForm.email = 'loxe1@gmail.com';
-    loginForm.password = '123456';
-  } else if (role === 'admin') {
-    loginForm.email = 'admin@nhaxekientruc.vn';
-    loginForm.password = '123456';
-  } else {
-    loginForm.email = '';
-    loginForm.password = '';
-  }
-};
 
 // Sa bàn state
 const skyMode = ref('night'); // 'night' | 'sunset'
