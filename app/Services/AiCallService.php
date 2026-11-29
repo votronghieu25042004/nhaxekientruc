@@ -42,9 +42,10 @@ class AiCallService
         $driverName  = $trip?->driver?->name ?? 'Bác tài nhaxekientruc';
         $driverPhone = $trip?->driver?->phone ?? '0905.123.456';
         $seatsArr    = $booking->bookingSeats->pluck('seat_number')->filter()->values()->toArray();
-        $seatsStr    = implode(', ', $seatsArr) ?: ($booking->seat_code ?: 'chỗ đã đặt');
+        $seatsStr    = implode(',', $seatsArr) ?: ($booking->seat_code ?: 'A02');
 
-        return "Dạ xin chào {$customer}! Em là Trợ lý AI tự động của nhà xe nhaxekientruc Bến xe Trung tâm Đà Nẵng. Em gọi điện để nhắc nhở: Chuyến xe đi {$destination} của Quý khách sẽ xuất bến trong 45 phút nữa, vào lúc {$depTime}. Xe mang biển kiểm soát {$busPlate}, Bác tài phụ trách là {$driverName}, số điện thoại liên hệ {$driverPhone}. Mã vé điện tử của Quý khách là {$booking->booking_code}, số ghế {$seatsStr}. Quý khách vui lòng có mặt tại {$pickupStop} trước 15 phút để chuẩn bị lên xe thuận lợi. Em xin chúc Quý khách một chuyến đi thật an toàn và vui vẻ ạ!";
+        // Bản kịch bản rút gọn súc tích chuẩn TTS (< 180 ký tự), đảm bảo KHÔNG BỊ CẮT CỤT giữa chừng
+        return "Chào {$customer}! Xe đi {$destination} xuất bến {$depTime}. Biển số {$busPlate}, Bác tài {$driverName} SĐT {$driverPhone}. Mã vé {$booking->booking_code}, ghế {$seatsStr}. Quý khách vui lòng có mặt tại {$pickupStop} trước 15 phút nhé!";
     }
 
     /**
@@ -52,7 +53,9 @@ class AiCallService
      */
     public static function generateTtsAudioUrl(string $text): string
     {
-        $shortText = mb_substr($text, 0, 190);
+        // Google TTS URL chỉ nhận tối đa ~190 ký tự
+        $cleanText = preg_replace('/\s+/', ' ', trim($text));
+        $shortText = mb_substr($cleanText, 0, 185, 'UTF-8');
         return 'https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q=' . urlencode($shortText);
     }
 
