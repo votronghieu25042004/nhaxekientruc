@@ -259,14 +259,16 @@ Route::prefix('admin')->group(function () {
     Route::get('invoices/{code}/download', [AdminController::class, 'downloadInvoicePdf'])->name('admin.invoices.download');
 });
 
-// AI Chatbot Assistant & Auto Notification
-Route::post('ai/chat', [AiAssistantController::class, 'chat'])->name('ai.chat');
-Route::post('api/ai/chat', [AiAssistantController::class, 'chat']);
-Route::post('api/ai/instant-book', [AiAssistantController::class, 'instantBook'])->name('ai.instant-book');
-Route::post('api/ai/confirm-payment', [AiAssistantController::class, 'confirmPayment'])->name('ai.confirm-payment');
-Route::post('ai/auto-notify', [AiAssistantController::class, 'autoNotify'])->name('ai.autoNotify');
-Route::post('api/ai/auto-notify', [AiAssistantController::class, 'autoNotify']);
-Route::post('ai/custom-notify', [AiAssistantController::class, 'customNotify'])->name('ai.customNotify');
-Route::post('api/ai/custom-notify', [AiAssistantController::class, 'customNotify']);
+// AI Chatbot Assistant & Auto Notification (Bảo vệ với Rate Limiting: 60 requests/phút)
+Route::middleware('throttle:60,1')->group(function () {
+    Route::post('ai/chat', [AiAssistantController::class, 'chat'])->name('ai.chat');
+    Route::post('api/ai/chat', [AiAssistantController::class, 'chat']);
+    Route::post('api/ai/instant-book', [AiAssistantController::class, 'instantBook'])->name('ai.instant-book');
+    Route::post('api/ai/confirm-payment', [AiAssistantController::class, 'confirmPayment'])->name('ai.confirm-payment');
+    Route::post('ai/auto-notify', [AiAssistantController::class, 'autoNotify'])->name('ai.autoNotify');
+    Route::post('api/ai/auto-notify', [AiAssistantController::class, 'autoNotify']);
+    Route::post('ai/custom-notify', [AiAssistantController::class, 'customNotify'])->name('ai.customNotify');
+    Route::post('api/ai/custom-notify', [AiAssistantController::class, 'customNotify']);
+});
 Route::get('api/notifications', [\App\Http\Controllers\NotificationController::class, 'getNotifications'])->name('api.notifications');
 Route::post('api/notifications/mark-read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('api.notifications.mark-read');

@@ -68,29 +68,48 @@ class AiAssistantController extends Controller
 
     /**
     /**
+     * Nhận diện cặp [Điểm Đi, Điểm Đến] chính xác, chống đảo ngược chiều xe
+     */
+    public static function detectOriginAndDestination(string $text): array
+    {
+        $unacc = self::stripVN($text);
+        $origin = null;
+        $destination = null;
+
+        // Nếu khách nói rõ: về / đến / tới Đà Nẵng
+        if (preg_match('/(ve da nang|den da nang|di da nang|toi da nang)/i', $unacc)) {
+            $destination = 'Đà Nẵng';
+            if (preg_match('/(hue|thua thien)/i', $unacc)) $origin = 'Thừa Thiên - Huế';
+            elseif (preg_match('/(quang tri|quan tri|dong ha)/i', $unacc)) $origin = 'Quảng Trị';
+            elseif (preg_match('/(quang binh|dong hoi)/i', $unacc)) $origin = 'Quảng Bình';
+            elseif (preg_match('/(quy nhon|binh dinh)/i', $unacc)) $origin = 'Quy Nhơn';
+            elseif (preg_match('/(buon ma thuot|dak lak|daklak|bmt)/i', $unacc)) $origin = 'Buôn Ma Thuột';
+            elseif (preg_match('/(ha noi)/i', $unacc)) $origin = 'Hà Nội';
+            elseif (preg_match('/(nam dinh)/i', $unacc)) $origin = 'Nam Định';
+            elseif (preg_match('/(hoi an)/i', $unacc)) $origin = 'Hội An';
+        } else {
+            // Mặc định xuất phát từ Đà Nẵng đi các tỉnh
+            $origin = 'Đà Nẵng';
+            if (preg_match('/(buon ma thuot|dak lak|daklak|bmt)/i', $unacc)) $destination = 'Buôn Ma Thuột';
+            elseif (preg_match('/(quang tri|quan tri|dong ha)/i', $unacc)) $destination = 'Quảng Trị';
+            elseif (preg_match('/(hue|thua thien)/i', $unacc)) $destination = 'Thừa Thiên - Huế';
+            elseif (preg_match('/(quang binh|dong hoi)/i', $unacc)) $destination = 'Quảng Bình';
+            elseif (preg_match('/(quy nhon|binh dinh)/i', $unacc)) $destination = 'Quy Nhơn';
+            elseif (preg_match('/(ha noi)/i', $unacc)) $destination = 'Hà Nội';
+            elseif (preg_match('/(nam dinh)/i', $unacc)) $destination = 'Nam Định';
+            elseif (preg_match('/(hoi an)/i', $unacc)) $destination = 'Hội An';
+        }
+
+        return [$origin, $destination];
+    }
+
+    /**
      * Nhận diện điểm đến từ một đoạn văn bản (chuẩn hóa không dấu và hỗ trợ mọi tuyến)
      */
     private function detectDestinationInText(string $text): ?string
     {
-        $unacc = self::stripVN($text);
-
-        // Đà Nẵng là điểm xuất phát nếu có các từ: "đi từ", "xuất phát từ", "từ", "ở", "đón ở"
-        $isDanangOrigin = (bool) preg_match('/(di tu da nang|xuat phat tu da nang|tu da nang|o da nang|don o da nang|don tai da nang|ben xe da nang)/i', $unacc);
-
-        if (preg_match('/(buon ma thuot|dak lak|daklak|bmt)/i', $unacc)) return 'Buôn Ma Thuột';
-        if (preg_match('/(quang tri|quan tri|dong ha)/i', $unacc)) return 'Quảng Trị';
-        if (preg_match('/(hue|thua thien)/i', $unacc)) return 'Thừa Thiên - Huế';
-        if (preg_match('/(quang binh|dong hoi)/i', $unacc)) return 'Quảng Bình';
-        if (preg_match('/(quy nhon|binh dinh)/i', $unacc)) return 'Quy Nhơn';
-        if (preg_match('/(ha noi)/i', $unacc)) return 'Hà Nội';
-        if (preg_match('/(nam dinh)/i', $unacc)) return 'Nam Định';
-        if (preg_match('/(hoi an)/i', $unacc)) return 'Hội An';
-
-        if (!$isDanangOrigin && preg_match('/(ve da nang|den da nang|di da nang|toi da nang)/i', $unacc)) {
-            return 'Đà Nẵng';
-        }
-
-        return null;
+        [$origin, $destination] = self::detectOriginAndDestination($text);
+        return $destination;
     }
 
     /**
@@ -227,8 +246,13 @@ class AiAssistantController extends Controller
      */
     public function chat(Request $request)
     {
-        // Tự động giải phóng ghế cho các đơn giữ chỗ UNPAID quá 5 phút
-        \App\Services\SeatSegmentService::autoReleaseExpiredHolds();
+        // Giải phóng ghế quá hạn 5 phút (Tối ưu: chỉ quét tối đa 1 lần mỗi 2 phút bằng Cache lock để tránh nghẽn DB)
+        if (!\Illuminate\Support\Facades\Cache::has('ai_seat_cleanup_lock')) {
+            \Illuminate\Support\Facades\Cache::put('ai_seat_cleanup_lock', true, 120);
+            try {
+                \App\Services\SeatSegmentService::autoReleaseExpiredHolds();
+            } catch (\Throwable $e) {}
+        }
 
         $message = trim((string) $request->input('message', ''));
         $history = (array) $request->input('history', []);
@@ -282,12 +306,16 @@ class AiAssistantController extends Controller
 
         // =========================================================================
         // 0.1. CHÀO HỎI NHANH (GREETING) - CẢ CÓ DẤU & KHÔNG DẤU
-        // Khi khách nói "xin chào", "xin chao ban", "chào bạn", "hello", "hi", "alo"...
+        // Khi khách chỉ chào hỏi đơn thuần mà không kèm thắc mắc/đặt vé
         // =========================================================================
         $isGreeting = (bool) preg_match('/^(xin\s*chao|chao|hello|hi|hey|alo)\b/i', $unaccented)
             || in_array($unaccented, ['xin chao', 'xin chao ban', 'chao', 'chao ban', 'chao em', 'chao anh', 'chao chi', 'hello', 'hi', 'alo']);
 
-        if ($isGreeting && !preg_match('/(dat|ve|xe|chuyen|ghe|huy|gia|tien|tien dinh|say)/i', $unaccented)) {
+        $isPureGreeting = $isGreeting 
+            && count(explode(' ', trim($unaccented))) <= 4
+            && !preg_match('/(\?|may|khi nao|bao nhieu|o dau|khong|di|ve|xe|chuyen|ghe|gia|lich|tuyen|dat|huy|say|tien)/i', $unaccented);
+
+        if ($isPureGreeting) {
             $nameStr = $user ? " bạn **{$user->name}**" : " bạn";
             return response()->json([
                 'reply' => "Dạ em chào{$nameStr} ạ! Em là **Bé Kiến Trúc DAU** - Nhà xe Kiến Trúc Đà Nẵng. Em có thể hỗ trợ gì cho chuyến đi hôm nay của mình ạ? 😊",
@@ -305,13 +333,18 @@ class AiAssistantController extends Controller
         }
 
         // =========================================================================
-        // 0.3. LUỒNG ĐẶT VÉ HỘI THOẠI ĐANG CHỜ OTP (NẾU ĐANG TRONG BƯỚC XÁC THỰC)
+        // 0.3. LUỒNG ĐẶT VÉ HỘI THOẠI ĐANG CHỜ OTP (THOÁT NẾU KHÁCH ĐỔI Ý HỎI CHỦ ĐỀ KHÁC)
         // =========================================================================
         $bookingState = (array) $request->input('booking_state', []);
         if (!empty($bookingState['step']) && in_array($bookingState['step'], ['AWAITING_OTP', 'AWAITING_CONFIRMATION'])) {
-            $convBookingResult = $this->handleConversationalBookingFlow($request, $message, $lower, $user, $bookingState);
-            if ($convBookingResult !== null) {
-                return response()->json($convBookingResult);
+            $isTopicSwitch = (bool) preg_match('/\b(thôi|hủy|khong dat|không đặt|đổi ý|doi y|cho hỏi|cho hoi|hỏi tí|hoi ti|xe có|xe co|giá|bao nhiêu|ở đâu|o dau)\b/ui', $lower);
+            if (!$isTopicSwitch) {
+                $convBookingResult = $this->handleConversationalBookingFlow($request, $message, $lower, $user, $bookingState);
+                if ($convBookingResult !== null) {
+                    return response()->json($convBookingResult);
+                }
+            } else {
+                $bookingState = null;
             }
         }
 
