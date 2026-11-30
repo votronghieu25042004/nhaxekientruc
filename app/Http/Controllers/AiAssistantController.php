@@ -163,15 +163,15 @@ class AiAssistantController extends Controller
     }
 
     /**
-     * Nhận diện cặp [Điểm Đi, Điểm Đến] chính xác theo đúng thứ tự / giới từ, chống đảo ngược chiều xe.
+     * Phân tích chuyên sâu cặp [Điểm Đi, Điểm Đến] kèm cờ xác định khách đã nêu rõ điểm xuất phát
+     * hay cặp tỉnh không đi qua trung tâm Đà Nẵng (VD: Quảng Trị đi Huế, TP.HCM đi Huế).
      */
-    public static function detectOriginAndDestination(string $text): array
+    public static function analyzeOriginDestinationContext(string $text): array
     {
         $unacc = self::stripVN($text);
-        $origin = null;
-        $destination = null;
 
-        $provinces = [
+        $coreProvinces = [
+            'Đà Nẵng'          => '/\b(da nang|dn|ben xe trung tam da nang|566 nui thanh|hai chau|thanh khe|lien chieu|cam le|son tra|ngu hanh son)\b/i',
             'Thừa Thiên - Huế' => '/\b(thua thien|hue|phu bai|lang co)\b/i',
             'Quảng Trị'        => '/\b(quang tri|quan tri|dong ha|vinh linh|gio linh)\b/i',
             'Quảng Bình'       => '/\b(quang binh|dong hoi|ba don|le thuy)\b/i',
@@ -179,39 +179,142 @@ class AiAssistantController extends Controller
             'Buôn Ma Thuột'    => '/\b(buon ma thuot|dak lak|daklak|bmt|ban me thuot)\b/i',
         ];
 
-        $matchedProvince = null;
-        foreach ($provinces as $std => $pattern) {
-            if (preg_match($pattern, $unacc)) {
-                $matchedProvince = $std;
-                break;
+        $externalHubs = [
+            'TP. Hồ Chí Minh' => '/\b(tp\.?\s*hcm|tphcm|hcm|ho chi minh|sai gon|sgn)\b/i',
+            'Hà Nội'         => '/\b(ha noi|my dinh|giap bat|nuoc ngam)\b/i',
+            'Đà Lạt'         => '/\b(da lat|dalat|lam dong)\b/i',
+            'Nha Trang'      => '/\b(nha trang|khanh hoa)\b/i',
+            'Hải Phòng'      => '/\b(hai phong)\b/i',
+            'Cần Thơ'        => '/\b(can tho)\b/i',
+            'Vũng Tàu'       => '/\b(vung tau)\b/i',
+            'Nghệ An'        => '/\b(nghe an|\bvinh\b)\b/i',
+            'Thanh Hóa'      => '/\b(thanh hoa)\b/i',
+            'Hà Tĩnh'        => '/\b(ha tinh)\b/i',
+            'Phú Yên'        => '/\b(phu yen|tuy hoa)\b/i',
+            'Gia Lai'        => '/\b(gia lai|pleiku)\b/i',
+        ];
+
+        $mentions = [];
+        foreach (array_merge($coreProvinces, $externalHubs) as $stdName => $pattern) {
+            if (preg_match($pattern, $unacc, $m, PREG_OFFSET_CAPTURE)) {
+                $mentions[] = [
+                    'name' => $stdName,
+                    'pos' => $m[0][1],
+                    'len' => strlen($m[0][0]),
+                    'is_external' => isset($externalHubs[$stdName]),
+                ];
             }
         }
+        usort($mentions, fn($a, $b) => $a['pos'] <=> $b['pos']);
 
-        // Bắt các cụm từ chỉ rõ chiều VỀ ĐÀ NẴNG: "từ Huế về Đà Nẵng", "Huế vào Đà Nẵng", "Quy Nhơn ra Đà Nẵng", "về Đà Nẵng"
-        $isTowardsDanang = (bool) preg_match('/\b(ve da nang|ve lai da nang|den da nang|toi da nang|vao da nang|ra da nang|xuong da nang|di da nang)\b/i', $unacc);
+        $origin = null;
+        $destination = null;
+        $originExplicit = false;
+        $unsupportedPair = false;
+        $externalOrigin = null;
+        $externalDest = null;
 
-        // Nếu có chữ Đà Nẵng đứng sau tên tỉnh (VD: "từ Huế đi Đà Nẵng")
-        if (!$isTowardsDanang && $matchedProvince && preg_match('/\bda nang\b/i', $unacc, $mDn, PREG_OFFSET_CAPTURE)) {
-            $dnPos = $mDn[0][1];
-            foreach ($provinces as $std => $pattern) {
-                if ($std === $matchedProvince && preg_match($pattern, $unacc, $mProv, PREG_OFFSET_CAPTURE)) {
-                    if ($mProv[0][1] < $dnPos) {
-                        $isTowardsDanang = true;
+        if (count($mentions) >= 2) {
+            // Ưu tiên kiểm tra giới từ "từ <A>" và "đi/đến/tới/về/ra/vào <B>"
+            $fromMention = null;
+            $toMention = null;
+            foreach ($mentions as $loc) {
+                $before = substr($unacc, max(0, $loc['pos'] - 25), min(25, $loc['pos']));
+                if (preg_match('/\b(tu|xuat phat tu|xuat phat o|bat dau tu|bat dau o|don o|don tai|di tu)\s*$/i', $before)) {
+                    $fromMention = $loc;
+                } elseif (preg_match('/\b(di|den|toi|ve|ra|vao|xuong|len|qua)\s*$/i', $before)) {
+                    $toMention = $loc;
+                }
+            }
+
+            if ($fromMention && $toMention && $fromMention['name'] !== $toMention['name']) {
+                $originLoc = $fromMention;
+                $destLoc = $toMention;
+            } elseif ($fromMention) {
+                $originLoc = $fromMention;
+                $other = array_values(array_filter($mentions, fn($x) => $x['name'] !== $fromMention['name']));
+                $destLoc = $other[0] ?? $mentions[1];
+            } elseif ($toMention && count($mentions) >= 2) {
+                $destLoc = $toMention;
+                $other = array_values(array_filter($mentions, fn($x) => $x['name'] !== $toMention['name']));
+                $originLoc = $other[0] ?? $mentions[0];
+            } else {
+                $originLoc = $mentions[0];
+                $destLoc = $mentions[1];
+            }
+
+            $origin = $originLoc['name'];
+            $destination = $destLoc['name'];
+            $originExplicit = true;
+
+            if ($originLoc['is_external']) {
+                $externalOrigin = $origin;
+                $unsupportedPair = true;
+            }
+            if ($destLoc['is_external']) {
+                $externalDest = $destination;
+                $unsupportedPair = true;
+            }
+            if (!$originLoc['is_external'] && !$destLoc['is_external'] && $origin !== 'Đà Nẵng' && $destination !== 'Đà Nẵng') {
+                // Ví dụ: Quảng Trị -> Huế hoặc Quy Nhơn -> Huế (chưa chạy thẳng không qua Đà Nẵng)
+                $unsupportedPair = true;
+            }
+        } elseif (count($mentions) === 1) {
+            $single = $mentions[0];
+            $before = substr($unacc, max(0, $single['pos'] - 25), min(25, $single['pos']));
+            $isSingleAsOrigin = (bool) preg_match('/\b(tu|xuat phat tu|xuat phat o|bat dau tu|bat dau o)\s*$/i', $before);
+
+            if ($single['is_external']) {
+                $unsupportedPair = true;
+                if ($isSingleAsOrigin) {
+                    $origin = $single['name'];
+                    $externalOrigin = $single['name'];
+                    $originExplicit = true;
+                } else {
+                    $destination = $single['name'];
+                    $externalDest = $single['name'];
+                }
+            } elseif ($single['name'] === 'Đà Nẵng') {
+                if (preg_match('/\b(ve da nang|ve lai da nang|den da nang|toi da nang|vao da nang|ra da nang|xuong da nang|di da nang)\b/i', $unacc)) {
+                    $destination = 'Đà Nẵng';
+                } else {
+                    $origin = 'Đà Nẵng';
+                    $originExplicit = true;
+                }
+            } else {
+                if ($isSingleAsOrigin) {
+                    $origin = $single['name'];
+                    $originExplicit = true;
+                    // Chiều từ tỉnh đó về Đà Nẵng nếu khách nói "từ Huế về" / "từ Huế..."
+                    if (preg_match('/\bve\b/i', $unacc)) {
+                        $destination = 'Đà Nẵng';
                     }
-                    break;
+                } else {
+                    $destination = $single['name'];
+                    $origin = 'Đà Nẵng';
+                    // Chỉ coi là đã rõ điểm xuất phát Đà Nẵng nếu câu nói nhắc Đà Nẵng hoặc ngụ ý rõ từ Đà Nẵng đi tỉnh (vd "từ ĐN", "bến xe trung tâm")
+                    $originExplicit = false;
                 }
             }
         }
 
-        if ($isTowardsDanang) {
-            $destination = 'Đà Nẵng';
-            $origin = $matchedProvince;
-        } elseif ($matchedProvince) {
-            $origin = 'Đà Nẵng';
-            $destination = $matchedProvince;
-        }
+        return [
+            'origin' => $origin,
+            'destination' => $destination,
+            'origin_explicit' => $originExplicit,
+            'unsupported_pair' => $unsupportedPair,
+            'external_origin' => $externalOrigin,
+            'external_destination' => $externalDest,
+        ];
+    }
 
-        return [$origin, $destination];
+    /**
+     * Nhận diện cặp [Điểm Đi, Điểm Đến] chính xác theo đúng thứ tự / giới từ, chống đảo ngược chiều xe.
+     */
+    public static function detectOriginAndDestination(string $text): array
+    {
+        $ctx = self::analyzeOriginDestinationContext($text);
+        return [$ctx['origin'], $ctx['destination']];
     }
 
     /**
@@ -354,24 +457,56 @@ class AiAssistantController extends Controller
         }
 
         // 4. Nhận diện điểm đi & điểm đến đang thảo luận (Kế thừa từ tin nhắn trước)
-        [$currentOrigin, $currentDest] = self::detectOriginAndDestination($currentMessage);
-        if (!$currentDest) {
-            foreach (array_reverse($allUserTexts) as $txt) {
-                [$oTxt, $dTxt] = self::detectOriginAndDestination($txt);
-                if ($dTxt && $dTxt !== $rejectedDest) {
-                    $currentOrigin = $oTxt;
-                    $currentDest = $dTxt;
-                    break;
+        $odCtx = self::analyzeOriginDestinationContext($currentMessage);
+        $currentOrigin = $odCtx['origin'];
+        $currentDest = $odCtx['destination'];
+        $hasExplicitOrigin = $odCtx['origin_explicit'];
+
+        // Rà ngược các lượt user trước để gom đủ cặp Origin + Destination & Origin Explicit
+        foreach (array_reverse($allUserTexts) as $txt) {
+            $tCtx = self::analyzeOriginDestinationContext($txt);
+            if ($tCtx['origin_explicit']) {
+                $hasExplicitOrigin = true;
+                if (!$currentOrigin && $tCtx['origin']) {
+                    $currentOrigin = $tCtx['origin'];
                 }
+            }
+            if (!$currentDest && $tCtx['destination'] && $tCtx['destination'] !== $rejectedDest) {
+                $currentDest = $tCtx['destination'];
+                if (!$currentOrigin) {
+                    $currentOrigin = $tCtx['origin'];
+                }
+            }
+            if ($currentDest && $currentOrigin && $hasExplicitOrigin) {
+                break;
             }
         }
 
-        // 5. Kiểm tra xem người dùng đã cung cấp thông tin ngày / giờ chưa bằng bộ phân tích thống nhất
-        $dtParsed = self::parseVietnameseDateAndTime($currentMessage);
-        $hasDate = $dtParsed['has_date'];
-        $hasTime = $dtParsed['has_time'];
+        // 5. Ghi nhớ ngày đi, khung giờ và điểm đón/trả xuyên suốt các lượt hội thoại
+        $travelDate = null;
+        $travelTimePeriod = 'all_day';
+        $travelSpecificTime = null;
+        $hasDate = false;
+        $hasTime = false;
+        foreach (array_reverse($allUserTexts) as $txt) {
+            $dtTurn = self::parseVietnameseDateAndTime($txt);
+            if (!$hasDate && !empty($dtTurn['has_date'])) {
+                $hasDate = true;
+                $travelDate = $dtTurn['date'];
+            }
+            if (!$hasTime && !empty($dtTurn['has_time'])) {
+                $hasTime = true;
+                $travelTimePeriod = $dtTurn['time_period'];
+                $travelSpecificTime = $dtTurn['specific_time'];
+            }
+            if ($hasDate && $hasTime) {
+                break;
+            }
+        }
 
-        $hasOrigin = (bool) preg_match('/\b(đà nẵng|da nang|xuất phát|xuat phat|đón ở|don o|đón tại|don tai|bến xe|ben xe|từ huế|tu hue|từ quảng|tu quang|từ quy nhơn|tu quy nhon|từ buôn ma thuột|tu buon ma thuot)\b/ui', $currentMessage);
+        $hasExplicitPassengerCount = (bool) preg_match('/\b(\d+\s*(nguoi|ve|ghe|cho|khach|ban)|hai\s*(nguoi|ve)|ba\s*(nguoi|ve)|bon\s*(nguoi|ve)|mot\s*minh|1\s*minh|di\s*rieng|cap doi|vo chong|gia dinh)\b/i', $unaccentedCombined);
+        $hasPickupOrDropoff = (bool) preg_match('/\b(don tai|don o|ben xe|van phong|566 nui thanh|trung chuyen|hai chau|thanh khe|lien chieu|cam le|son tra|ngu hanh son|an cuu|phia nam|lang co|phu bai|dong ha|dong hoi|ql1a|quoc lo)\b/i', $unaccentedCombined);
+        $hasOrigin = $hasExplicitOrigin;
 
         // 6. Nhận diện sở thích vị trí ghế & yêu cầu đổi ghế
         $isWindowPreferred = (bool) preg_match('/(cua so|cửa sổ|sat cua|sát cửa|canh cua|cạnh cửa|ngoi gan cua|ngồi gần cửa|view dep|ngam canh)/ui', $unaccentedCombined);
@@ -399,11 +534,18 @@ class AiAssistantController extends Controller
             'is_window_preferred' => $isWindowPreferred,
             'is_seat_change_request' => $isSeatChangeRequest,
             'passenger_count' => $passengerCount,
+            'has_passenger_count' => $hasExplicitPassengerCount,
             'rejected_destination' => $rejectedDest,
             'current_origin' => $currentOrigin,
             'current_destination' => $currentDest,
+            'origin_explicit' => $hasExplicitOrigin,
+            'unsupported_pair' => $odCtx['unsupported_pair'],
             'has_date' => $hasDate,
             'has_time' => $hasTime,
+            'travel_date' => $travelDate,
+            'travel_time_period' => $travelTimePeriod,
+            'travel_specific_time' => $travelSpecificTime,
+            'has_pickup_dropoff' => $hasPickupOrDropoff,
             'has_origin' => $hasOrigin,
             'has_paid_booking' => $hasPaidBooking,
             'is_changing_mind' => $isChangingMind,
@@ -516,8 +658,25 @@ class AiAssistantController extends Controller
         }
 
         // =========================================================================
-        // 0.4. KIỂM TRA ĐIỂM ĐẾN CHƯA KHAI THÁC (MỸ ĐÌNH, HÀ NỘI, SÀI GÒN, ĐÀ LẠT...)
+        // 0.4. KIỂM TRA ĐIỂM ĐẾN / CHẶNG CHƯA KHAI THÁC (MỸ ĐÌNH, HÀ NỘI, SÀI GÒN, ĐÀ LẠT, QUẢNG TRỊ ➔ HUẾ...)
         // =========================================================================
+        $odCheck = self::analyzeOriginDestinationContext($message);
+        $isPolicyOrItemQuery = (bool) preg_match('/\b(diem tich luy|chinh sach|hoan tien|xe may|thu cung|hanh ly)\b/i', $unaccented);
+        if (!empty($odCheck['unsupported_pair']) && !$isPolicyOrItemQuery) {
+            $uOrig = $odCheck['origin'] ?: 'điểm đón này';
+            $uDest = $odCheck['destination'] ?: 'điểm đến này';
+            $hubHint = ($odCheck['origin'] && !$odCheck['external_origin'] && $odCheck['destination'] && !$odCheck['external_destination'])
+                ? "\n\nHiện Nhà xe Kiến Trúc chuyên chạy các tuyến cố định 2 chiều xuất phát/kết nối trung tâm **Đà Nẵng ⇄ Huế / Quảng Trị / Quảng Bình / Quy Nhơn / Buôn Ma Thuột**, chưa mở bán vé chặng thẳng **{$uOrig} ➔ {$uDest}** không qua Đà Nẵng ạ."
+                : "\n\nHiện Nhà xe Kiến Trúc chỉ khai thác 5 tuyến cố định 2 chiều kết nối từ **Đà Nẵng** (đi **Huế, Quảng Trị, Quảng Bình, Quy Nhơn, Buôn Ma Thuột**), chưa phục vụ tuyến **{$uOrig} ➔ {$uDest}** ạ.";
+
+            return response()->json([
+                'reply' => "Dạ rất tiếc, hiện tại Nhà xe Kiến Trúc **chưa có chuyến xe chạy tuyến {$uOrig} ➔ {$uDest}** ạ. 🙏{$hubHint}\n\nAnh/chị có cần tìm chuyến xuất phát từ **Đà Nẵng** đi các tỉnh trên không ạ?",
+                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Đà Nẵng đi Quy Nhơn'],
+                'trips' => [],
+                'source' => 'unoperated-route-pair',
+            ]);
+        }
+
         $unoperatedDestResult = $this->handleUnoperatedDestinationInquiry($message, $unaccented, $user);
         if ($unoperatedDestResult !== null) {
             return response()->json($unoperatedDestResult);
@@ -2484,6 +2643,7 @@ class AiAssistantController extends Controller
             'sài gòn' => 'Sài Gòn (TP.HCM)',
             'tphcm' => 'TP. Hồ Chí Minh',
             'tp hcm' => 'TP. Hồ Chí Minh',
+            'hcm' => 'TP. Hồ Chí Minh',
             'ho chi minh' => 'TP. Hồ Chí Minh',
             'hồ chí minh' => 'TP. Hồ Chí Minh',
             'da lat' => 'Đà Lạt (Lâm Đồng)',
@@ -2626,10 +2786,20 @@ class AiAssistantController extends Controller
                 array_values($knowledge['enroute_stops_ql1a'] ?? [])
             ));
 
-            $memoryText = "\n[HỒ SƠ HÀNH KHÁCH & BỘ NHỚ HỘI THOẠI]:\n"
-                . "- Thể trạng sức khỏe: " . (!empty($memory['has_motion_sickness']) ? 'BỊ SAY XE (ưu tiên tầng 1 dãy giữa A04-A08)' : 'Bình thường') . "\n"
-                . "- Số lượng khách/vé: " . ((!empty($memory['passenger_count']) && $memory['passenger_count'] > 1) ? "{$memory['passenger_count']} người" : '1 người') . "\n"
-                . "- Tuyến đang thảo luận: " . (!empty($memory['current_origin']) ? "{$memory['current_origin']} ➔ " : '') . (!empty($memory['current_destination']) ? $memory['current_destination'] : 'Chưa xác định') . "\n"
+            $knownOrigin = !empty($memory['origin_explicit']) ? ($memory['current_origin'] ?? 'Chưa rõ') : 'CHƯA XÁC NHẬN (khách chưa nói xuất phát từ Đà Nẵng hay tỉnh nào khác)';
+            $knownDest = !empty($memory['current_destination']) ? $memory['current_destination'] : 'CHƯA RÕ';
+            $knownDate = !empty($memory['has_date']) ? ($memory['travel_date'] ?? 'Đã nêu ngày') : 'CHƯA RÕ (chưa nói đi ngày nào)';
+            $knownTime = !empty($memory['has_time']) ? (($memory['travel_specific_time'] ?? $memory['travel_time_period']) ?: 'Đã nêu giờ') : 'CHƯA RÕ (chưa nói buổi sáng/chiều/tối hay giờ cụ thể)';
+            $knownPax = !empty($memory['has_passenger_count']) ? "{$memory['passenger_count']} người" : 'CHƯA RÕ (chưa nói mấy người)';
+            $knownPickup = !empty($memory['has_pickup_dropoff']) ? 'Đã nêu điểm đón/trả' : 'CHƯA RÕ (chưa nói điểm đón & điểm trả mong muốn)';
+
+            $memoryText = "\n[HỒ SƠ HÀNH KHÁCH & TIẾN ĐỘ THÔNG TIN CHUYẾN ĐI (SLOT-FILLING)]:\n"
+                . "- Điểm xuất phát: {$knownOrigin}\n"
+                . "- Điểm đến: {$knownDest}\n"
+                . "- Ngày đi: {$knownDate} | Khung giờ: {$knownTime}\n"
+                . "- Số hành khách: {$knownPax}\n"
+                . "- Điểm đón/trả: {$knownPickup}\n"
+                . "- Thể trạng sức khỏe: " . (!empty($memory['has_motion_sickness']) ? 'BỊ SAY XE (ưu tiên tầng 1 dãy giữa A04-A08)' : 'Chưa ghi nhận say xe') . "\n"
                 . "- Điểm đến vừa từ chối: " . (!empty($memory['rejected_destination']) ? $memory['rejected_destination'] : 'Không có') . "\n"
                 . "- Trạng thái đặt vé: " . (!empty($memory['has_paid_booking']) ? 'ĐÃ CÓ VÉ ĐẶT TRƯỚC' : 'CHƯA ĐẶT VÉ TRONG PHIÊN NÀY');
 
@@ -2654,14 +2824,15 @@ class AiAssistantController extends Controller
                 . "- Đón trung chuyển nội thành ĐN: " . ($knowledge['brand']['shuttle_policy'] ?? '') . "\n\n"
                 . "QUY TẮC BẮT BUỘC:\n"
                 . "1. NGẮN GỌN & ĐÚNG TRỌNG TÂM: Trả lời tối đa 3–6 dòng súc tích (dưới 150 từ), đúng trọng tâm câu hỏi. Xưng 'em', gọi 'bạn' hoặc 'anh/chị'. TUYỆT ĐỐI KHÔNG in mã nội bộ như `#420739` hoặc `[trip_id=...]` vào câu trả lời cho khách.\n"
-                . "2. {$seatRule}\n"
-                . "3. CHIỀU XE CHÍNH XÁC: Tôn trọng chiều xe khách hỏi (ví dụ từ Huế về Đà Nẵng là chiều ngược lại, không trả nhầm Đà Nẵng đi Huế).\n"
-                . "4. ĐỔI Ý vs HỦY VÉ: Nếu khách chưa đặt vé mà nói đổi ý tìm tuyến khác, chỉ hủy tìm kiếm. Nếu khách hỏi chính sách hoàn tiền cọc, giải thích rõ quy định hoàn tiền cọc.\n"
-                . "5. {$sayXeRule}\n"
-                . "6. KHÔNG BỊA TUYẾN & KHÔNG SPAM CHUYẾN: Tuyệt đối không nhận tuyến chưa có chuyến (Hà Nội, Mỹ Đình, Sài Gòn, Nha Trang, Đà Lạt...). Khi khách hỏi điểm tích lũy, hạng thẻ, chính sách hoặc tuyến chưa mở, CHỈ trả lời đúng nội dung đó — KHÔNG tự ý chèn danh sách các chuyến xe đang có.\n"
-                . "7. GỌI CÔNG CỤ (FUNCTION CALLING): Dùng `get_my_account_and_bookings` khi khách hỏi điểm tích lũy/hạng/vé của mình; dùng `search_trips` khi khách tìm chuyến thực tế; dùng `get_trip_seat_details` khi khách hỏi ghế trống/tầng 1/tầng 2 của một chuyến cụ thể; dùng `lock_seats_and_create_qr` khi khách chốt ghế kèm SĐT để khóa ghế và xuất VietQR ngay.\n"
-                . "8. BẢO MẬT: Không cấp quyền admin.\n"
-                . "9. GỢI Ý ĐỘNG: Kết thúc mỗi câu trả lời văn bản bằng đúng 1 dòng cuối `[GỢI_Ý: câu 1 | câu 2 | câu 3]` sát ngữ cảnh hiện tại. Không viết `[Thẻ chuyến xe...]` trong text.";
+                . "2. TƯ VẤN HỎI ĐỦ THÔNG TIN TRƯỚC KHI ĐỀ XUẤT CHUYẾN (QUAN TRỌNG): Nếu khách chỉ nói chung chung (VD: 'tôi muốn đi Huế', 'cho tôi đặt xe') mà trong [TIẾN ĐỘ THÔNG TIN CHUYẾN ĐI] vẫn còn thiếu **Điểm xuất phát** HOẶC **Thời gian đi (ngày/giờ)**, TUYỆT ĐỐI KHÔNG tự đoán mặc định xuất phát từ Đà Nẵng hay tự gọi `search_trips` ra giờ 06:00 sáng mai! Hãy hỏi lại tự nhiên & gọn gàng CHỈ những mục còn thiếu: (a) Bắt đầu đi từ đâu (Đà Nẵng hay tỉnh khác — lưu ý nhà xe chỉ có trục kết nối từ Đà Nẵng đi 5 tỉnh, không chạy thẳng từ Quảng Trị/TP.HCM đi Huế); (b) Dự kiến đi ngày nào, buổi nào; (c) Đi mấy người & điểm đón/điểm đến mong muốn; (d) Có lưu ý gì đặc biệt không (say xe, trẻ em, người lớn tuổi, nhiều hành lý, gửi xe máy)? Chỉ gọi `search_trips` khi khách đã cho rõ Điểm đi + Điểm đến + Thời gian (hoặc khi khách chủ động hỏi lịch/giá vé cụ thể).\n"
+                . "3. {$seatRule}\n"
+                . "4. CHIỀU XE CHÍNH XÁC: Tôn trọng chiều xe khách hỏi (ví dụ từ Huế về Đà Nẵng là chiều ngược lại, không trả nhầm Đà Nẵng đi Huế).\n"
+                . "5. ĐỔI Ý vs HỦY VÉ: Nếu khách chưa đặt vé mà nói đổi ý tìm tuyến khác, chỉ hủy tìm kiếm. Nếu khách hỏi chính sách hoàn tiền cọc, giải thích rõ quy định hoàn tiền cọc.\n"
+                . "6. {$sayXeRule}\n"
+                . "7. XE MÁY & HÀNG HÓA (CHÍNH XÁC): Nhà xe KHÔNG cho thuê xe máy tự lái, NHƯNG CÓ NHẬN VẬN CHUYỂN / GỬI KÈM XE MÁY dưới hầm xe giường nằm (xe số 150k–200k, tay ga 200k–280k, PKL 280k–350k; bọc xốp chống trầy, rút xăng an toàn, mang xe ra bến trước 45p). Khi khách hỏi 'bạn có xe máy không' / 'gửi xe máy', trả lời đúng cả hai vế này.\n"
+                . "8. KHÔNG BỊA TUYẾN & KHÔNG SPAM CHUYẾN: Tuyệt đối không nhận tuyến chưa có chuyến (Hà Nội, Mỹ Đình, Sài Gòn, Nha Trang, Đà Lạt, hay chặng Quảng Trị -> Huế). Khi khách hỏi điểm tích lũy, hạng thẻ, chính sách hoặc tuyến chưa mở, CHỈ trả lời đúng nội dung đó — KHÔNG tự ý chèn danh sách các chuyến xe đang có.\n"
+                . "9. GỌI CÔNG CỤ (FUNCTION CALLING): Dùng `get_my_account_and_bookings` khi khách hỏi điểm tích lũy/hạng/vé của mình; dùng `search_trips` CHỈ khi khách đã cho rõ điểm đi + điểm đến + thời gian (hoặc hỏi bảng giờ tuyến); dùng `get_trip_seat_details` khi khách hỏi ghế trống/tầng 1/tầng 2; dùng `lock_seats_and_create_qr` khi khách chốt ghế kèm SĐT.\n"
+                . "10. GỢI Ý ĐỘNG: Kết thúc mỗi câu trả lời văn bản bằng đúng 1 dòng cuối `[GỢI_Ý: câu 1 | câu 2 | câu 3]` sát ngữ cảnh hiện tại. Không viết `[Thẻ chuyến xe...]` trong text.";
 
             // Lịch sử hội thoại lên tới 24 lượt
             $contents = [];
@@ -2911,63 +3082,94 @@ class AiAssistantController extends Controller
                                 $toolFallbackSuggestions = ['Đăng nhập ngay', 'Đà Nẵng đi Huế', 'Chính sách cọc 30%'];
                             }
                         } elseif ($fnName === 'search_trips') {
-                            $fOrigin = self::normalizeLocationFilter($fnArgs['origin'] ?? 'Đà Nẵng');
-                            $fDest = self::normalizeLocationFilter($fnArgs['destination'] ?? null);
-                            $fDate = $fnArgs['date'] ?? $now->format('Y-m-d');
-                            $fPeriod = $fnArgs['time_period'] ?? 'all_day';
-                            $fPax = max(1, (int) ($fnArgs['passenger_count'] ?? ($memory['passenger_count'] ?? 1)));
+                            $isExplicitScheduleAsk = (bool) preg_match('/\b(lich chay|may gio|gio chay|co chuyen nao|co xe nao|con ve khong|con cho khong|gia ve|hom nay|ngay mai|thu \d|chu nhat|cuoi tuan|sang|chieu|toi)\b/i', self::stripVN($message));
+                            $hasValidOriginSlot = !empty($memory['origin_explicit']) || !empty($fnArgs['origin']) && self::normalizeLocationFilter($fnArgs['origin']) === 'Đà Nẵng' && $isExplicitScheduleAsk;
+                            $hasValidTimeSlot = !empty($memory['has_date']) || !empty($memory['has_time']) || $isExplicitScheduleAsk;
 
-                            if ($fDest) {
-                                $q = Trip::with(['route', 'bus', 'bookings.bookingSeats'])
-                                    ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING'])
-                                    ->where('departure_time', '>=', Carbon::now('Asia/Ho_Chi_Minh'))
-                                    ->whereDate('departure_time', $fDate)
-                                    ->whereHas('route', function ($rq) use ($fOrigin, $fDest) {
-                                        $rq->where('destination', 'like', "%{$fDest}%");
-                                        if (!empty($fOrigin)) {
-                                            $rq->where('origin', 'like', "%{$fOrigin}%");
-                                        }
-                                    });
-                                if ($fPeriod === 'morning') {
-                                    $q->whereTime('departure_time', '>=', '05:00:00')->whereTime('departure_time', '<=', '11:59:59');
-                                } elseif ($fPeriod === 'afternoon') {
-                                    $q->whereTime('departure_time', '>=', '12:00:00')->whereTime('departure_time', '<=', '17:59:59');
-                                } elseif ($fPeriod === 'evening') {
-                                    $q->whereTime('departure_time', '>=', '18:00:00')->whereTime('departure_time', '<=', '23:59:59');
+                            // Chặn Gemini tự đoán & xả chuyến khi khách chỉ nói chung chung (VD: "tôi muốn đi huế") mà chưa cho biết xuất phát từ đâu & thời gian nào
+                            if (!$hasValidOriginSlot || !$hasValidTimeSlot) {
+                                $missingList = [];
+                                if (empty($memory['origin_explicit'])) {
+                                    $missingList[] = 'Điểm xuất phát (từ Đà Nẵng hay tỉnh/thành nào khác như Quảng Trị, TP.HCM...?) & Điểm trả';
                                 }
-                                $found = $q->orderBy('departure_time', 'asc')->take(4)->get();
+                                if (empty($memory['has_date']) && empty($memory['has_time'])) {
+                                    $missingList[] = 'Ngày đi & khung giờ (sáng/chiều/tối)';
+                                }
+                                if (empty($memory['has_passenger_count'])) {
+                                    $missingList[] = 'Số lượng người / vé';
+                                }
+                                if (empty($memory['has_pickup_dropoff'])) {
+                                    $missingList[] = 'Điểm đón / điểm trả cụ thể & lưu ý (say xe, trẻ nhỏ, hành lý, gửi xe máy...)';
+                                }
+                                $toolTrips = [];
+                                $toolPayload = [
+                                    'ok' => false,
+                                    'needs_clarification' => true,
+                                    'destination' => self::normalizeLocationFilter($fnArgs['destination'] ?? ($memory['current_destination'] ?? null)),
+                                    'missing_slots' => $missingList,
+                                    'note' => 'Khách chưa xác nhận rõ điểm xuất phát và/hoặc thời gian đi. Không tự tìm chuyến mặc định; hãy hỏi gọn những thông tin còn thiếu.',
+                                ];
+                                $toolFallbackReply = "Dạ để em tìm đúng chuyến xe đi **" . ($toolPayload['destination'] ?: 'điểm đến mình chọn') . "** phù hợp nhất, anh/chị cho em xin thêm thông tin nhé:\n• **Điểm đi & đến:** Mình xuất phát từ **Đà Nẵng** hay tỉnh khác ạ? Và đón/trả tại điểm nào?\n• **Thời gian:** Dự kiến đi ngày nào, buổi nào?\n• **Số người & Lưu ý:** Đi mấy người, có ai say xe/đi cùng trẻ nhỏ hay gửi kèm hành lý/xe máy không ạ?";
+                                $toolFallbackSuggestions = ['Từ Đà Nẵng ngày mai, 1 người', 'Từ Đà Nẵng sáng nay đi Huế', 'Xem lịch trình Đà Nẵng đi Huế'];
+                            } else {
+                                $fOrigin = self::normalizeLocationFilter($fnArgs['origin'] ?? ($memory['current_origin'] ?? 'Đà Nẵng'));
+                                $fDest = self::normalizeLocationFilter($fnArgs['destination'] ?? ($memory['current_destination'] ?? null));
+                                $fDate = $fnArgs['date'] ?? ($memory['travel_date'] ?? $now->format('Y-m-d'));
+                                $fPeriod = ($fnArgs['time_period'] ?? 'all_day') !== 'all_day' ? $fnArgs['time_period'] : ($memory['travel_time_period'] ?? 'all_day');
+                                $fPax = max(1, (int) ($fnArgs['passenger_count'] ?? ($memory['passenger_count'] ?? 1)));
 
-                                if ($found->isNotEmpty()) {
-                                    $formatted = $this->formatTripsForClient($found, [], '', $fPax, $wantsSeat);
-                                    $toolTrips = $formatted;
-                                    $toolPayload = [
-                                        'ok' => true,
-                                        'wants_seat_advice' => $wantsSeat,
-                                        'trips' => array_map(fn($t) => [
-                                            'trip_id' => $t['id'],
-                                            'route' => $t['route_name'],
-                                            'time' => $t['time_str'],
-                                            'date' => $t['date_str'],
-                                            'price' => $t['price_formatted'],
-                                            'floor2_price' => $t['floor2_price_formatted'] ?? null,
-                                            'available_count' => $t['available_count'] ?? null,
-                                            'bus_type' => $t['bus_type'],
-                                            'recommended_seats' => $wantsSeat ? ($t['recommended_seats'] ?? []) : [],
-                                        ], $formatted),
-                                    ];
-                                    $first = $formatted[0];
-                                    $lines = array_map(fn($t) => "• ⏰ **{$t['time_str']}** — {$t['bus_type']} — Giá **{$t['price_formatted']}** (còn " . ($t['available_count'] ?? 'nhiều') . " chỗ)", $formatted);
-                                    $toolFallbackReply = "Dạ tuyến **{$first['route_name']}** ngày **{$first['date_str']}** bên em có các chuyến sau:\n\n"
-                                        . implode("\n", $lines)
-                                        . ($wantsSeat
-                                            ? "\n\nBạn bấm chọn ghế trên thẻ bên dưới để giữ chỗ cọc 30% nhé! 🚌"
-                                            : "\n\nBạn xem giờ nào phù hợp để em kiểm tra chỗ trống chi tiết hoặc hỗ trợ giữ chỗ giúp bạn nhé! 😊");
-                                    $toolFallbackSuggestions = $wantsSeat
-                                        ? ["Chốt ghế " . implode(', ', $first['recommended_seats']) . " cho tôi", "Chính sách cọc 30%"]
-                                        : ["Tư vấn chọn ghế chuyến {$first['time_str']}", "Chính sách cọc 30%", "Hotline {$hotline}"];
-                                } else {
-                                    $toolTrips = [];
-                                    $toolPayload = ['ok' => false, 'message' => "Không còn chuyến {$fOrigin} -> {$fDest} trong khung giờ/ngày {$fDate}."];
+                                if ($fDest) {
+                                    $q = Trip::with(['route', 'bus', 'bookings.bookingSeats'])
+                                        ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING'])
+                                        ->where('departure_time', '>=', Carbon::now('Asia/Ho_Chi_Minh'))
+                                        ->whereDate('departure_time', $fDate)
+                                        ->whereHas('route', function ($rq) use ($fOrigin, $fDest) {
+                                            $rq->where('destination', 'like', "%{$fDest}%");
+                                            if (!empty($fOrigin)) {
+                                                $rq->where('origin', 'like', "%{$fOrigin}%");
+                                            }
+                                        });
+                                    if ($fPeriod === 'morning') {
+                                        $q->whereTime('departure_time', '>=', '05:00:00')->whereTime('departure_time', '<=', '11:59:59');
+                                    } elseif ($fPeriod === 'afternoon') {
+                                        $q->whereTime('departure_time', '>=', '12:00:00')->whereTime('departure_time', '<=', '17:59:59');
+                                    } elseif ($fPeriod === 'evening') {
+                                        $q->whereTime('departure_time', '>=', '18:00:00')->whereTime('departure_time', '<=', '23:59:59');
+                                    }
+                                    $found = $q->orderBy('departure_time', 'asc')->take(4)->get();
+
+                                    if ($found->isNotEmpty()) {
+                                        $formatted = $this->formatTripsForClient($found, [], '', $fPax, $wantsSeat);
+                                        $toolTrips = $formatted;
+                                        $toolPayload = [
+                                            'ok' => true,
+                                            'wants_seat_advice' => $wantsSeat,
+                                            'trips' => array_map(fn($t) => [
+                                                'trip_id' => $t['id'],
+                                                'route' => $t['route_name'],
+                                                'time' => $t['time_str'],
+                                                'date' => $t['date_str'],
+                                                'price' => $t['price_formatted'],
+                                                'floor2_price' => $t['floor2_price_formatted'] ?? null,
+                                                'available_count' => $t['available_count'] ?? null,
+                                                'bus_type' => $t['bus_type'],
+                                                'recommended_seats' => $wantsSeat ? ($t['recommended_seats'] ?? []) : [],
+                                            ], $formatted),
+                                        ];
+                                        $first = $formatted[0];
+                                        $lines = array_map(fn($t) => "• ⏰ **{$t['time_str']}** — {$t['bus_type']} — Giá **{$t['price_formatted']}** (còn " . ($t['available_count'] ?? 'nhiều') . " chỗ)", $formatted);
+                                        $toolFallbackReply = "Dạ tuyến **{$first['route_name']}** ngày **{$first['date_str']}** bên em có các chuyến sau:\n\n"
+                                            . implode("\n", $lines)
+                                            . ($wantsSeat
+                                                ? "\n\nBạn bấm chọn ghế trên thẻ bên dưới để giữ chỗ cọc 30% nhé! 🚌"
+                                                : "\n\nBạn xem giờ nào phù hợp để em kiểm tra chỗ trống chi tiết hoặc hỗ trợ giữ chỗ giúp bạn nhé! 😊");
+                                        $toolFallbackSuggestions = $wantsSeat
+                                            ? ["Chốt ghế " . implode(', ', $first['recommended_seats']) . " cho tôi", "Chính sách cọc 30%"]
+                                            : ["Tư vấn chọn ghế chuyến {$first['time_str']}", "Chính sách cọc 30%", "Hotline {$hotline}"];
+                                    } else {
+                                        $toolTrips = [];
+                                        $toolPayload = ['ok' => false, 'message' => "Không còn chuyến {$fOrigin} -> {$fDest} trong khung giờ/ngày {$fDate}."];
+                                    }
                                 }
                             }
                         } elseif ($fnName === 'get_trip_seat_details') {
