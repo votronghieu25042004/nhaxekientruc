@@ -967,14 +967,16 @@
                           class="group p-3.5 rounded-2xl border-2 border-red-200/90 hover:border-red-500 bg-white hover:bg-gradient-to-r hover:from-red-50/70 hover:to-amber-50/40 shadow-xs hover:shadow-lg transition-all duration-200 space-y-2.5"
                         >
                           <div class="flex items-center justify-between gap-2">
-                            <div class="font-black text-slate-900 group-hover:text-red-600 transition-colors flex items-center gap-1.5 text-xs sm:text-sm">
+                            <div class="font-black text-slate-900 group-hover:text-red-600 transition-colors flex items-center flex-wrap gap-1.5 text-xs sm:text-sm">
                               <span>{{ trip.route_name }}</span>
                               <span v-if="trip.is_today" class="px-2 py-0.5 rounded-full text-[9px] bg-red-600 text-white font-bold">Hôm nay</span>
                               <span v-else-if="trip.is_tomorrow" class="px-2 py-0.5 rounded-full text-[9px] bg-amber-500 text-white font-bold">Ngày mai</span>
+                              <span v-if="trip.available_count != null" class="px-2 py-0.5 rounded-full text-[9px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">Còn {{ trip.available_count }} chỗ</span>
                             </div>
-                            <div class="text-right">
+                            <div class="text-right shrink-0">
                               <span class="font-black text-red-600 text-xs sm:text-sm">{{ trip.price_formatted }}</span>
-                              <span class="text-[9px] text-slate-400 block font-medium">Cọc 30%: {{ trip.deposit_price_formatted }}</span>
+                              <span v-if="trip.floor2_price_formatted && (!trip.recommended_seats || trip.recommended_seats.length === 0)" class="text-[9px] text-slate-500 block font-semibold">Tầng 2: {{ trip.floor2_price_formatted }}</span>
+                              <span v-else class="text-[9px] text-slate-400 block font-medium">Cọc 30%: {{ trip.deposit_price_formatted }}</span>
                             </div>
                           </div>
 
@@ -1037,20 +1039,31 @@
 
                             <div class="flex items-center gap-1.5">
                               <button
+                                v-if="trip.recommended_seats && trip.recommended_seats.length > 0"
                                 type="button"
                                 @click.stop="handleInstantBook(trip, trip.recommended_seats)"
                                 :disabled="isBookingInstant"
                                 class="font-black text-xs text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 disabled:opacity-50 px-3.5 py-1.5 rounded-xl shadow-xs transition-transform active:scale-95 cursor-pointer flex items-center gap-1.5"
                               >
                                 <span v-if="isBookingInstant" class="animate-spin">⏳</span>
-                                <span>{{ (trip.recommended_seats && trip.recommended_seats.length > 0) ? '⚡ Tự Động Chọn Ghế Này Ngay' : '⚡ Tự Động Chọn Ghế' }}</span>
+                                <span>⚡ Tự Động Chọn Ghế Này Ngay</span>
+                                <span>➔</span>
+                              </button>
+
+                              <button
+                                v-else
+                                type="button"
+                                @click.stop="sendPrompt(`Xem ghế trống chuyến ${trip.time_str} ngày ${trip.date_str} đi ${trip.destination}`)"
+                                class="font-bold text-xs text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-xl shadow-2xs transition active:scale-95 cursor-pointer flex items-center gap-1"
+                              >
+                                <span>🪑 Xem & Chọn Ghế</span>
                                 <span>➔</span>
                               </button>
 
                               <a
                                 :href="trip.book_url"
                                 @click.stop
-                                class="hidden sm:inline-block p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 text-[11px] font-bold"
+                                class="inline-block px-2 py-1.5 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 text-[11px] font-bold"
                                 title="Xem sơ đồ xe chi tiết"
                               >
                                 Sơ đồ
