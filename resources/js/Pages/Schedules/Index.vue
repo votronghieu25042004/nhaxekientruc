@@ -1,14 +1,14 @@
 <template>
-  <div class="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans">
+  <div class="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans pb-20 md:pb-0">
     <Navbar />
 
     <!-- ==================== TOP HERO BANNER (MATCHES IMAGE 2 EXACTLY) ==================== -->
-    <section class="relative bg-white border-b border-slate-200/80 pt-6 pb-10 px-4 sm:px-6 lg:px-8 overflow-hidden">
+    <section class="relative bg-white border-b border-slate-200/80 pt-4 sm:pt-6 pb-6 sm:pb-10 px-3 sm:px-6 lg:px-8 overflow-hidden">
       <!-- Ánh hồng / vàng cực nhẹ tạo chiều sâu cho nền trắng -->
       <div class="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-red-50/80 blur-3xl pointer-events-none"></div>
       <div class="absolute top-12 left-1/3 w-72 h-72 rounded-full bg-amber-50/60 blur-3xl pointer-events-none"></div>
 
-      <div class="relative z-10 max-w-7xl mx-auto space-y-5">
+      <div class="relative z-10 max-w-7xl mx-auto space-y-3.5 sm:space-y-5">
         <!-- Breadcrumb -->
         <nav class="flex items-center gap-2 text-xs font-semibold text-slate-400">
           <Link href="/" class="hover:text-red-600 transition flex items-center gap-1">
@@ -20,15 +20,15 @@
         </nav>
 
         <!-- 2-Column Hero: Left Intro & Badges | Right Mini Transit Card -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-center">
           <!-- Cột Trái: Tiêu đề & Giới thiệu -->
-          <div class="lg:col-span-7 space-y-3.5">
-            <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-rose-50 text-rose-700 text-xs font-bold border border-rose-200 shadow-2xs">
+          <div class="lg:col-span-7 space-y-2.5 sm:space-y-3.5">
+            <div class="inline-flex items-center gap-2 px-3 sm:px-3.5 py-1 rounded-full bg-rose-50 text-rose-700 text-[11px] sm:text-xs font-bold border border-rose-200 shadow-2xs">
               <span class="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span>
               <span>10 Tuyến Cố Định • 100% Giờ Chạy Chuẩn Xác Hàng Ngày</span>
             </div>
 
-            <h1 class="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-slate-900 leading-tight">
+            <h1 class="text-xl sm:text-3xl lg:text-4xl font-black tracking-tight text-slate-900 leading-tight">
               Lịch Trình Các Tuyến Xe Cố Định <span class="text-red-600">Xuất Bến Hàng Ngày</span>
             </h1>
 

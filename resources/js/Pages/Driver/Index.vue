@@ -1,6 +1,7 @@
 <script setup>
 import AiChatModal from '@/Components/AiChatModal.vue'
 import NotificationDropdown from '@/Components/NotificationDropdown.vue';
+import PortalAccountMenu from '@/Components/PortalAccountMenu.vue';
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import axios from 'axios'
@@ -1719,8 +1720,8 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Nút thao tác góc phải (Đúng hình 1: Ban Đêm & Khẩn Cấp SOS) -->
-        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Nút thao tác góc phải (Đúng hình 1: Ban Đêm & Khẩn Cấp SOS + Tài khoản) -->
+        <div class="flex items-center justify-end flex-wrap gap-1.5 sm:gap-2 shrink-0">
           <!-- CHUÔNG THÔNG BÁO TÀI XẾ -->
           <NotificationDropdown role="driver" customButtonClass="bg-white/10 hover:bg-white/20 text-white border border-white/20" />
 
@@ -1745,6 +1746,9 @@ onUnmounted(() => {
             <i class="fa-solid fa-triangle-exclamation text-red-600"></i>
             <span>SOS</span>
           </button>
+
+          <!-- Đăng nhập / Tài khoản & Đăng xuất -->
+          <PortalAccountMenu portal-label="Tài Xế" portal-icon="🧑‍✈️" />
         </div>
 
       </div>

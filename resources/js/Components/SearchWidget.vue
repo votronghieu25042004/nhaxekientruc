@@ -1,7 +1,7 @@
 <template>
-  <div class="relative max-w-4xl mx-auto w-full px-3 sm:px-4">
+  <div class="relative max-w-4xl mx-auto w-full px-0 sm:px-4">
     <!-- Khung Tìm Kiếm Trắng -->
-    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200/80 p-3.5 sm:p-4 relative z-20">
+    <div class="bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/80 p-3 sm:p-4 relative z-20">
       
       <!-- HÀNG TRÊN: RADIO BUTTONS & HƯỚNG DẪN MUA VÉ -->
       <div class="flex items-center justify-between gap-4 pb-2 text-xs font-bold text-slate-800">
@@ -190,11 +190,11 @@
             </div>
 
             <!-- 2 Nút Pill: Hôm nay / Ngày mai -->
-            <div class="flex items-center gap-1.5 flex-shrink-0 z-20">
+            <div class="flex items-center gap-1 sm:gap-1.5 flex-shrink-0 z-20">
               <button
                 type="button"
                 @click.stop="selectedDate = todayStr"
-                class="h-7 px-3 text-[11px] font-bold rounded-full transition cursor-pointer inline-flex items-center justify-center leading-none"
+                class="h-6 sm:h-7 px-2 sm:px-3 text-[10px] sm:text-[11px] font-bold rounded-full transition cursor-pointer inline-flex items-center justify-center leading-none"
                 :class="selectedDate === todayStr ? 'bg-[#dbeafe] text-[#1e40af]' : 'bg-[#e2e8f0] text-slate-700 hover:bg-slate-300'"
               >
                 Hôm nay
@@ -202,7 +202,7 @@
               <button
                 type="button"
                 @click.stop="selectedDate = tomorrowStr"
-                class="h-7 px-3 text-[11px] font-bold rounded-full transition cursor-pointer inline-flex items-center justify-center leading-none"
+                class="h-6 sm:h-7 px-2 sm:px-3 text-[10px] sm:text-[11px] font-bold rounded-full transition cursor-pointer inline-flex items-center justify-center leading-none"
                 :class="selectedDate === tomorrowStr ? 'bg-[#fee2e2] text-[#dc2626]' : 'bg-[#fee2e2]/70 text-[#dc2626] hover:bg-[#fee2e2]'"
               >
                 Ngày mai
@@ -279,11 +279,11 @@
           </button>
         </div>
 
-        <!-- Nút Tìm Kiếm Xe Bo Tròn Màu Đỏ Cam Rực Rỡ (To rõ trên điện thoại) -->
+        <!-- Nút Tìm Kiếm Xe Bo Tròn Màu Đỏ Cam Rực Rỡ -->
         <button
           type="button"
           @click="handleSearch"
-          class="w-full sm:w-auto min-h-[46px] bg-gradient-to-r from-[#ff3c43] via-[#ee1d24] to-[#db1118] hover:from-[#ee1d24] hover:to-[#b80b11] active:scale-95 text-white font-bold text-sm sm:text-sm py-3 sm:py-2.5 px-6 rounded-2xl sm:rounded-full shadow-lg shadow-red-500/35 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ml-0 sm:ml-auto"
+          class="w-full sm:w-auto min-h-[40px] sm:min-h-[46px] bg-gradient-to-r from-[#ff3c43] via-[#ee1d24] to-[#db1118] hover:from-[#ee1d24] hover:to-[#b80b11] active:scale-95 text-white font-bold text-xs sm:text-sm py-2.5 px-5 sm:px-6 rounded-xl sm:rounded-full shadow-lg shadow-red-500/35 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ml-0 sm:ml-auto"
         >
           <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <circle cx="11" cy="11" r="8"></circle>

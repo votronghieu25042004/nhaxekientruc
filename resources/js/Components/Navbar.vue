@@ -1,18 +1,18 @@
 <template>
   <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-2xs transition-all">
-    <div class="w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex items-center justify-between h-16 gap-2 lg:gap-4">
+    <div class="w-full max-w-[1536px] mx-auto px-3 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-14 sm:h-16 gap-1.5 sm:gap-2 lg:gap-4">
         
         <!-- Logo Brand nhaxekientruc -->
-        <Link href="/" class="flex items-center gap-2.5 group shrink-0">
-          <div class="w-10 h-10 rounded-xl bg-white border border-red-200/90 flex items-center justify-center p-1 shadow-xs group-hover:scale-105 transition-all">
+        <Link href="/" class="flex items-center gap-2 sm:gap-2.5 group shrink-0">
+          <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white border border-red-200/90 flex items-center justify-center p-1 shadow-xs group-hover:scale-105 transition-all">
             <img src="/images/logo.png" alt="Logo Trường ĐH Kiến Trúc Đà Nẵng" class="w-full h-full object-contain" />
           </div>
           <div class="shrink-0">
-            <span class="text-xl font-black tracking-tight text-red-600 block leading-none">
+            <span class="text-base sm:text-xl font-black tracking-tight text-red-600 block leading-none">
               nhaxekientruc
             </span>
-            <span class="text-[9.5px] text-slate-400 font-bold block tracking-wider uppercase mt-1 whitespace-nowrap">ĐH KIẾN TRÚC ĐÀ NẴNG</span>
+            <span class="text-[8px] sm:text-[9.5px] text-slate-400 font-bold block tracking-wider uppercase mt-0.5 sm:mt-1 whitespace-nowrap">ĐH KIẾN TRÚC ĐÀ NẴNG</span>
           </div>
         </Link>
 
@@ -52,16 +52,17 @@
         <!-- Cổng Đăng Nhập & Ngôn Ngữ Theo Mẫu: VN | [👤] Đăng nhập -->
         <div class="flex items-center gap-2 sm:gap-3 shrink-0">
           
-          <!-- Nút Countdown Gói Sinh Viên / Hội Viên Pro & Ultra Chuẩn Đẹp Như Cũ -->
+          <!-- Nút Countdown Gói Sinh Viên / Hội Viên Pro & Ultra -->
           <button
             type="button"
             @click="showMembershipModal = true"
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition shadow-2xs border cursor-pointer active:scale-95 bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300"
+            class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-bold transition shadow-2xs border cursor-pointer active:scale-95 bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300"
             title="Bấm để xem quyền lợi & nâng cấp gói hội viên"
           >
-            <span class="text-sm">{{ userMembershipPlan === 'ULTRA' ? '👑' : (userMembershipPlan === 'PRO' ? '🎓' : '👑') }}</span>
-            <span class="font-black whitespace-nowrap">{{ userMembershipPlan === 'THUONG' ? 'Gói Ưu Đãi Hội Viên' : studentCountdownText }}</span>
-            <span class="text-[9.5px] bg-[#dc2626] text-white px-1.5 py-0.5 rounded-full font-black uppercase tracking-tight shadow-xs">{{ userMembershipPlan === 'THUONG' ? 'Khám phá' : 'Nâng cấp' }}</span>
+            <span class="text-xs sm:text-sm">{{ userMembershipPlan === 'ULTRA' ? '👑' : (userMembershipPlan === 'PRO' ? '🎓' : '👑') }}</span>
+            <span class="font-black whitespace-nowrap hidden sm:inline">{{ userMembershipPlan === 'THUONG' ? 'Gói Ưu Đãi Hội Viên' : studentCountdownText }}</span>
+            <span class="font-black whitespace-nowrap sm:hidden">{{ userMembershipPlan === 'THUONG' ? 'Ưu đãi' : 'VIP' }}</span>
+            <span class="hidden sm:inline text-[9.5px] bg-[#dc2626] text-white px-1.5 py-0.5 rounded-full font-black uppercase tracking-tight shadow-xs">{{ userMembershipPlan === 'THUONG' ? 'Khám phá' : 'Nâng cấp' }}</span>
           </button>
 
           <!-- Nút Ngôn Ngữ (Desktop/Tablet) -->
@@ -358,21 +359,21 @@
 
           <Link
             href="/trips"
-            class="px-3 sm:px-5 py-2 sm:py-2.5 bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs sm:text-sm font-black rounded-xl shadow-md shadow-red-500/25 transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 shrink-0"
+            class="px-2.5 sm:px-5 py-1.5 sm:py-2.5 bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[11px] sm:text-sm font-black rounded-xl shadow-md shadow-red-500/25 transition-all cursor-pointer flex items-center gap-1 sm:gap-1.5 active:scale-95 shrink-0"
           >
             <span>🚌</span>
-            <span class="hidden xs:inline">Đặt Vé Ngay</span>
-            <span class="xs:hidden">Đặt Vé</span>
+            <span class="hidden sm:inline">Đặt Vé Ngay</span>
+            <span class="sm:hidden">Đặt Vé</span>
           </Link>
 
           <!-- Nút Hamburger Menu Mobile (< md) -->
           <button
             type="button"
             @click="isMobileMenuOpen = true"
-            class="md:hidden w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-lg transition active:scale-95 cursor-pointer shrink-0"
+            class="md:hidden w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-base transition active:scale-95 cursor-pointer shrink-0"
             aria-label="Mở Menu Mobile"
           >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
@@ -655,33 +656,33 @@
 
     <!-- THANH BOTTOM NAVIGATION BAR CHUẨN NATIVE MOBILE APP (KHÁCH HÀNG) -->
     <Teleport to="body">
-      <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.08)] pt-1.5 pb-3 px-1 grid grid-cols-5 items-end justify-items-center select-none">
+      <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] px-1 grid grid-cols-5 items-end justify-items-center select-none">
         <!-- 1. Trang Chủ -->
         <Link 
           href="/" 
-          class="w-full flex flex-col items-center justify-center py-1 transition-all"
+          class="w-full flex flex-col items-center justify-center py-0.5 transition-all"
           :class="$page.url === '/' ? 'text-red-600 font-black' : 'text-slate-500 hover:text-slate-800 font-bold'"
         >
-          <span class="text-lg leading-none">🏠</span>
-          <span class="text-[10px] tracking-tight mt-1 truncate text-center w-full">Trang Chủ</span>
+          <span class="text-base leading-none">🏠</span>
+          <span class="text-[10px] tracking-tight mt-0.5 truncate text-center w-full">Trang Chủ</span>
         </Link>
 
         <!-- 2. Tìm Chuyến -->
         <Link 
           href="/trips" 
-          class="w-full flex flex-col items-center justify-center py-1 transition-all"
+          class="w-full flex flex-col items-center justify-center py-0.5 transition-all"
           :class="$page.url.startsWith('/trips') ? 'text-red-600 font-black' : 'text-slate-500 hover:text-slate-800 font-bold'"
         >
-          <span class="text-lg leading-none">🔍</span>
-          <span class="text-[10px] tracking-tight mt-1 truncate text-center w-full">Tìm Chuyến</span>
+          <span class="text-base leading-none">🔍</span>
+          <span class="text-[10px] tracking-tight mt-0.5 truncate text-center w-full">Tìm Chuyến</span>
         </Link>
 
         <!-- 3. Nút Đặt Vé Nổi Bật Trung Tâm (CTA Style Grab/Shopee) -->
         <Link
           href="/trips"
-          class="w-full flex flex-col items-center justify-center -mt-6 transition-transform active:scale-95"
+          class="w-full flex flex-col items-center justify-center -mt-5 transition-transform active:scale-95"
         >
-          <div class="w-12 h-12 rounded-full bg-gradient-to-tr from-red-600 via-rose-600 to-red-500 text-white flex items-center justify-center text-xl shadow-lg shadow-red-500/40 border-2 border-white">
+          <div class="w-11 h-11 rounded-full bg-gradient-to-tr from-red-600 via-rose-600 to-red-500 text-white flex items-center justify-center text-lg shadow-lg shadow-red-500/40 border-2 border-white">
             🚌
           </div>
           <span class="text-[9.5px] font-black text-red-600 tracking-tight mt-0.5 truncate text-center w-full">Đặt Vé</span>
@@ -690,22 +691,22 @@
         <!-- 4. Vé Của Tôi -->
         <Link 
           href="/my-bookings" 
-          class="w-full flex flex-col items-center justify-center py-1 transition-all"
+          class="w-full flex flex-col items-center justify-center py-0.5 transition-all"
           :class="$page.url.startsWith('/my-bookings') ? 'text-red-600 font-black' : 'text-slate-500 hover:text-slate-800 font-bold'"
         >
-          <span class="text-lg leading-none">🎫</span>
-          <span class="text-[10px] tracking-tight mt-1 truncate text-center w-full">Vé Của Tôi</span>
+          <span class="text-base leading-none">🎫</span>
+          <span class="text-[10px] tracking-tight mt-0.5 truncate text-center w-full">Vé Của Tôi</span>
         </Link>
 
         <!-- 5. Menu / Tài Khoản -->
         <button 
           type="button"
           @click="isMobileMenuOpen = true" 
-          class="w-full flex flex-col items-center justify-center py-1 transition-all cursor-pointer"
+          class="w-full flex flex-col items-center justify-center py-0.5 transition-all cursor-pointer"
           :class="isMobileMenuOpen ? 'text-red-600 font-black' : 'text-slate-500 hover:text-slate-800 font-bold'"
         >
-          <span class="text-lg leading-none">{{ $page.props.auth?.user ? '👤' : '☰' }}</span>
-          <span class="text-[10px] tracking-tight mt-1 truncate text-center w-full">{{ $page.props.auth?.user ? 'Tài Khoản' : 'Menu' }}</span>
+          <span class="text-base leading-none">{{ $page.props.auth?.user ? '👤' : '☰' }}</span>
+          <span class="text-[10px] tracking-tight mt-0.5 truncate text-center w-full">{{ $page.props.auth?.user ? 'Tài Khoản' : 'Menu' }}</span>
         </button>
       </nav>
     </Teleport>

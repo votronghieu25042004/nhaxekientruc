@@ -1,5 +1,6 @@
 <script setup>
 import NotificationDropdown from '@/Components/NotificationDropdown.vue';
+import PortalAccountMenu from '@/Components/PortalAccountMenu.vue';
 import { ref, computed, onBeforeUnmount, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { Head, Link, useForm, router } from '@inertiajs/vue3'
 import axios from 'axios'
@@ -1152,84 +1153,97 @@ onBeforeUnmount(() => {
 
     <!-- TOP NAVIGATION BAR (LƠ XE) -->
     <header class="bg-gradient-to-r from-red-600 via-rose-600 to-red-700 text-white shadow-lg sticky top-0 z-30">
-      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-4">
-        <!-- Brand & Staff Info -->
-        <div class="flex items-center gap-3">
-          <div class="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center font-black text-xl shadow-inner text-white">
-            🎫
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="font-black text-base sm:text-lg tracking-wide uppercase">PHÂN HỆ LƠ XE TRỰC TIẾP</span>
-              <span class="text-[10px] bg-[#10b981] text-slate-950 px-2.5 py-0.5 rounded-full font-black uppercase tracking-wider shadow-xs">ONLINE</span>
+      <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex flex-wrap justify-between items-center gap-2.5 sm:gap-4">
+        <!-- Brand & Staff Info + Mobile Account/Notifs -->
+        <div class="flex items-center justify-between gap-2 w-full lg:w-auto">
+          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center font-black text-lg sm:text-xl shadow-inner text-white shrink-0">
+              🎫
             </div>
-            <p class="text-xs text-red-100 flex items-center gap-1.5 font-medium flex-wrap mt-0.5">
-              <span class="font-bold text-white">{{ user?.name || 'Bùi Gia Huy' }}</span>
-              <span>•</span>
-              <span class="font-mono text-amber-200 font-bold">Xe: {{ currentBus?.license_plate || currentTrip?.bus?.license_plate || '43B-067.89' }}</span>
-              <span>•</span>
-              <span>Tài xế: {{ currentTrip?.driver?.name || 'Bùi Tiến Dũng' }}</span>
-            </p>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <span class="font-black text-sm sm:text-lg tracking-wide uppercase truncate">PHÂN HỆ LƠ XE TRỰC TIẾP</span>
+                <span class="text-[9px] sm:text-[10px] bg-[#10b981] text-slate-950 px-2 py-0.5 rounded-full font-black uppercase tracking-wider shadow-xs shrink-0">ONLINE</span>
+              </div>
+              <p class="text-[11px] sm:text-xs text-red-100 flex items-center gap-1.5 font-medium flex-wrap mt-0.5">
+                <span class="font-bold text-white">{{ activeConductor?.name || user?.name || 'Bùi Gia Huy' }}</span>
+                <span>•</span>
+                <span class="font-mono text-amber-200 font-bold">Xe: {{ currentBus?.license_plate || currentTrip?.bus?.license_plate || '43B-067.89' }}</span>
+                <span class="hidden sm:inline">•</span>
+                <span class="hidden sm:inline">Tài xế: {{ currentTrip?.driver?.name || 'Bùi Tiến Dũng' }}</span>
+              </p>
+            </div>
+          </div>
+
+          <!-- Chuông & Tài khoản trên Mobile/Tablet (nằm ngoài vùng scroll ngang để không cắt dropdown) -->
+          <div class="flex lg:hidden items-center gap-1.5 shrink-0">
+            <NotificationDropdown role="conductor" customButtonClass="bg-white/15 hover:bg-white/25 text-white border border-white/25" />
+            <PortalAccountMenu portal-label="Lơ Xe" portal-icon="🎫" />
           </div>
         </div>
 
-        <!-- Conductor Actions Group (Pill Buttons - Cuộn ngang mượt mà trên điện thoại) -->
-        <div class="flex items-center gap-2 overflow-x-auto scrollbar-none w-full sm:w-auto py-1 sm:py-0 shrink-0">
-          <!-- CHUÔNG THÔNG BÁO LƠ XE -->
-          <NotificationDropdown role="conductor" customButtonClass="bg-white/15 hover:bg-white/25 text-white border border-white/25" />
+        <!-- Conductor Actions Group + Desktop Account/Notifs -->
+        <div class="flex items-center gap-2 w-full lg:w-auto justify-between lg:justify-end">
+          <div class="flex items-center gap-2 overflow-x-auto scrollbar-none flex-1 lg:flex-initial py-0.5 lg:py-0">
+            <!-- Bán vé dọc đường -->
+            <button
+              @click="openRoadsideModalWithSeat(null)"
+              :disabled="isTripCompleted"
+              :class="{
+                'opacity-40 cursor-not-allowed bg-white/10': isTripCompleted,
+                'bg-white/15 hover:bg-white/25 cursor-pointer': !isTripCompleted
+              }"
+              class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-white/25 text-white font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition shadow-xs whitespace-nowrap shrink-0"
+              :title="isTripCompleted ? 'Chuyến xe đã kết thúc - Chế độ Read-only' : 'Bán vé dọc đường'"
+            >
+              <i class="fa-solid fa-plus-circle text-amber-300"></i>
+              <span>Bán vé dọc đường</span>
+            </button>
 
-          <!-- Bán vé dọc đường -->
-          <button
-            @click="openRoadsideModalWithSeat(null)"
-            :disabled="isTripCompleted"
-            :class="{
-              'opacity-40 cursor-not-allowed bg-white/10': isTripCompleted,
-              'bg-white/15 hover:bg-white/25 cursor-pointer': !isTripCompleted
-            }"
-            class="px-4 py-2 rounded-full border border-white/25 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-xs"
-            :title="isTripCompleted ? 'Chuyến xe đã kết thúc - Chế độ Read-only' : 'Bán vé dọc đường'"
-          >
-            <i class="fa-solid fa-plus-circle text-amber-300"></i>
-            <span>Bán vé dọc đường</span>
-          </button>
+            <!-- Nhật ký Check-in -->
+            <button
+              @click="showHistoryModal = true"
+              class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+            >
+              <i class="fa-solid fa-clipboard-check text-emerald-300"></i>
+              <span>Nhật Ký Check-in</span>
+              <span v-if="checkinStats?.total_qr_scanned || checkinStats?.total_roadside_sold" class="px-1.5 py-0.2 bg-amber-400 text-slate-950 font-black rounded-full text-[10px]">
+                {{ (checkinStats?.total_qr_scanned || 0) + (checkinStats?.total_roadside_sold || 0) }}
+              </span>
+            </button>
 
-          <!-- Nhật ký Check-in -->
-          <button
-            @click="showHistoryModal = true"
-            class="px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-xs"
-          >
-            <i class="fa-solid fa-clipboard-check text-emerald-300"></i>
-            <span>Nhật Ký Check-in</span>
-            <span v-if="checkinStats?.total_qr_scanned || checkinStats?.total_roadside_sold" class="px-1.5 py-0.2 bg-amber-400 text-slate-950 font-black rounded-full text-[10px]">
-              {{ (checkinStats?.total_qr_scanned || 0) + (checkinStats?.total_roadside_sold || 0) }}
-            </span>
-          </button>
+            <!-- Tra cứu chuyến cũ -->
+            <button
+              @click="showPastTripsModal = true"
+              class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+            >
+              <i class="fa-solid fa-clock-rotate-left text-amber-200"></i>
+              <span>Tra Cứu Chuyến Cũ</span>
+              <span class="px-2 py-0.5 rounded-full bg-white/25 text-white text-[10px] font-mono font-bold">
+                {{ pastTripsList.length }}
+              </span>
+            </button>
 
-          <!-- Tra cứu chuyến cũ -->
-          <button
-            @click="showPastTripsModal = true"
-            class="px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-xs"
-          >
-            <i class="fa-solid fa-clock-rotate-left text-amber-200"></i>
-            <span>Tra Cứu Chuyến Cũ</span>
-            <span class="px-2 py-0.5 rounded-full bg-white/25 text-white text-[10px] font-mono font-bold">
-              {{ pastTripsList.length }}
-            </span>
-          </button>
+            <!-- Chốt ca -->
+            <button
+              @click="openClosingModal"
+              :disabled="isTripCompleted"
+              :class="{
+                'opacity-50 cursor-not-allowed bg-slate-600 text-white': isTripCompleted,
+                'bg-[#f59e0b] hover:bg-amber-400 text-slate-950 shadow-md cursor-pointer': !isTripCompleted
+              }"
+              class="px-4 sm:px-5 py-1.5 sm:py-2 rounded-full font-black text-[11px] sm:text-xs flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
+            >
+              <i class="fa-solid fa-file-invoice-dollar"></i>
+              <span>{{ isTripCompleted ? 'Đã Chốt Ca' : 'Chốt Ca' }}</span>
+            </button>
+          </div>
 
-          <!-- Chốt ca -->
-          <button
-            @click="openClosingModal"
-            :disabled="isTripCompleted"
-            :class="{
-              'opacity-50 cursor-not-allowed bg-slate-600 text-white': isTripCompleted,
-              'bg-[#f59e0b] hover:bg-amber-400 text-slate-950 shadow-md cursor-pointer': !isTripCompleted
-            }"
-            class="px-5 py-2 rounded-full font-black text-xs flex items-center gap-1.5 transition"
-          >
-            <i class="fa-solid fa-file-invoice-dollar"></i>
-            <span>{{ isTripCompleted ? 'Đã Chốt Ca' : 'Chốt Ca' }}</span>
-          </button>
+          <!-- Chuông & Đăng nhập / Đăng xuất trên Desktop (nằm ngoài overflow-x-auto) -->
+          <div class="hidden lg:flex items-center gap-2 shrink-0">
+            <NotificationDropdown role="conductor" customButtonClass="bg-white/15 hover:bg-white/25 text-white border border-white/25" />
+            <PortalAccountMenu portal-label="Lơ Xe" portal-icon="🎫" />
+          </div>
         </div>
       </div>
     </header>

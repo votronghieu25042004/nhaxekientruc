@@ -30,8 +30,8 @@
           title="Mở màn hình POS bán vé nhanh tại quầy và tổng đài"
         >
           <span class="text-xs sm:text-sm">⚡</span>
-          <span class="hidden xs:inline">+ Bán Vé Nhanh</span>
-          <span class="xs:hidden">+ Bán Vé</span>
+          <span class="hidden sm:inline">+ Bán Vé Nhanh</span>
+          <span class="sm:hidden">+ Bán Vé</span>
         </Link>
 
         <!-- Nút Menu Mobile Cho Admin (< lg) -->
@@ -595,6 +595,7 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import AiChatModal from './AiChatModal.vue';
+import NotificationDropdown from './NotificationDropdown.vue';
 
 defineProps({
   title: {

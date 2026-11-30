@@ -1,37 +1,37 @@
 <template>
   <div>
-    <!-- TRỢ LÝ AI (GÓC DƯỚI MÀN HÌNH) -->
+    <!-- TRỢ LÝ AI (GÓC DƯỚI MÀN HÌNH, TRÁNH CHE THANH MENU MOBILE) -->
     <div
       v-if="!isOpen"
-      class="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-40 flex flex-col items-center cursor-pointer group select-none"
+      class="fixed bottom-[76px] right-2 sm:bottom-6 sm:right-6 z-40 flex flex-col items-center cursor-pointer group select-none"
       @click="openModal"
     >
       <!-- Mascot 3D Đứng Trực Tiếp Tự Nhiên Không Nền Hồng -->
-      <div class="relative w-24 sm:w-28 h-32 sm:h-38 transition-all duration-300 group-hover:scale-105 active:scale-95 group-hover:-translate-y-1 animate-mascot-float">
+      <div class="relative w-16 h-22 sm:w-28 sm:h-38 transition-all duration-300 group-hover:scale-105 active:scale-95 group-hover:-translate-y-1 animate-mascot-float">
         <img
           src="/images/mascot-transparent.png"
           alt="Trợ lý AI Nhà xe Kiến Trúc"
           class="w-full h-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.18)]"
         />
         <!-- Huy hiệu online -->
-        <span class="absolute top-1 right-1 flex h-3.5 w-3.5">
+        <span class="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 flex h-2.5 w-2.5 sm:h-3.5 sm:w-3.5">
           <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-          <span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white shadow-xs"></span>
+          <span class="relative inline-flex rounded-full h-2.5 w-2.5 sm:h-3.5 sm:w-3.5 bg-emerald-500 border-2 border-white shadow-xs"></span>
         </span>
       </div>
 
       <!-- Huy hiệu nhãn gọn gàng Trợ lý AI -->
-      <div class="mt-1 px-3 py-1 rounded-full bg-white/95 shadow-md border border-slate-200 text-xs font-black text-slate-800 flex items-center gap-1.5 backdrop-blur-xs group-hover:bg-red-50 group-hover:text-red-700 group-hover:border-red-200 transition-all">
-        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+      <div class="mt-0.5 sm:mt-1 px-2 sm:px-3 py-0.5 sm:py-1 rounded-full bg-white/95 shadow-md border border-slate-200 text-[10px] sm:text-xs font-black text-slate-800 flex items-center gap-1 sm:gap-1.5 backdrop-blur-xs group-hover:bg-red-50 group-hover:text-red-700 group-hover:border-red-200 transition-all">
+        <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-500 animate-pulse"></span>
         <span>Trợ lý AI</span>
       </div>
     </div>
 
-    <!-- Khung Chat AI Cao Cấp (Có thể Di Chuyển & Phóng To / Thu Nhỏ) -->
+    <!-- Khung Chat AI Cao Cấp (Full khít như app trên mobile, bo góc giữa màn hình trên PC) -->
     <Teleport to="body">
       <div
         v-if="isOpen"
-        class="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-black/50 backdrop-blur-xs transition-all duration-300"
+        class="fixed inset-0 z-[9999] flex items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-xs transition-all duration-300"
       >
         <!-- Backdrop click to close -->
         <div class="fixed inset-0" @click="closeModal"></div>
@@ -42,9 +42,9 @@
           :class="[
             isMaximized
               ? 'w-full h-full max-w-full max-h-full rounded-none'
-              : 'w-full max-w-5xl h-[88vh] sm:h-[650px] max-h-[94vh] rounded-2xl sm:rounded-3xl'
+              : 'w-full h-[100dvh] sm:max-w-5xl sm:h-[650px] sm:max-h-[94vh] rounded-none sm:rounded-3xl'
           ]"
-          class="relative bg-white shadow-2xl flex flex-col sm:flex-row overflow-hidden z-10 border border-red-200/80 transition-all duration-200"
+          class="relative bg-white shadow-2xl flex flex-col sm:flex-row overflow-hidden z-10 border-0 sm:border sm:border-red-200/80 transition-all duration-200"
         >
           
           <!-- ============================================== -->
@@ -288,24 +288,24 @@
           <div :class="showMobileHistory ? 'hidden sm:flex' : 'flex'" class="flex-1 flex-col bg-white overflow-hidden">
             
             <!-- HEADER KHUNG CHAT BÉ KIẾN TRÚC DAU (CÓ NÚT GIỌNG NÓI / PHÓNG TO / ĐÓNG) -->
-            <div class="p-3 sm:p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 backdrop-blur-sm select-none">
-              <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                <div class="relative w-9 h-9 sm:w-10 sm:h-10 rounded-2xl overflow-hidden border-2 border-red-500 bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-sm">
+            <div class="p-2.5 sm:p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 backdrop-blur-sm select-none">
+              <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                <div class="relative w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl overflow-hidden border-2 border-red-500 bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-sm">
                   <img
                     src="/images/mascot-avatar.png"
                     alt="Trợ lý AI Nhà xe Kiến Trúc"
                     class="w-full h-full object-cover"
                   />
-                  <span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white"></span>
+                  <span class="absolute bottom-0 right-0 w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-500 border-2 border-white"></span>
                 </div>
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
-                    <h3 class="text-xs sm:text-sm font-black text-slate-900 leading-tight truncate flex items-center gap-1.5">
+                    <h3 class="text-xs sm:text-sm font-black text-slate-900 leading-tight truncate flex items-center gap-1">
                       <span>{{ activeView === 'admin_email' ? 'Gửi Thông Báo Gmail' : 'Trợ lý AI' }}</span>
                       <span class="text-slate-400 font-normal">|</span>
-                      <span class="text-red-600 truncate max-w-[140px] sm:max-w-[200px]">💬 {{ currentChatSession?.title || 'Đoạn chat mới' }}</span>
+                      <span class="text-red-600 truncate max-w-[115px] sm:max-w-[200px]">💬 {{ currentChatSession?.title || 'Đoạn chat mới' }}</span>
                     </h3>
-                    <span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold border border-slate-200">
+                    <span class="hidden sm:inline-block text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold border border-slate-200">
                       Nhà xe Kiến Trúc
                     </span>
                   </div>
@@ -323,11 +323,11 @@
                 <button
                   type="button"
                   @click="createNewChat"
-                  class="px-2.5 py-1 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white transition text-[11px] font-black cursor-pointer flex items-center gap-1 shadow-xs active:scale-95"
+                  class="px-2 sm:px-2.5 py-1 rounded-lg sm:rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white transition text-[10px] sm:text-[11px] font-black cursor-pointer flex items-center gap-1 shadow-xs active:scale-95"
                   title="Tạo đoạn chat mới (Bắt đầu lại từ đầu sạch sẽ)"
                 >
                   <span>➕</span>
-                  <span class="text-[11px]">Chat mới</span>
+                  <span>Chat mới</span>
                 </button>
 
                 <!-- Nút Lịch Sử trên Mobile -->
@@ -480,7 +480,7 @@
             <div v-else class="flex-1 flex flex-col overflow-hidden">
               
               <!-- Tin nhắn hội thoại -->
-              <div ref="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-3.5 custom-scrollbar">
+              <div ref="chatContainer" class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2.5 sm:space-y-3.5 custom-scrollbar">
                 
                 <!-- Lời chào & Gợi ý câu hỏi ban đầu Trợ lý AI -->
                 <div v-if="currentMessages.length === 0" class="py-4 space-y-4 max-w-lg mx-auto">
@@ -557,7 +557,7 @@
 
                   <!-- Khung chat -->
                   <div
-                    class="max-w-[85%] rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs"
+                    class="max-w-[90%] sm:max-w-[85%] rounded-2xl p-2.5 sm:p-3.5 text-xs leading-relaxed shadow-2xs"
                     :class="msg.role === 'user' ? 'bg-red-600 text-white rounded-tr-xs' : 'bg-slate-100 text-slate-800 rounded-tl-xs border border-slate-200'"
                   >
                     <div v-if="msg.role === 'assistant'" class="space-y-1.5">
@@ -1122,15 +1122,15 @@
               </div>
 
               <!-- THANH NHẬP CHAT BÊN DƯỚI: 2 CHẾ ĐỘ RÕ RÀNG (1. NHẮN TIN - 2. NÓI CHUYỆN VỚI AI) -->
-              <div class="p-3 border-t border-slate-100 bg-white">
+              <div class="p-2.5 sm:p-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] border-t border-slate-100 bg-white">
                 <!-- Bộ Chuyển Đổi 2 Chế Độ -->
-                <div class="flex items-center justify-between pb-2.5">
-                  <div class="inline-flex p-1 bg-slate-100 rounded-xl text-xs font-bold gap-1 border border-slate-200/60 shadow-2xs">
+                <div class="flex items-center justify-between pb-2 sm:pb-2.5">
+                  <div class="inline-flex p-0.5 sm:p-1 bg-slate-100 rounded-xl text-xs font-bold gap-1 border border-slate-200/60 shadow-2xs">
                     <button
                       type="button"
                       @click="setInteractionMode('chat')"
                       :class="interactionMode === 'chat' ? 'bg-white text-red-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
-                      class="px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer font-bold text-xs"
+                      class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg transition flex items-center gap-1 sm:gap-1.5 cursor-pointer font-bold text-[11px] sm:text-xs"
                     >
                       <span>💬</span>
                       <span>Nhắn tin</span>
@@ -1139,7 +1139,7 @@
                       type="button"
                       @click="setInteractionMode('voice')"
                       :class="interactionMode === 'voice' ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'"
-                      class="px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer font-bold text-xs"
+                      class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg transition flex items-center gap-1 sm:gap-1.5 cursor-pointer font-bold text-[11px] sm:text-xs"
                     >
                       <span>🎙️</span>
                       <span>Nói chuyện với AI</span>

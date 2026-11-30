@@ -58,12 +58,15 @@ class DriverController extends Controller
             if ($currentDriver) {
                 session(['admin_selected_driver_id' => $currentDriver->id]);
             }
-        } else {
+        } elseif ($user) {
             // Tài xế đăng nhập thật: Khóa cứng chỉ xem đúng tài khoản của mình
             $currentDriver = Driver::where('user_id', $user->id)->first()
-                ?? Driver::where('phone', $user->phone)->first()
-                ?? Driver::where('email', $user->email)->first()
+                ?? ($user->phone ? Driver::where('phone', $user->phone)->first() : null)
+                ?? ($user->email ? Driver::where('email', $user->email)->first() : null)
                 ?? $drivers->first();
+        } else {
+            // Chưa đăng nhập (khách xem nhanh từ menu): fallback tài xế mặc định để không bị lỗi null
+            $currentDriver = $drivers->firstWhere('name', 'Bùi Tiến Dũng') ?? $drivers->first();
         }
 
         // Bổ sung thông tin số chuyến và biển số xe cho danh sách dropdown chọn tài xế
