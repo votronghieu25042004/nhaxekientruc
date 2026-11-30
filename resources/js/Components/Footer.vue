@@ -4,8 +4,8 @@
       ? 'bg-[#0a0203] text-slate-400 text-xs border-t border-red-950/80' 
       : 'bg-gradient-to-b from-[#fff5f4] via-[#fff0ef] to-[#ffe8e7] text-slate-700 text-xs border-t border-[#ffd8d6]'"
   >
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 md:py-12">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 sm:gap-8">
         
         <!-- Col 1 & 2: Company Info -->
         <div class="lg:col-span-2 space-y-4">

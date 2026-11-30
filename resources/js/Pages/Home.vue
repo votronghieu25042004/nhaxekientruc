@@ -3,7 +3,7 @@
     <Navbar />
 
     <!-- ==================== BANNER ĐỎ SANG TRỌNG CÓ CẦU RỒNG & THÁP CỔ & XE KHÁCH 3D ==================== -->
-    <section class="relative bg-gradient-to-r from-[#420609] via-[#630b0f] to-[#7a0f13] text-white pt-8 sm:pt-12 pb-20 sm:pb-24 px-4 sm:px-6 lg:px-8 overflow-visible shadow-md">
+    <section class="relative bg-gradient-to-r from-[#420609] via-[#630b0f] to-[#7a0f13] text-white pt-5 sm:pt-12 pb-16 sm:pb-24 px-3 sm:px-6 lg:px-8 overflow-visible shadow-md">
       
       <!-- HỌA TIẾT CẦU RỒNG ĐÀ NẴNG & THÁP RÙA 3D CHUẨN ĐẸP 100% THEO HÌNH MẪU -->
       <div class="absolute left-0 top-0 bottom-0 w-full sm:w-8/12 lg:w-7/12 pointer-events-none overflow-hidden select-none">
@@ -33,17 +33,17 @@
           
           <!-- Chữ "Đặt vé xe online" + Cam kết -->
           <div class="text-center sm:text-left space-y-1">
-            <h1 class="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white drop-shadow-md whitespace-nowrap">
+            <h1 class="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white drop-shadow-md sm:whitespace-nowrap">
               Đặt vé xe online
             </h1>
-            <p class="text-white/95 text-xs sm:text-sm font-bold flex items-center justify-center sm:justify-start gap-1.5 pt-0.5">
-              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block shadow-sm shadow-emerald-400"></span>
+            <p class="text-white/95 text-[11px] sm:text-sm font-bold flex items-center justify-center sm:justify-start gap-1.5 pt-0.5">
+              <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-400 inline-block shadow-sm shadow-emerald-400"></span>
               <span>Cam kết giữ chỗ 100% • Hủy/Đổi linh hoạt</span>
             </p>
           </div>
 
           <!-- Cards Voucher Shopee Style: Chỉ để Sinh Viên 30% (SINHVIEN) -->
-          <div class="flex sm:flex-wrap items-center justify-start sm:justify-center gap-2.5 sm:gap-3 overflow-x-auto scrollbar-none w-full sm:w-auto px-1 py-1">
+          <div class="flex sm:flex-wrap items-center justify-center gap-2 sm:gap-3 overflow-x-auto scrollbar-none w-full sm:w-auto px-1 py-0.5">
             <!-- Card: Sinh viên 30% -->
             <div class="flex-shrink-0 rounded-2xl overflow-hidden shadow-xl border-2 border-amber-300/60 transform hover:scale-105 transition-all duration-300">
               <div class="bg-gradient-to-r from-red-600 to-rose-600 px-4 py-1.5 text-center flex items-center justify-between gap-2">
@@ -73,24 +73,24 @@
       </div>
 
       <!-- KHUNG TÌM KIẾM CĂN CHÍNH XÁC: 50% NỬA TRÊN ĐỎ / 50% NỬA DƯỚI TRẮNG -->
-      <div class="max-w-7xl mx-auto relative z-30 mt-6 sm:mt-8 -mb-20 sm:-mb-36">
+      <div class="max-w-7xl mx-auto relative z-30 mt-4 sm:mt-8 -mb-16 sm:-mb-36">
         <SearchWidget :destinations="destinations_today" />
       </div>
     </section>
 
     <!-- Spacer Cho Nửa Dưới Của Search Widget -->
-    <div class="h-32 sm:h-36"></div>
+    <div class="h-24 sm:h-36"></div>
 
     <!-- ==================== KHỐI 1: TUYẾN ĐƯỜNG PHỔ BIẾN & ƯU ĐÃI (NỀN TRẮNG) ==================== -->
-    <section class="w-full bg-white py-8">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section class="w-full bg-white py-5 sm:py-8">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         
         <!-- Header Tuyến Phổ Biến -->
-        <div class="flex items-center justify-between gap-4 mb-5">
+        <div class="flex items-center justify-between gap-2 sm:gap-4 mb-4 sm:mb-5">
           <div>
             <div class="flex items-center gap-2">
-              <span class="w-3 h-3 rounded-full bg-red-600"></span>
-              <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              <span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-red-600 shrink-0"></span>
+              <h2 class="text-base sm:text-2xl font-black text-slate-900 tracking-tight leading-snug">
                 Tuyến Đường Phổ Biến Xuất Bến Từ Đà Nẵng
               </h2>
             </div>

@@ -3,14 +3,14 @@
     <Navbar />
 
     <!-- Top 3-Step Breadcrumb Progress Bar -->
-    <div class="bg-white border-b border-slate-200 sticky top-16 z-30 shadow-xs">
-      <div class="max-w-7xl 2xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
-        <div class="flex items-center justify-center space-x-6 sm:space-x-12 text-xs sm:text-sm font-bold">
+    <div class="bg-white border-b border-slate-200 sticky top-14 sm:top-16 z-30 shadow-xs">
+      <div class="max-w-7xl 2xl:max-w-[1440px] mx-auto px-2 sm:px-6 lg:px-8 py-2.5 sm:py-3.5">
+        <div class="flex items-center justify-center gap-3 sm:gap-0 sm:space-x-12 text-[11px] sm:text-sm font-bold whitespace-nowrap overflow-x-auto no-scrollbar">
           
           <!-- Step 1 -->
           <button
             @click="step = 1"
-            class="flex items-center space-x-2 transition cursor-pointer"
+            class="flex items-center space-x-1 sm:space-x-2 transition cursor-pointer shrink-0"
             :class="step === 1 ? 'text-red-600 border-b-2 border-red-600 pb-1' : (step > 1 ? 'text-emerald-600' : 'text-slate-400')"
           >
             <span v-if="step > 1">✓</span>
@@ -21,7 +21,7 @@
           <!-- Step 2 -->
           <button
             @click="selectedSeats.length > 0 ? step = 2 : alert('Vui lòng chọn ghế trước!')"
-            class="flex items-center space-x-2 transition cursor-pointer"
+            class="flex items-center space-x-1 sm:space-x-2 transition cursor-pointer shrink-0"
             :class="step === 2 ? 'text-red-600 border-b-2 border-red-600 pb-1' : (step > 2 ? 'text-emerald-600' : 'text-slate-400')"
           >
             <span v-if="step > 2">✓</span>
@@ -32,7 +32,7 @@
           <!-- Step 3 -->
           <button
             @click="selectedSeats.length > 0 && selectedPickup && selectedDropoff ? step = 3 : null"
-            class="flex items-center space-x-2 transition cursor-pointer"
+            class="flex items-center space-x-1 sm:space-x-2 transition cursor-pointer shrink-0"
             :class="step === 3 ? 'text-red-600 border-b-2 border-red-600 pb-1' : 'text-slate-400'"
           >
             <span>3. Thông Tin & Thanh Toán</span>
@@ -42,7 +42,7 @@
     </div>
 
     <!-- Main Content Body -->
-    <main class="max-w-7xl 2xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-6">
+    <main class="max-w-7xl 2xl:max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-24 sm:pb-8 flex-1 w-full space-y-4 sm:space-y-6">
       <!-- CẢNH BÁO XE ĐÃ CHẠY / KHÔNG THỂ ĐẶT VÉ TRÊN APP (THEO GIỜ THẬT VIỆT NAM) -->
       <div v-if="is_expired || ['RUNNING', 'IN_TRANSIT', 'COMPLETED'].includes(trip.status)" class="p-4 sm:p-5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 shadow-sm animate-in fade-in duration-200">
         <div class="flex items-start gap-3.5">
@@ -70,10 +70,10 @@
 
 
       <!-- ==================== BƯỚC 1: CHỌN CHỖ NGỒI 2 TẦNG (RỘNG RÃI & SANG TRỌNG) ==================== -->
-      <div v-if="step === 1" class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+      <div v-if="step === 1" class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-7 items-start">
         
         <!-- Cột Trái (8/12 hoặc 7/12): SƠ ĐỒ GHẾ NGỒI XE 2 TẦNG RỘNG RÃI -->
-        <div class="lg:col-span-7 xl:col-span-8 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-6">
+        <div class="lg:col-span-7 xl:col-span-8 bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 border border-slate-200 shadow-sm space-y-4 sm:space-y-6">
           
           <!-- Banner Yêu Cầu Đăng Nhập Nếu Chưa Đăng Nhập -->
           <div v-if="!props.user" class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">

@@ -1,181 +1,175 @@
 <template>
   <div>
-    <!-- TRỢ LÝ AI (FLOATING HOLOGRAM LAUNCHER GÓC DƯỚI MÀN HÌNH) -->
+    <!-- TRỢ LÝ AI (GÓC DƯỚI MÀN HÌNH, TRÁNH CHE THANH MENU MOBILE) -->
     <div
       v-if="!isOpen"
-      class="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-40 flex flex-col items-center cursor-pointer group select-none"
+      class="fixed bottom-[76px] right-2 sm:bottom-6 sm:right-6 z-40 flex flex-col items-center cursor-pointer group select-none"
       @click="openModal"
     >
-      <!-- Mascot 3D + Hào quang Hologram dưới chân -->
-      <div class="relative w-24 sm:w-28 h-32 sm:h-38 transition-all duration-300 group-hover:scale-105 active:scale-95 group-hover:-translate-y-1 animate-mascot-float">
-        <div class="absolute inset-x-3 bottom-1 h-6 rounded-full bg-gradient-to-r from-rose-500/45 via-cyan-400/35 to-rose-500/45 blur-md group-hover:blur-lg transition-all"></div>
+      <!-- Mascot 3D Đứng Trực Tiếp Tự Nhiên Không Nền Hồng -->
+      <div class="relative w-16 h-22 sm:w-28 sm:h-38 transition-all duration-300 group-hover:scale-105 active:scale-95 group-hover:-translate-y-1 animate-mascot-float">
         <img
           src="/images/mascot-transparent.png"
           alt="Trợ lý AI Nhà xe Kiến Trúc"
-          class="relative z-10 w-full h-full object-contain drop-shadow-[0_10px_20px_rgba(225,29,72,0.28)]"
+          class="w-full h-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.18)]"
         />
         <!-- Huy hiệu online -->
-        <span class="absolute top-1 right-1 z-20 flex h-3.5 w-3.5">
-          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-          <span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-400 border-2 border-slate-950 shadow-xs"></span>
+        <span class="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 flex h-2.5 w-2.5 sm:h-3.5 sm:w-3.5">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2.5 w-2.5 sm:h-3.5 sm:w-3.5 bg-emerald-500 border-2 border-white shadow-xs"></span>
         </span>
       </div>
 
-      <!-- Nhãn Kính Tương Lai -->
-      <div class="mt-1 px-3.5 py-1 rounded-full bg-slate-950/90 shadow-[0_6px_22px_rgba(15,23,42,0.45)] border border-rose-500/40 text-[11px] font-black tracking-wide text-white flex items-center gap-1.5 backdrop-blur-md group-hover:border-cyan-400/60 group-hover:shadow-[0_0_24px_rgba(34,211,238,0.35)] transition-all">
-        <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_#22d3ee]"></span>
-        <span class="bg-gradient-to-r from-white via-rose-100 to-cyan-200 bg-clip-text text-transparent">Kiến Trúc AI</span>
+      <!-- Huy hiệu nhãn gọn gàng Trợ lý AI -->
+      <div class="mt-0.5 sm:mt-1 px-2 sm:px-3 py-0.5 sm:py-1 rounded-full bg-white/95 shadow-md border border-slate-200 text-[10px] sm:text-xs font-black text-slate-800 flex items-center gap-1 sm:gap-1.5 backdrop-blur-xs group-hover:bg-red-50 group-hover:text-red-700 group-hover:border-red-200 transition-all">
+        <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span>Trợ lý AI</span>
       </div>
     </div>
 
-    <!-- CỬA SỔ AI FUTURISTIC NEURAL CONSOLE -->
+    <!-- Khung Chat AI Cao Cấp (Full khít như app trên mobile, bo góc giữa màn hình trên PC) -->
     <Teleport to="body">
       <div
         v-if="isOpen"
-        class="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-950/75 backdrop-blur-md transition-all duration-300"
+        class="fixed inset-0 z-[9999] flex items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-xs transition-all duration-300"
       >
         <!-- Backdrop click to close -->
         <div class="fixed inset-0" @click="closeModal"></div>
 
-        <!-- Khung Modal AI Obsidian Glass -->
+        <!-- Khung Modal Trợ Lý AI nhaxekientruc -->
         <div
           ref="modalRef"
           :class="[
             isMaximized
               ? 'w-full h-full max-w-full max-h-full rounded-none'
-              : 'w-full max-w-5xl h-[90vh] sm:h-[670px] max-h-[94vh] rounded-2xl sm:rounded-3xl'
+              : 'w-full h-[100dvh] sm:max-w-5xl sm:h-[650px] sm:max-h-[94vh] rounded-none sm:rounded-3xl'
           ]"
-          class="relative bg-[#070b14] text-slate-100 shadow-[0_0_90px_rgba(225,29,72,0.22)] flex flex-col sm:flex-row overflow-hidden z-10 border border-white/15 transition-all duration-200"
+          class="relative bg-white shadow-2xl flex flex-col sm:flex-row overflow-hidden z-10 border-0 sm:border sm:border-red-200/80 transition-all duration-200"
         >
-          <!-- Ánh sáng nền Futuristic (không cản click) -->
-          <div class="pointer-events-none absolute -top-28 -left-28 w-80 h-80 rounded-full bg-rose-600/15 blur-3xl"></div>
-          <div class="pointer-events-none absolute -bottom-32 -right-24 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl"></div>
-
+          
           <!-- ============================================== -->
-          <!-- CỘT TRÁI: AI HOLOGRAM CORE & LỊCH SỬ PHIÊN -->
+          <!-- CỘT TRÁI: QUẦY NHÂN VIÊN ẢO & LỊCH SỬ CHAT -->
           <!-- ============================================== -->
           <aside
             :class="showMobileHistory ? 'flex w-full h-full' : 'hidden sm:flex sm:w-72'"
-            class="relative z-10 bg-[#0b101d]/95 backdrop-blur-xl text-slate-100 flex-col border-r border-white/10 flex-shrink-0 select-none"
+            class="bg-gradient-to-b from-[#4c0519] via-[#881337] to-[#7f1d1d] text-red-50 flex-col border-r border-red-800/80 flex-shrink-0 select-none"
           >
-            <!-- Tab Switcher Kính Mờ -->
-            <div class="p-2.5 border-b border-white/10 flex items-center gap-1.5 bg-white/[0.03]">
+            <!-- Tab Switcher: Quầy Nhân Viên Ảo vs Lịch Sử -->
+            <div class="p-2.5 border-b border-red-800/60 flex items-center gap-1.5 bg-black/20">
               <button
                 type="button"
                 @click="sidebarTab = 'kiosk'"
                 class="flex-1 py-1.5 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer"
-                :class="sidebarTab === 'kiosk' ? 'bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-[0_0_16px_rgba(225,29,72,0.4)]' : 'text-slate-400 hover:text-white hover:bg-white/5'"
+                :class="sidebarTab === 'kiosk' ? 'bg-white text-red-800 shadow-sm' : 'text-red-200 hover:text-white hover:bg-white/10'"
               >
-                <span>✨</span>
-                <span>AI Core</span>
+                <span>🏛️</span>
+                <span>Trợ lý AI</span>
               </button>
               <button
                 type="button"
                 @click="sidebarTab = 'history'"
                 class="flex-1 py-1.5 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer"
-                :class="sidebarTab === 'history' ? 'bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-[0_0_16px_rgba(225,29,72,0.4)]' : 'text-slate-400 hover:text-white hover:bg-white/5'"
+                :class="sidebarTab === 'history' ? 'bg-white text-red-800 shadow-sm' : 'text-red-200 hover:text-white hover:bg-white/10'"
               >
-                <span>🗂️</span>
+                <span>📜</span>
                 <span>Lịch Sử</span>
               </button>
             </div>
 
-            <!-- TAB 1: BUỒNG HOLOGRAM BÉ KIẾN TRÚC DAU -->
+            <!-- TAB 1: QUẦY TRỢ LÝ AI (SANG TRỌNG, SÁNG SỦA, CHUYÊN NGHIỆP DEPLOY WEB) -->
             <div v-if="sidebarTab === 'kiosk'" class="flex-1 flex flex-col p-3 overflow-y-auto custom-scrollbar justify-between space-y-3">
-              <!-- Thẻ Hologram Core -->
-              <div class="relative rounded-3xl p-4 text-center overflow-hidden bg-gradient-to-b from-slate-900/95 via-[#180b18]/90 to-slate-950/95 border border-rose-500/30 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]">
-                <!-- Đường quét công nghệ phía trên -->
-                <div class="relative z-10 flex items-center justify-between pb-2.5 border-b border-white/10">
-                  <span class="text-[9.5px] font-black tracking-widest text-cyan-300 uppercase flex items-center gap-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>
-                    <span>NEURAL AI</span>
+              <!-- Thẻ Trợ Lý AI Nhà Xe -->
+              <div class="relative rounded-3xl p-4 text-center overflow-hidden bg-gradient-to-b from-white via-rose-50/50 to-amber-50/30 border border-red-200/90 shadow-md text-slate-800">
+                <div class="relative z-10 flex items-center justify-between pb-2 border-b border-red-100">
+                  <span class="text-[10px] font-black text-red-600 uppercase flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                    <span>Trợ lý AI Nhà xe</span>
                   </span>
-                  <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[9px] font-black text-emerald-300 flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span>24/7 LIVE</span>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-300 text-[9.5px] font-black text-emerald-700 flex items-center gap-1 shadow-2xs">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>Trực tuyến 24/7</span>
                   </span>
                 </div>
 
-                <!-- Buồng Hologram Quỹ Đạo Xoay quanh Mascot -->
+                <!-- Linh vật Trợ Lý AI -->
                 <div class="relative my-3 h-44 sm:h-48 flex flex-col items-center justify-center">
-                  <div class="pointer-events-none absolute w-40 h-40 rounded-full border border-dashed border-cyan-400/25 animate-holo-spin"></div>
-                  <div class="pointer-events-none absolute w-32 h-32 rounded-full border border-rose-500/30 animate-holo-spin-reverse"></div>
-                  <div class="pointer-events-none absolute bottom-2 w-28 h-5 rounded-full bg-gradient-to-r from-rose-500/40 via-cyan-400/40 to-rose-500/40 blur-md"></div>
-
                   <img
                     src="/images/mascot-transparent.png"
                     alt="Trợ lý AI Nhà xe Kiến Trúc"
-                    class="relative z-10 h-full w-auto object-contain drop-shadow-[0_10px_24px_rgba(244,63,94,0.35)] transition-transform duration-300"
+                    class="h-full w-auto object-contain drop-shadow-[0_6px_16px_rgba(220,38,38,0.2)] transition-transform duration-300"
                     :class="[
                       isCheckingLedger ? 'animate-ledger-check' : 'animate-mascot-float',
                       isSpeaking ? 'scale-105' : ''
                     ]"
                   />
 
+                  <!-- Huy hiệu đang kiểm tra sơ đồ chuyến xe -->
                   <div
                     v-if="isCheckingLedger"
-                    class="absolute bottom-2 px-3 py-1 rounded-full bg-amber-400/95 text-slate-950 font-black text-[10px] shadow-[0_0_20px_rgba(251,191,36,0.5)] flex items-center gap-1.5 animate-bounce z-20"
+                    class="absolute bottom-2 px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-[10px] shadow-md flex items-center gap-1.5 animate-bounce z-20 border border-amber-200"
                   >
                     <span>⚡</span>
-                    <span>Đang truy xuất dữ liệu...</span>
+                    <span>Đang kiểm tra vé...</span>
                   </div>
                 </div>
 
-                <!-- Sóng Âm Quang Học Neon -->
-                <div class="flex items-center gap-1.5 justify-center py-2.5 bg-slate-950/80 rounded-2xl border border-white/10">
-                  <span class="w-1.5 bg-cyan-400 rounded-full transition-all duration-150 shadow-[0_0_8px_#22d3ee]" :class="(isSpeaking || isListeningVoice) ? 'h-5 animate-pulse' : 'h-1.5 opacity-60'"></span>
-                  <span class="w-1.5 bg-rose-400 rounded-full transition-all duration-150 shadow-[0_0_8px_#fb7185]" :class="(isSpeaking || isListeningVoice) ? 'h-7 animate-bounce' : 'h-2 opacity-75'"></span>
-                  <span class="w-1.5 bg-gradient-to-t from-rose-500 to-cyan-300 rounded-full transition-all duration-150 shadow-[0_0_10px_#f43f5e]" :class="(isSpeaking || isListeningVoice) ? 'h-9 animate-pulse' : 'h-3'"></span>
-                  <span class="w-1.5 bg-rose-400 rounded-full transition-all duration-150 shadow-[0_0_8px_#fb7185]" :class="(isSpeaking || isListeningVoice) ? 'h-7 animate-bounce' : 'h-2 opacity-75'"></span>
-                  <span class="w-1.5 bg-cyan-400 rounded-full transition-all duration-150 shadow-[0_0_8px_#22d3ee]" :class="(isSpeaking || isListeningVoice) ? 'h-5 animate-pulse' : 'h-1.5 opacity-60'"></span>
+                <!-- Cột Sóng Âm Thanh Khi AI Trả Lời -->
+                <div class="flex items-center gap-1.5 justify-center py-2 bg-white/95 rounded-2xl border border-red-100 shadow-2xs">
+                  <span class="w-1.5 bg-red-400 rounded-full transition-all duration-150" :class="(isSpeaking || isListeningVoice) ? 'h-5 animate-pulse' : 'h-1.5'"></span>
+                  <span class="w-1.5 bg-amber-500 rounded-full transition-all duration-150" :class="(isSpeaking || isListeningVoice) ? 'h-7 animate-bounce' : 'h-2'"></span>
+                  <span class="w-1.5 bg-red-600 rounded-full transition-all duration-150" :class="(isSpeaking || isListeningVoice) ? 'h-9 animate-pulse' : 'h-3'"></span>
+                  <span class="w-1.5 bg-amber-500 rounded-full transition-all duration-150" :class="(isSpeaking || isListeningVoice) ? 'h-7 animate-bounce' : 'h-2'"></span>
+                  <span class="w-1.5 bg-red-400 rounded-full transition-all duration-150" :class="(isSpeaking || isListeningVoice) ? 'h-5 animate-pulse' : 'h-1.5'"></span>
                 </div>
 
-                <!-- Trạng thái AI Core -->
-                <div class="mt-2.5 text-[10.5px] font-bold tracking-wide">
-                  <span v-if="isCheckingLedger" class="text-amber-300 animate-pulse">⚡ Đang phân tích hành trình & ghế...</span>
-                  <span v-else-if="isSpeaking" class="text-rose-300 animate-pulse">🔊 Neural Voice đang phản hồi...</span>
-                  <span v-else-if="isListeningVoice" class="text-cyan-300 animate-pulse">🎙️ Cảm biến giọng nói đang bật...</span>
-                  <span v-else class="text-slate-300 flex items-center justify-center gap-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]"></span>
-                    <span>Sẵn sàng đồng hành 24/7</span>
+                <!-- Trạng thái đàm thoại -->
+                <div class="mt-2.5 text-[11px] font-bold">
+                  <span v-if="isCheckingLedger" class="text-amber-700 animate-pulse">⚡ Đang rà soát dữ liệu vé trực tiếp...</span>
+                  <span v-else-if="isSpeaking" class="text-red-600 animate-pulse">🔊 Trợ lý AI đang nói...</span>
+                  <span v-else-if="isListeningVoice" class="text-emerald-700 animate-pulse">🎙️ Đang lắng nghe bạn...</span>
+                  <span v-else class="text-slate-600 flex items-center justify-center gap-1.5 font-medium">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span>Sẵn sàng hỗ trợ đặt vé 24/7</span>
                   </span>
                 </div>
               </div>
 
-              <!-- DỊCH VỤ TELEMETRY CARDS -->
+              <!-- DỊCH VỤ & CAM KẾT KHÁCH HÀNG -->
               <div class="space-y-2">
-                <div class="flex items-center justify-between text-[9.5px] font-black text-slate-400 uppercase tracking-widest px-1">
-                  <span>HỆ SINH THÁI KIẾN TRÚC</span>
-                  <span class="text-cyan-400">● SYNC</span>
+                <div class="flex items-center justify-between text-[10px] font-black text-red-200/90 uppercase tracking-widest px-1">
+                  <span>DỊCH VỤ NHÀ XE KIẾN TRÚC</span>
                 </div>
 
-                <div class="p-2.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition space-y-1">
-                  <div class="flex items-center gap-1.5 text-xs font-black text-amber-300">
+                <!-- Card 1: Tổng đài 24/7 -->
+                <div class="p-2.5 rounded-2xl bg-white/15 border border-white/20 text-white shadow-xs space-y-1">
+                  <div class="flex items-center gap-1.5 text-xs font-black text-amber-200">
                     <span>📞</span>
-                    <span>Tổng đài: 1900 6067</span>
+                    <span>Hotline 24/7: 1900 6067</span>
                   </div>
-                  <p class="text-[10.5px] text-slate-400 leading-relaxed">
-                    Tư vấn 5 tuyến miền Trung & Tây Nguyên, trung chuyển ĐN miễn phí.
+                  <p class="text-[10.5px] text-red-100/90 leading-relaxed">
+                    Tư vấn lộ trình, hỗ trợ đặt vé & thông báo lịch xe đón trả tận nơi.
                   </p>
                 </div>
 
-                <div class="p-2.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition space-y-1">
-                  <div class="flex items-center gap-1.5 text-xs font-black text-emerald-300">
+                <!-- Card 2: Cam kết giữ đúng chỗ -->
+                <div class="p-2.5 rounded-2xl bg-white/15 border border-white/20 text-white shadow-xs space-y-1">
+                  <div class="flex items-center gap-1.5 text-xs font-black text-emerald-200">
                     <span>🛡️</span>
-                    <span>Khóa Ghế Thời Gian Thực</span>
+                    <span>Cam Kết Đúng Ghế & Đúng Giờ</span>
                   </div>
-                  <p class="text-[10.5px] text-slate-400 leading-relaxed">
-                    Cọc 30% qua VietQR tự động, đúng giường, hoàn 100% theo quy định.
+                  <p class="text-[10.5px] text-red-100/90 leading-relaxed">
+                    Khởi hành đúng giờ, giữ chuẩn xác vị trí giường, không bắt khách dọc đường.
                   </p>
                 </div>
 
-                <div class="p-2.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition space-y-1">
-                  <div class="flex items-center gap-1.5 text-xs font-black text-cyan-300">
-                    <span>✨</span>
-                    <span>Limousine VIP 5G</span>
+                <!-- Card 3: Tiện nghi xe -->
+                <div class="p-2.5 rounded-2xl bg-white/15 border border-white/20 text-white shadow-xs space-y-1">
+                  <div class="flex items-center gap-1.5 text-xs font-black text-cyan-200">
+                    <span>☕</span>
+                    <span>Tiện Nghi Đẳng Cấp</span>
                   </div>
-                  <p class="text-[10.5px] text-slate-400 leading-relaxed">
-                    Wifi 5G, sạc nhanh Type-C 20W, rèm riêng tư & gửi kèm xe máy.
+                  <p class="text-[10.5px] text-red-100/90 leading-relaxed">
+                    Nước suối, khăn lạnh, sạc Type-C 20W, wifi tốc độ cao & nệm massage êm ái.
                   </p>
                 </div>
               </div>
@@ -183,41 +177,43 @@
 
             <!-- TAB 2: LỊCH SỬ TRÒ CHUYỆN & ADMIN -->
             <div v-else class="flex-1 flex flex-col overflow-hidden">
+              <!-- NẾU CHƯA ĐĂNG NHẬP: THÔNG BÁO CHỈ LƯU LỊCH SỬ KHI ĐĂNG NHẬP -->
               <div v-if="!currentUser" class="flex-1 p-4 flex flex-col items-center justify-center text-center space-y-3">
-                <div class="w-12 h-12 rounded-2xl bg-white/[0.06] text-cyan-300 flex items-center justify-center text-xl border border-white/15">
+                <div class="w-12 h-12 rounded-2xl bg-white/10 text-white flex items-center justify-center text-xl shadow-inner border border-white/20">
                   🔒
                 </div>
-                <div class="text-xs font-black text-white">Đồng Bộ Lịch Sử AI</div>
-                <p class="text-[11px] text-slate-400 leading-relaxed">
-                  Đăng nhập tài khoản để lưu lại các phiên tư vấn & theo dõi trạng thái vé của bạn.
+                <div class="text-xs font-black text-white">Lịch Sử Trò Chuyện</div>
+                <p class="text-[11px] text-red-200 leading-relaxed">
+                  Đăng nhập tài khoản để lưu lại toàn bộ lịch sử các đoạn trò chuyện cùng Trợ Lý AI của bạn.
                 </p>
                 <a
                   href="/login"
-                  class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-xs transition shadow-[0_0_20px_rgba(225,29,72,0.35)] cursor-pointer block w-full"
+                  class="px-4 py-2.5 rounded-xl bg-white hover:bg-red-50 text-red-700 font-black text-xs transition shadow-md cursor-pointer block w-full"
                 >
                   Đăng Nhập Ngay
                 </a>
               </div>
 
+              <!-- NẾU ĐÃ ĐĂNG NHẬP: HIỂN THỊ LỊCH SỬ CHAT RIÊNG CỦA TỪNG USER -->
               <div v-else class="flex-1 flex flex-col overflow-hidden">
                 <div class="p-3">
                   <button
                     type="button"
                     @click="createNewChat"
-                    class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white text-xs font-black transition flex items-center justify-center gap-2 shadow-[0_0_16px_rgba(225,29,72,0.35)] cursor-pointer"
+                    class="w-full py-2 px-3 rounded-xl bg-white hover:bg-red-50 text-red-700 hover:text-red-800 text-xs font-black transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                   >
                     <span>+</span>
-                    <span>Phiên AI mới</span>
+                    <span>Đoạn chat mới</span>
                   </button>
                 </div>
 
                 <div class="flex-1 overflow-y-auto px-2 space-y-1.5 custom-scrollbar">
-                  <div class="flex items-center justify-between px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    <span>Phiên hội thoại</span>
+                  <div class="flex items-center justify-between px-2 py-1 text-[10px] font-bold text-red-200/70 uppercase tracking-wider">
+                    <span>Lịch sử trò chuyện</span>
                     <button
                       v-if="chatSessions.length > 1"
                       @click="clearAllChats"
-                      class="text-[10px] text-rose-400 hover:text-rose-300 hover:underline cursor-pointer lowercase"
+                      class="text-[10px] text-red-300 hover:text-white hover:underline cursor-pointer lowercase"
                     >
                       xóa tất cả
                     </button>
@@ -227,8 +223,8 @@
                     v-for="session in chatSessions"
                     :key="session.id"
                     @click="switchChatSession(session.id)"
-                    class="group flex items-center justify-between p-2 rounded-xl text-xs font-semibold transition cursor-pointer border"
-                    :class="currentSessionId === session.id ? 'bg-rose-500/15 text-white font-bold border-rose-400/40 shadow-[inset_3px_0_0_#f43f5e]' : 'border-transparent text-slate-400 hover:bg-white/[0.06] hover:text-slate-100'"
+                    class="group flex items-center justify-between p-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                    :class="currentSessionId === session.id ? 'bg-white/20 text-white font-bold border border-white/20' : 'text-red-200 hover:bg-white/10 hover:text-white'"
                   >
                     <div class="flex items-center gap-2 truncate flex-1 mr-1">
                       <span class="text-xs">💬</span>
@@ -239,7 +235,7 @@
                         @keyup.enter="saveSessionTitle(session.id)"
                         @click.stop
                         type="text"
-                        class="bg-slate-900 text-white px-1.5 py-0.5 rounded text-xs w-full outline-none font-bold border border-cyan-400/50"
+                        class="bg-white text-slate-900 px-1.5 py-0.5 rounded text-xs w-full outline-none font-bold"
                         autofocus
                       />
                       <span v-else class="truncate">{{ session.title }}</span>
@@ -249,7 +245,7 @@
                       <button
                         type="button"
                         @click.stop="startRename(session)"
-                        class="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                        class="p-1 rounded text-red-200 hover:text-white hover:bg-white/20 transition cursor-pointer"
                         title="Đổi tên đoạn chat"
                       >
                         ✏️
@@ -258,7 +254,7 @@
                         v-if="chatSessions.length > 1"
                         type="button"
                         @click.stop="deleteChatSession(session.id)"
-                        class="p-1 rounded text-slate-400 hover:text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+                        class="p-1 rounded text-red-200 hover:text-red-100 hover:bg-red-500/40 transition cursor-pointer"
                         title="Xóa đoạn chat này"
                       >
                         🗑️
@@ -268,94 +264,98 @@
                 </div>
               </div>
 
-              <div v-if="isAdminUser" class="p-3 border-t border-white/10 bg-black/30">
+              <!-- Footer Sidebar: Quyền Quản Trị Viên -->
+              <div v-if="isAdminUser" class="p-3 border-t border-red-800/80 bg-red-950/50">
                 <button
                   type="button"
                   @click="activeView = activeView === 'admin_email' ? 'chat' : 'admin_email'"
-                  class="w-full py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-between cursor-pointer border"
-                  :class="activeView === 'admin_email' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-white/[0.05] hover:bg-white/10 text-amber-300 border-amber-400/30'"
+                  class="w-full py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-between cursor-pointer"
+                  :class="activeView === 'admin_email' ? 'bg-white text-red-700' : 'bg-red-900/80 hover:bg-red-800 text-amber-300 border border-red-700/60'"
                 >
                   <span class="flex items-center gap-1.5">
                     <span>⚡</span>
                     <span>Quản Trị: Gửi Gmail</span>
                   </span>
-                  <span class="text-[10px] bg-amber-400/20 text-amber-200 px-1.5 py-0.5 rounded">Admin</span>
+                  <span class="text-[10px] bg-amber-400/20 text-amber-300 px-1.5 py-0.5 rounded">Admin</span>
                 </button>
               </div>
             </div>
           </aside>
 
           <!-- ============================================== -->
-          <!-- CỘT PHẢI: KHUNG TRÒ CHUYỆN FUTURISTIC HUD -->
+          <!-- CỘT PHẢI: KHUNG TRÒ CHUYỆN CHÍNH HOẶC GỬI EMAIL ADMIN -->
           <!-- ============================================== -->
-          <div :class="showMobileHistory ? 'hidden sm:flex' : 'flex'" class="relative z-10 flex-1 flex-col bg-[#080d18]/90 ai-neural-grid overflow-hidden">
-
-            <!-- HEADER HUD -->
-            <div class="p-3 sm:p-3.5 border-b border-white/10 flex items-center justify-between bg-[#0b1120]/85 backdrop-blur-xl select-none">
-              <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                <div class="relative w-10 h-10 rounded-2xl p-[2px] bg-gradient-to-tr from-rose-500 via-amber-400 to-cyan-400 flex-shrink-0 shadow-[0_0_16px_rgba(244,63,94,0.35)]">
-                  <div class="w-full h-full rounded-[14px] overflow-hidden bg-slate-950 flex items-center justify-center">
-                    <img
-                      src="/images/mascot-avatar.png"
-                      alt="Trợ lý AI Nhà xe Kiến Trúc"
-                      class="w-full h-full object-cover"
-                    />
-                  </div>
-                  <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#0b1120] shadow-[0_0_8px_#34d399]"></span>
+          <div :class="showMobileHistory ? 'hidden sm:flex' : 'flex'" class="flex-1 flex-col bg-white overflow-hidden">
+            
+            <!-- HEADER KHUNG CHAT BÉ KIẾN TRÚC DAU (CÓ NÚT GIỌNG NÓI / PHÓNG TO / ĐÓNG) -->
+            <div class="p-2.5 sm:p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 backdrop-blur-sm select-none">
+              <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                <div class="relative w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl overflow-hidden border-2 border-red-500 bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-sm">
+                  <img
+                    src="/images/mascot-avatar.png"
+                    alt="Trợ lý AI Nhà xe Kiến Trúc"
+                    class="w-full h-full object-cover"
+                  />
+                  <span class="absolute bottom-0 right-0 w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-500 border-2 border-white"></span>
                 </div>
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
-                    <h3 class="text-xs sm:text-sm font-black text-white leading-tight truncate flex items-center gap-1.5">
-                      <span>{{ activeView === 'admin_email' ? 'Admin Dispatch Console' : 'Kiến Trúc AI' }}</span>
-                      <span class="text-slate-600 font-normal">/</span>
-                      <span class="text-cyan-300 truncate max-w-[140px] sm:max-w-[210px] font-bold">{{ currentChatSession?.title || 'Phiên mới' }}</span>
+                    <h3 class="text-xs sm:text-sm font-black text-slate-900 leading-tight truncate flex items-center gap-1">
+                      <span>{{ activeView === 'admin_email' ? 'Gửi Thông Báo Gmail' : 'Trợ lý AI' }}</span>
+                      <span class="text-slate-400 font-normal">|</span>
+                      <span class="text-red-600 truncate max-w-[115px] sm:max-w-[200px]">💬 {{ currentChatSession?.title || 'Đoạn chat mới' }}</span>
                     </h3>
-                    <span class="text-[9px] px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 font-black border border-cyan-400/25 tracking-wider uppercase">
-                      Neural Gen-3
+                    <span class="hidden sm:inline-block text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold border border-slate-200">
+                      Nhà xe Kiến Trúc
                     </span>
                   </div>
-                  <p class="text-[10px] sm:text-[11px] text-emerald-300 font-semibold flex items-center gap-1.5 truncate mt-0.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_6px_#34d399] flex-shrink-0"></span>
-                    <span class="truncate">Kết nối thời gian thực • Tư vấn & Khóa ghế tức thì</span>
+                  <p class="text-[10px] sm:text-[11px] text-emerald-600 font-bold flex items-center gap-1.5 truncate mt-0.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0"></span>
+                    <span class="truncate">Trực Tuyến 24/7 • Phục Vụ Tận Tâm</span>
                   </p>
                 </div>
               </div>
 
-              <!-- Cụm Nút Điều Khiển HUD -->
+              <!-- Cụm Nút Điều Khiển: Tạo Chat Mới / Đàm Thoại 2 Chiều / Phóng To / Lịch Sử / Đóng -->
               <div class="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
+
+                <!-- Nút Tạo Đoạn Chat Mới (Bắt đầu lại từ đầu) -->
                 <button
                   type="button"
                   @click="createNewChat"
-                  class="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white transition text-[11px] font-black cursor-pointer flex items-center gap-1 shadow-[0_0_16px_rgba(225,29,72,0.4)] active:scale-95 border border-rose-400/30"
-                  title="Tạo phiên AI mới"
+                  class="px-2 sm:px-2.5 py-1 rounded-lg sm:rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white transition text-[10px] sm:text-[11px] font-black cursor-pointer flex items-center gap-1 shadow-xs active:scale-95"
+                  title="Tạo đoạn chat mới (Bắt đầu lại từ đầu sạch sẽ)"
                 >
-                  <span>✨</span>
-                  <span class="text-[11px]">Phiên mới</span>
+                  <span>➕</span>
+                  <span>Chat mới</span>
                 </button>
 
+                <!-- Nút Lịch Sử trên Mobile -->
                 <button
                   type="button"
                   @click="showMobileHistory = !showMobileHistory"
-                  class="sm:hidden px-2 py-1.5 rounded-xl bg-white/[0.06] text-slate-200 hover:bg-white/15 border border-white/10 transition text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                  class="sm:hidden px-2 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 transition text-[11px] font-bold cursor-pointer flex items-center gap-1"
                   title="Xem lịch sử trò chuyện"
                 >
-                  <span>🗂️</span>
+                  <span>💬</span>
                 </button>
 
+                <!-- Phóng to / Thu nhỏ -->
                 <button
                   type="button"
                   @click="toggleMaximize"
-                  class="hidden sm:inline-flex p-1.5 rounded-xl hover:bg-white/10 text-slate-400 hover:text-white transition text-xs font-bold cursor-pointer border border-transparent hover:border-white/10"
+                  class="hidden sm:inline-flex p-1.5 rounded-xl hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition text-xs font-bold cursor-pointer"
                   :title="isMaximized ? 'Thu nhỏ lại' : 'Phóng to toàn màn hình'"
                 >
                   <span v-if="!isMaximized">⛶</span>
                   <span v-else>🗗</span>
                 </button>
 
+                <!-- Nút Đóng Modal -->
                 <button
                   type="button"
                   @click="closeModal(); stopSpeech();"
-                  class="text-slate-400 hover:text-rose-300 font-bold p-1.5 rounded-xl hover:bg-rose-500/15 transition cursor-pointer text-base border border-transparent hover:border-rose-500/30"
+                  class="text-slate-400 hover:text-red-600 font-bold p-1.5 rounded-xl hover:bg-red-50 transition cursor-pointer text-base"
                   title="Đóng cửa sổ"
                 >
                   ✕
@@ -363,21 +363,21 @@
               </div>
             </div>
 
-            <!-- Banner Chế Độ Nói Chuyện Với AI (Voice Link Active) -->
-            <div v-if="interactionMode === 'voice'" class="bg-gradient-to-r from-rose-600/90 via-red-600/90 to-cyan-600/80 backdrop-blur-md text-white px-3.5 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 border-b border-white/15 select-none">
+            <!-- Banner Chế Độ Nói Chuyện Với AI (Voice Mode) -->
+            <div v-if="interactionMode === 'voice'" class="bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white px-3.5 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 shadow-xs select-none">
               <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-cyan-300 animate-ping"></span>
-                <span v-if="isSpeaking">🔊 Neural Voice đang nói...</span>
-                <span v-else-if="isEchoCoolingDown">⏳ Đang đồng bộ khử nhiễu loa...</span>
-                <span v-else-if="isListeningVoice">🎙️ Cảm biến giọng nói đang nghe...</span>
-                <span v-else>🎙️ Chế độ Đàm thoại AI 2 chiều đang bật</span>
+                <span class="w-2.5 h-2.5 rounded-full bg-white animate-ping"></span>
+                <span v-if="isSpeaking">🔊 Trợ lý AI đang nói...</span>
+                <span v-else-if="isEchoCoolingDown">⏳ Đang nghỉ 1.2s triệt tiêu âm vang loa ngoài...</span>
+                <span v-else-if="isListeningVoice">🎙️ Trợ lý AI đang lắng nghe... (Hãy nói yêu cầu)</span>
+                <span v-else>🎙️ Đang ở chế độ nói chuyện với AI</span>
               </div>
               <div class="flex items-center gap-2">
                 <button
                   v-if="!isListeningVoice && !isSpeaking && !isEchoCoolingDown"
                   type="button"
                   @click="triggerManualMic"
-                  class="text-[11px] bg-amber-400 hover:bg-amber-300 text-slate-950 px-2.5 py-0.5 rounded-lg font-black transition cursor-pointer shadow-xs"
+                  class="text-[11px] bg-amber-400 hover:bg-amber-300 text-red-950 px-2.5 py-0.5 rounded-lg font-black transition cursor-pointer shadow-xs"
                   title="Bấm để nói ngay"
                 >
                   🎙️ Bấm để nói
@@ -385,15 +385,15 @@
                 <button
                   type="button"
                   @click="setInteractionMode('chat')"
-                  class="text-[11px] bg-slate-950/80 text-white px-2.5 py-0.5 rounded-lg font-black hover:bg-slate-900 border border-white/20 cursor-pointer"
+                  class="text-[11px] bg-white text-red-700 px-2.5 py-0.5 rounded-lg font-black hover:bg-red-50 cursor-pointer shadow-2xs"
                 >
-                  💬 Nhắn tin
+                  💬 Chuyển sang Nhắn tin
                 </button>
               </div>
             </div>
 
-            <!-- Cảnh báo chống vọng loa -->
-            <div v-if="autoListenBlockedReason" class="mx-3.5 mt-2.5 p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center justify-between animate-in fade-in">
+            <!-- Cảnh báo chống vọng loa thông minh (Acoustic Echo Notice) -->
+            <div v-if="autoListenBlockedReason" class="mx-3.5 mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold flex items-center justify-between shadow-xs animate-in fade-in">
               <div class="flex items-start gap-2">
                 <span class="text-sm shrink-0">🛡️</span>
                 <span class="leading-relaxed">{{ autoListenBlockedReason }}</span>
@@ -401,30 +401,31 @@
               <button
                 type="button"
                 @click="autoListenBlockedReason = ''"
-                class="text-amber-300 hover:text-white text-xs font-black cursor-pointer px-1.5 py-0.5 rounded hover:bg-white/10 shrink-0"
+                class="text-amber-700 hover:text-amber-900 text-xs font-black cursor-pointer px-1.5 py-0.5 rounded hover:bg-amber-100 shrink-0"
               >
                 ✕
               </button>
             </div>
 
-            <!-- NỘI DUNG 1: KHUNG GỬI GMAIL TỰ ĐỘNG (ADMIN) -->
-            <div v-if="activeView === 'admin_email' && isAdminUser" class="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
-              <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-200 flex items-center justify-between">
+            <!-- NỘI DUNG 1: KHUNG GỬI GMAIL TỰ ĐỘNG (CHỈ ADMIN THẤY) -->
+            <div v-if="activeView === 'admin_email' && isAdminUser" class="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/50">
+              <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between">
                 <div>
                   <strong>⚡ Quyền Quản Trị Viên:</strong> Tự động gửi email thông báo nhắc trước 45 phút & thông báo sự cố/dời giờ cho hành khách.
                 </div>
-                <button @click="activeView = 'chat'" class="text-xs font-bold text-cyan-300 underline cursor-pointer">
+                <button @click="activeView = 'chat'" class="text-xs font-bold text-amber-800 underline cursor-pointer">
                   Quay lại Chat
                 </button>
               </div>
 
-              <div class="bg-slate-900/80 p-4 rounded-2xl border border-white/10 space-y-3">
+              <!-- Bộ chọn xe & nút gửi -->
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div class="flex-1">
-                    <label class="text-xs font-bold text-slate-300 block mb-1">Chọn chuyến xe gửi thông báo:</label>
+                    <label class="text-xs font-bold text-slate-700 block mb-1">Chọn chuyến xe gửi thông báo:</label>
                     <select
                       v-model="selectedBusFilter"
-                      class="w-full bg-slate-950 border border-white/15 text-xs font-bold text-slate-100 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-rose-500"
+                      class="w-full bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-red-500"
                     >
                       <option value="ALL">Tất cả các chuyến xe hôm nay</option>
                       <option v-for="b in sampleBuses" :key="b.plate" :value="b.plate">
@@ -438,7 +439,7 @@
                       type="button"
                       @click="triggerAutoEmail(false)"
                       :disabled="isSendingEmail"
-                      class="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
+                      class="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
                     >
                       <span>⚡ Gửi Nhắc 45P Xe Này</span>
                     </button>
@@ -446,27 +447,28 @@
                       type="button"
                       @click="triggerAutoEmail(true)"
                       :disabled="isSendingEmail"
-                      class="px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
+                      class="px-3.5 py-2 bg-[#881337] hover:bg-[#4c0519] text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
                     >
                       <span>🚀 Gửi Tất Cả Các Xe</span>
                     </button>
                   </div>
                 </div>
 
+                <!-- Log Gmail Đã Gửi -->
                 <div class="space-y-2.5 pt-2">
                   <div
                     v-for="(log, idx) in emailLogs"
                     :key="idx"
-                    class="p-3 bg-slate-950/80 rounded-xl border border-white/10 text-xs space-y-1 animate-in fade-in"
+                    class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1 animate-in fade-in"
                   >
-                    <div class="flex items-center justify-between font-bold text-slate-100">
-                      <span class="text-rose-400">{{ log.type }}</span>
+                    <div class="flex items-center justify-between font-bold text-slate-800">
+                      <span class="text-red-600">{{ log.type }}</span>
                       <span class="text-[10px] text-slate-400 font-mono">{{ log.time }}</span>
                     </div>
-                    <div class="text-[11px] text-slate-300">
+                    <div class="text-[11px] text-slate-600">
                       Tuyến: <strong>{{ log.route }}</strong> (Xe: <strong>{{ log.plate }}</strong>) → Gửi đến: <strong>{{ log.email }}</strong> ({{ log.passengers }} khách)
                     </div>
-                    <div class="text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
+                    <div class="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
                       <span>✓ Đã chuyển phát vào hộp thư đến SMTP</span>
                     </div>
                   </div>
@@ -474,62 +476,62 @@
               </div>
             </div>
 
-            <!-- NỘI DUNG 2: KHUNG CHAT FUTURISTIC CHÍNH -->
+            <!-- NỘI DUNG 2: KHUNG CHAT CHÍNH (CHO KHÁCH HÀNG & ADMIN) -->
             <div v-else class="flex-1 flex flex-col overflow-hidden">
-
-              <!-- Luồng hội thoại -->
-              <div ref="chatContainer" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 custom-scrollbar">
-
-                <!-- Màn Hình Khởi Động Futuristic Command Deck -->
-                <div v-if="currentMessages.length === 0" class="py-4 space-y-4 max-w-xl mx-auto">
-                  <div class="relative rounded-3xl p-5 bg-gradient-to-br from-slate-900/95 via-[#160b19]/90 to-slate-900/95 border border-white/12 shadow-[0_16px_48px_rgba(0,0,0,0.45)] flex flex-col sm:flex-row items-center gap-4 overflow-hidden">
-                    <div class="pointer-events-none absolute -right-12 -top-12 w-40 h-40 rounded-full bg-cyan-500/10 blur-2xl"></div>
-                    <div class="flex-shrink-0 w-24 h-28 flex items-center justify-center relative">
-                      <div class="absolute bottom-1 w-20 h-4 rounded-full bg-rose-500/35 blur-md"></div>
+              
+              <!-- Tin nhắn hội thoại -->
+              <div ref="chatContainer" class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2.5 sm:space-y-3.5 custom-scrollbar">
+                
+                <!-- Lời chào & Gợi ý câu hỏi ban đầu Trợ lý AI -->
+                <div v-if="currentMessages.length === 0" class="py-4 space-y-4 max-w-lg mx-auto">
+                  <!-- Khung Giới Thiệu Gọn Gàng Trợ Lý AI -->
+                  <div class="relative bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center gap-4">
+                    <!-- Linh vật Trợ lý AI đứng tự nhiên -->
+                    <div class="flex-shrink-0 w-20 sm:w-24 h-24 sm:h-28 flex items-center justify-center">
                       <img
                         src="/images/mascot-transparent.png"
                         alt="Trợ lý AI Nhà xe Kiến Trúc"
-                        class="relative z-10 w-full h-full object-contain drop-shadow-[0_8px_18px_rgba(244,63,94,0.3)] animate-mascot-float"
+                        class="w-full h-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.12)] animate-mascot-float"
                       />
                     </div>
 
-                    <div class="flex-1 space-y-2 text-left relative z-10">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_#22d3ee]"></span>
-                        <h4 class="font-black text-white text-sm sm:text-base tracking-tight">Kiến Trúc Neural AI</h4>
-                        <span class="text-[9.5px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 font-black border border-rose-400/30 uppercase tracking-wider">
-                          Smart Assistant
+                    <div class="flex-1 space-y-2 text-left">
+                      <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <h4 class="font-black text-slate-900 text-sm sm:text-base">Trợ lý AI</h4>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold border border-slate-200">
+                          Nhà xe Kiến Trúc
                         </span>
                       </div>
 
-                      <p class="text-xs text-slate-300 leading-relaxed font-medium">
-                        Xin chào! Em là trợ lý AI của Nhà xe Kiến Trúc Đà Nẵng. Anh/chị chỉ cần nói điểm xuất phát, điểm đến, thời gian và nhu cầu — em sẽ kiểm tra tuyến thực tế, tư vấn chọn chỗ khi cần và khóa vé tức thì.
+                      <p class="text-xs text-slate-600 leading-relaxed font-medium">
+                        Xin chào! Tôi là Trợ lý AI của Nhà xe Kiến Trúc Đà Nẵng. Bạn có thể hỏi tôi về lịch trình, giá vé, tư vấn chọn vị trí ghế hoặc hỗ trợ đặt vé 24/7.
                       </p>
 
                       <div class="flex flex-wrap items-center gap-2 pt-0.5">
-                        <span class="px-2.5 py-0.5 rounded-full bg-white/[0.06] text-cyan-200 text-[10.5px] font-bold flex items-center gap-1 border border-white/10">
+                        <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center gap-1 border border-slate-200">
                           <span>🎙️</span>
-                          <span>Voice AI 2 chiều</span>
+                          <span>Đàm thoại 2 chiều</span>
                         </span>
-                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 text-[10.5px] font-bold flex items-center gap-1 border border-emerald-400/25">
+                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[11px] font-bold flex items-center gap-1 border border-emerald-200">
                           <span>⚡</span>
-                          <span>Kho dữ liệu trực tiếp</span>
+                          <span>Trực tuyến 24/7</span>
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <!-- 4 Lệnh Khởi Tạo Nhanh Kiểu HUD -->
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
+                  <!-- 4 Mẫu câu gợi ý tiện ích cho khách -->
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left">
                     <button
                       v-for="(sug, idx) in promptSuggestions"
                       :key="idx"
                       type="button"
                       @click="sendPrompt(sug)"
-                      class="group p-3 rounded-2xl bg-white/[0.04] hover:bg-rose-500/15 border border-white/10 hover:border-rose-400/50 text-xs font-semibold text-slate-200 hover:text-white transition cursor-pointer text-left flex items-center justify-between gap-2 backdrop-blur-sm shadow-sm"
+                      class="p-2.5 rounded-xl border border-slate-200 hover:border-red-400 hover:bg-red-50/50 text-xs font-semibold text-slate-700 hover:text-red-700 transition cursor-pointer text-left flex items-center gap-1.5 shadow-2xs"
                     >
-                      <span class="leading-snug">{{ sug }}</span>
-                      <span class="text-cyan-400 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition text-xs shrink-0">↗</span>
+                      <span class="text-base shrink-0">👉</span>
+                      <span>{{ sug }}</span>
                     </button>
                   </div>
                 </div>
@@ -538,80 +540,75 @@
                 <div
                   v-for="(msg, idx) in currentMessages"
                   :key="idx"
-                  class="flex gap-2.5 sm:gap-3"
+                  class="flex gap-2.5"
                   :class="msg.role === 'user' ? 'justify-end' : 'justify-start'"
                 >
-                  <!-- Avatar AI phát sáng -->
+                  <!-- Avatar Trợ lý AI -->
                   <div
                     v-if="msg.role === 'assistant'"
-                    class="w-8 h-8 rounded-xl p-[1.5px] bg-gradient-to-tr from-rose-500 to-cyan-400 flex-shrink-0 mt-0.5 shadow-[0_0_12px_rgba(34,211,238,0.25)]"
+                    class="w-8 h-8 rounded-full overflow-hidden border-2 border-slate-300 bg-white flex items-center justify-center flex-shrink-0 mt-0.5 shadow-xs"
                   >
-                    <div class="w-full h-full rounded-[10px] overflow-hidden bg-slate-950 flex items-center justify-center">
-                      <img
-                        src="/images/mascot-avatar.png"
-                        alt="Trợ lý AI"
-                        class="w-full h-full object-cover"
-                      />
-                    </div>
+                    <img
+                      src="/images/mascot-avatar.png"
+                      alt="Trợ lý AI"
+                      class="w-full h-full object-cover"
+                    />
                   </div>
 
-                  <!-- Bong Bóng Tin Nhắn Glassmorphic -->
+                  <!-- Khung chat -->
                   <div
-                    class="max-w-[88%] sm:max-w-[82%] rounded-2xl p-3.5 sm:p-4 text-xs leading-relaxed transition-all"
-                    :class="msg.role === 'user'
-                      ? 'bg-gradient-to-br from-rose-600 via-red-600 to-rose-700 text-white rounded-tr-sm border border-rose-400/35 shadow-[0_8px_24px_rgba(225,29,72,0.3)]'
-                      : 'bg-slate-900/85 backdrop-blur-xl text-slate-100 rounded-tl-sm border border-white/12 shadow-[0_10px_32px_rgba(0,0,0,0.4)]'"
+                    class="max-w-[90%] sm:max-w-[85%] rounded-2xl p-2.5 sm:p-3.5 text-xs leading-relaxed shadow-2xs"
+                    :class="msg.role === 'user' ? 'bg-red-600 text-white rounded-tr-xs' : 'bg-slate-100 text-slate-800 rounded-tl-xs border border-slate-200'"
                   >
-                    <div v-if="msg.role === 'assistant'" class="space-y-2">
-                      <!-- Header Tin Nhắn AI -->
-                      <div class="flex items-center justify-between gap-2 mb-1 border-b border-white/10 pb-1.5 select-none">
+                    <div v-if="msg.role === 'assistant'" class="space-y-1.5">
+                      <!-- Tên Trợ lý AI & Nút Loa Nghe Đọc -->
+                      <div class="flex items-center justify-between gap-2 mb-1 border-b border-slate-200/60 pb-1 select-none">
                         <div class="flex items-center gap-1.5">
-                          <span class="font-black bg-gradient-to-r from-rose-300 to-cyan-300 bg-clip-text text-transparent text-[11px] tracking-wide">Kiến Trúc AI</span>
-                          <span class="text-[8.5px] px-1.5 py-0.2 rounded bg-white/[0.06] text-slate-400 border border-white/10 font-bold uppercase">Live</span>
-                          <span v-if="isSpeaking && speakingMsgIdx === idx" class="text-[10px] text-cyan-300 font-bold animate-pulse flex items-center gap-0.5">
+                          <span class="font-black text-red-600 text-[11px]">Trợ lý AI</span>
+                          <span v-if="isSpeaking && speakingMsgIdx === idx" class="text-[10px] text-emerald-600 font-bold animate-pulse flex items-center gap-0.5">
                             <span>🔊</span>
-                            <span>Đang đọc...</span>
+                            <span>Đang nói...</span>
                           </span>
                         </div>
                         <button
                           type="button"
                           @click="toggleSpeakMsg(msg, idx)"
-                          class="text-[10.5px] px-2.5 py-0.5 rounded-lg bg-white/[0.06] hover:bg-cyan-500/20 border border-white/15 hover:border-cyan-400/40 text-slate-300 hover:text-cyan-200 font-bold flex items-center gap-1 transition cursor-pointer"
-                          title="Bấm để nghe AI đọc tin nhắn"
+                          class="text-[10.5px] px-2 py-0.5 rounded-lg bg-white hover:bg-red-50 border border-slate-200 text-slate-600 hover:text-red-600 font-bold flex items-center gap-1 transition cursor-pointer"
+                          title="Bấm để Bé Kiến Trúc đọc to tin nhắn này"
                         >
                           <span v-if="isSpeaking && speakingMsgIdx === idx">⏹️ Dừng</span>
                           <span v-else>🔊 Nghe đọc</span>
                         </button>
                       </div>
 
-                      <div class="leading-relaxed text-slate-100" v-html="formatAiMessage(msg.content)"></div>
+                      <div class="leading-relaxed" v-html="formatAiMessage(msg.content)"></div>
 
-                      <!-- 3. THẺ THANH TOÁN VIETQR TẠI CHỖ -->
-                      <div v-if="msg.qr_data" class="mt-3 p-3.5 sm:p-4 bg-slate-950/90 border-2 rounded-2xl space-y-3 shadow-[0_0_30px_rgba(225,29,72,0.2)] transition-colors"
-                           :class="isHoldExpired ? 'border-amber-400/70' : 'border-rose-500/70'">
+                      <!-- 3. THẺ THANH TOÁN VIETQR TẠI CHỖ (BƯỚC 4 - END-TO-END PAYMENT) -->
+                      <div v-if="msg.qr_data" class="mt-3 p-3.5 sm:p-4 bg-gradient-to-br from-red-50 via-rose-50/60 to-amber-50/50 border-2 rounded-2xl space-y-3 shadow-md transition-colors"
+                           :class="isHoldExpired ? 'border-amber-400 bg-amber-50/40' : 'border-red-500'">
                         <div class="flex items-center justify-between gap-1 flex-wrap">
                           <div class="flex items-center gap-2">
-                            <span class="w-2.5 h-2.5 rounded-full" :class="isHoldExpired ? 'bg-amber-400' : 'bg-emerald-400 animate-ping'"></span>
-                            <span class="font-black text-xs sm:text-sm" :class="isHoldExpired ? 'text-amber-300' : 'text-rose-300'">
-                              {{ isHoldExpired ? '⚠️ HẾT 5 PHÚT GIỮ CHỖ • GHẾ ĐÃ MỞ LẠI' : '⚡ KHÓA GHẾ THÀNH CÔNG • QUÉT MÃ VIETQR' }}
+                            <span class="w-2.5 h-2.5 rounded-full" :class="isHoldExpired ? 'bg-amber-500' : 'bg-emerald-500 animate-ping'"></span>
+                            <span class="font-black text-xs sm:text-sm" :class="isHoldExpired ? 'text-amber-800' : 'text-red-700'">
+                              {{ isHoldExpired ? '⚠️ ĐÃ HẾT 5 PHÚT GIỮ CHỖ • GHẾ ĐÃ MỞ LẠI' : '⚡ KHÓA GHẾ THÀNH CÔNG • QUÉT MÃ VIETQR' }}
                             </span>
                           </div>
                           <div class="flex items-center gap-1 font-mono text-[10px] sm:text-xs font-black px-2.5 py-1 rounded-full shadow-2xs"
-                               :class="isHoldExpired ? 'bg-slate-800 text-amber-300 border border-amber-400/30' : 'bg-gradient-to-r from-rose-600 to-red-600 text-white'">
+                               :class="isHoldExpired ? 'bg-slate-800 text-amber-300' : 'bg-red-600 text-white'">
                             <span>⏱️ {{ isHoldExpired ? 'Hết hạn:' : 'Giữ:' }}</span>
                             <span>{{ isHoldExpired ? '00:00' : formatTimer(bookingCountdown) }}</span>
                           </div>
                         </div>
 
                         <!-- Cảnh báo khi hết 5 phút giữ chỗ -->
-                        <div v-if="isHoldExpired" class="p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold flex items-center gap-2">
+                        <div v-if="isHoldExpired" class="p-2.5 rounded-xl bg-amber-100/80 border border-amber-300 text-amber-900 text-[11px] font-bold flex items-center gap-2">
                           <span>⚠️</span>
-                          <span>Đã hết 5 phút giữ chỗ! Ghế của bạn đã được giải phóng tự động. Bạn có thể chọn ghế lại trên thẻ chuyến xe nếu cần giữ lại nhé.</span>
+                          <span>Đã hết 5 phút giữ chỗ! Ghế của bạn đã được hệ thống tự động giải phóng lại cho các hành khách khác. Bạn có thể bấm chọn ghế lại trên thẻ chuyến xe nếu cần giữ lại nhé.</span>
                         </div>
 
-                        <div class="flex flex-col sm:flex-row gap-3 items-center sm:items-start bg-slate-900/90 p-3 rounded-xl border border-white/10">
-                          <!-- QR Image (Giữ nền trắng tuyệt đối để app ngân hàng quét nhạy) -->
-                          <div class="w-36 h-36 flex-shrink-0 bg-white p-1.5 rounded-xl border border-white shadow-md flex items-center justify-center">
+                        <div class="flex flex-col sm:flex-row gap-3 items-center sm:items-start bg-white p-3 rounded-xl border border-red-200">
+                          <!-- QR Image -->
+                          <div class="w-36 h-36 flex-shrink-0 bg-white p-1 rounded-xl border border-slate-200 shadow-xs flex items-center justify-center">
                             <img
                               :src="msg.qr_data.qr_url"
                               alt="VietQR Bé Kiến Trúc"
@@ -621,45 +618,45 @@
                             />
                           </div>
 
-                          <!-- Thông tin thanh toán -->
+                          <!-- Thông tin thanh toán & nút sao chép -->
                           <div class="flex-1 text-xs space-y-1.5 w-full">
-                            <div class="flex items-center justify-between pb-1 border-b border-white/10 font-bold">
-                              <span class="text-slate-400">Mã vé:</span>
-                              <span class="font-black text-cyan-300 font-mono text-sm">{{ msg.qr_data.booking_code }}</span>
+                            <div class="flex items-center justify-between pb-1 border-b border-slate-100 font-bold">
+                              <span class="text-slate-600">Mã vé:</span>
+                              <span class="font-black text-red-600 font-mono text-sm">{{ msg.qr_data.booking_code }}</span>
                             </div>
                             <div class="flex items-center justify-between">
-                              <span class="text-slate-400">Tuyến & Ghế:</span>
-                              <span class="font-bold text-slate-100">{{ msg.qr_data.route_name }} (Ghế: <strong class="text-rose-300">{{ msg.qr_data.seat_numbers.join(', ') }}</strong>)</span>
+                              <span class="text-slate-600">Tuyến & Ghế:</span>
+                              <span class="font-bold text-slate-800">{{ msg.qr_data.route_name }} (Ghế: <strong class="text-red-600">{{ msg.qr_data.seat_numbers.join(', ') }}</strong>)</span>
                             </div>
                             <div class="flex items-center justify-between">
-                              <span class="text-slate-400">Khách hàng:</span>
-                              <span class="font-semibold text-slate-200">{{ msg.qr_data.customer_name }} • {{ msg.qr_data.customer_phone }}</span>
+                              <span class="text-slate-600">Khách hàng:</span>
+                              <span class="font-semibold text-slate-700">{{ msg.qr_data.customer_name }} • {{ msg.qr_data.customer_phone }}</span>
                             </div>
-                            <div class="flex items-center justify-between bg-amber-500/15 p-1.5 rounded-lg border border-amber-400/30 font-bold">
-                              <span class="text-amber-200">Tiền cọc giữ chỗ (30%):</span>
-                              <span class="text-rose-300 text-sm font-black">{{ msg.qr_data.deposit_amount_formatted }}</span>
+                            <div class="flex items-center justify-between bg-amber-50 p-1.5 rounded-lg border border-amber-200 font-bold">
+                              <span class="text-amber-900">Tiền cọc giữ chỗ (30%):</span>
+                              <span class="text-red-600 text-sm font-black">{{ msg.qr_data.deposit_amount_formatted }}</span>
                             </div>
 
-                            <div class="pt-1 space-y-1 text-[11px] text-slate-300">
+                            <div class="pt-1 space-y-1 text-[11px] text-slate-600">
                               <div class="flex items-center justify-between">
-                                <span>Ngân hàng: <strong class="text-white">{{ msg.qr_data.bank_name }}</strong></span>
+                                <span>Ngân hàng: <strong>{{ msg.qr_data.bank_name }}</strong></span>
                               </div>
                               <div class="flex items-center justify-between">
-                                <span>Số TK: <strong class="font-mono text-white">{{ msg.qr_data.account_no }}</strong></span>
+                                <span>Số TK: <strong class="font-mono text-slate-900">{{ msg.qr_data.account_no }}</strong></span>
                                 <button
                                   type="button"
                                   @click="copyToClipboard(msg.qr_data.account_no, 'Đã copy Số tài khoản!')"
-                                  class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold text-cyan-200 cursor-pointer"
+                                  class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 cursor-pointer"
                                 >
                                   📋 Chép STK
                                 </button>
                               </div>
                               <div class="flex items-center justify-between">
-                                <span>Nội dung: <strong class="font-mono text-rose-300 font-bold">{{ msg.qr_data.content }}</strong></span>
+                                <span>Nội dung: <strong class="font-mono text-red-600 font-bold">{{ msg.qr_data.content }}</strong></span>
                                 <button
                                   type="button"
                                   @click="copyToClipboard(msg.qr_data.content, 'Đã copy Nội dung chuyển khoản!')"
-                                  class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold text-cyan-200 cursor-pointer"
+                                  class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 cursor-pointer"
                                 >
                                   📋 Chép Nội Dung
                                 </button>
@@ -668,25 +665,27 @@
                           </div>
                         </div>
 
-                        <div v-if="msg.is_paid" class="p-3 bg-emerald-500/15 border border-emerald-400/40 rounded-xl flex items-center gap-2.5">
+                        <!-- Trạng thái xác nhận thanh toán tự động -->
+                        <div v-if="msg.is_paid" class="p-3 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center gap-2.5">
                           <span class="text-xl flex-shrink-0">🎉</span>
                           <div class="flex-1 min-w-0">
-                            <p class="text-xs font-black text-emerald-300 leading-tight">Đã nhận thanh toán cọc thành công!</p>
-                            <p class="text-[10.5px] text-emerald-200/80 mt-0.5">Vé điện tử đã kích hoạt và gửi về email. Ghế của bạn đã được khóa an toàn 100%.</p>
+                            <p class="text-xs font-black text-emerald-900 leading-tight">Đã nhận thanh toán cọc thành công!</p>
+                            <p class="text-[10.5px] text-emerald-700 mt-0.5">Vé điện tử đã kích hoạt và gửi về email. Ghế của bạn đã được khóa an toàn 100%.</p>
                           </div>
                         </div>
 
-                        <div v-else class="p-3 bg-emerald-500/10 border border-emerald-400/30 rounded-xl space-y-2">
+                        <!-- Trạng thái đang quét thanh toán tự động -->
+                        <div v-else class="p-3 bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-300 rounded-xl space-y-2">
                           <div class="flex items-center justify-between">
                             <div class="flex items-center gap-2">
-                              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                              <span class="text-xs font-bold text-emerald-300">Đang quét thanh toán VietQR tự động...</span>
+                              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                              <span class="text-xs font-bold text-emerald-900">Đang quét thanh toán VietQR tự động...</span>
                             </div>
                             <button
                               type="button"
                               @click="checkBookingPaymentStatus(msg.qr_data.booking_code, idx, true)"
                               :disabled="isCheckingPaymentStatus"
-                              class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-[10.5px] rounded-lg shadow-2xs transition cursor-pointer flex items-center gap-1 active:scale-95"
+                              class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-[10.5px] rounded-lg shadow-2xs transition cursor-pointer flex items-center gap-1 active:scale-95"
                               title="Bấm để kiểm tra giao dịch ngay lập tức"
                             >
                               <span v-if="isCheckingPaymentStatus">⏳</span>
@@ -694,35 +693,36 @@
                               <span>Kiểm tra ngay</span>
                             </button>
                           </div>
-                          <p class="text-[10.5px] text-emerald-200/80 leading-relaxed">
-                            💡 Sau khi quét mã trên ứng dụng ngân hàng, hệ thống sẽ tự động xác nhận và xuất vé ngay.
+                          <p class="text-[10.5px] text-emerald-700 leading-relaxed">
+                            💡 Sau khi bạn quét mã trên ứng dụng ngân hàng và chuyển khoản, hệ thống sẽ tự động xác nhận và xuất vé ngay lập tức mà không cần thao tác thêm.
                           </p>
                         </div>
 
                         <a
                           :href="msg.qr_data.payment_url"
-                          class="w-full py-2 px-4 bg-white/[0.06] hover:bg-white/10 text-slate-200 font-bold text-[11px] rounded-xl border border-white/15 flex items-center justify-center gap-2 cursor-pointer transition text-center"
+                          class="w-full py-2 px-4 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] rounded-xl border border-slate-200 shadow-2xs flex items-center justify-center gap-2 cursor-pointer transition text-center"
                         >
                           <span>📄 Xem Trang Thanh Toán Chi Tiết ➔</span>
                         </a>
                       </div>
 
-                      <!-- 3.5. BẢNG MẪU TƯ VẤN ĐẶT VÉ THÔNG MINH -->
-                      <div v-if="msg.action && msg.action.type === 'booking_consultation_form'" class="mt-3 p-3.5 bg-slate-950/90 border border-rose-500/40 rounded-2xl space-y-3 shadow-md text-slate-100">
-                        <div class="flex items-center gap-2 border-b border-white/10 pb-2">
-                          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-rose-600 to-red-600 text-white flex items-center justify-center font-bold text-sm">📋</div>
+                      <!-- 3.5. BẢNG MẪU TƯ VẤN ĐẶT VÉ THÔNG MINH (BOOKING CONSULTATION FORM) -->
+                      <div v-if="msg.action && msg.action.type === 'booking_consultation_form'" class="mt-3 p-3.5 bg-gradient-to-br from-rose-50 via-amber-50/40 to-white border-2 border-red-400 rounded-2xl space-y-3 shadow-md text-slate-800">
+                        <div class="flex items-center gap-2 border-b border-red-200/80 pb-2">
+                          <div class="w-7 h-7 rounded-lg bg-red-600 text-white flex items-center justify-center font-bold text-sm">📋</div>
                           <div>
-                            <h5 class="font-black text-rose-300 text-xs">Kiến Trúc AI • Trợ Lý Chọn Chuyến</h5>
-                            <p class="text-[10.5px] text-slate-400 font-medium">Chọn thông tin để em lọc chuyến & tư vấn chỗ phù hợp nhất:</p>
+                            <h5 class="font-black text-red-700 text-xs">Bé Kiến Trúc DAU • Tư Vấn Đặt Vé</h5>
+                            <p class="text-[10.5px] text-slate-500 font-medium">Chọn thông tin để em tìm chuyến & chọn ghế êm nhất cho bạn nhé:</p>
                           </div>
                         </div>
 
                         <div class="space-y-2.5 text-xs">
+                          <!-- Tuyến đường / Điểm đến -->
                           <div>
-                            <label class="block text-[11px] font-bold text-slate-300 mb-1">📍 Điểm đến:</label>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">📍 Điểm đến:</label>
                             <select
                               v-model="consultationForm.destination"
-                              class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-slate-100 outline-none focus:ring-2 focus:ring-rose-500"
+                              class="w-full bg-white border border-red-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
                             >
                               <option value="Quảng Trị">Đà Nẵng ⇄ Quảng Trị (200.000đ)</option>
                               <option value="Huế">Đà Nẵng ⇄ Thừa Thiên Huế (150.000đ)</option>
@@ -736,16 +736,19 @@
                               v-model="consultationForm.customDestination"
                               type="text"
                               placeholder="Nhập tỉnh/thành điểm đến bạn muốn..."
-                              class="mt-1.5 w-full bg-slate-900 border border-rose-400/50 rounded-xl px-3 py-1.5 text-xs text-white outline-none focus:ring-2 focus:ring-rose-500"
+                              class="mt-1.5 w-full bg-white border border-red-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
                             />
                           </div>
 
+                          <!-- Ngày đi & Khung giờ -->
                           <div class="grid grid-cols-2 gap-2">
                             <div>
-                              <label class="block text-[11px] font-bold text-slate-300 mb-1">📅 Ngày đi:</label>
+                              <div class="flex items-center justify-between mb-1">
+                                <label class="text-[11px] font-bold text-slate-700">📅 Ngày đi:</label>
+                              </div>
                               <select
                                 v-model="consultationForm.date"
-                                class="w-full bg-slate-900 border border-white/15 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-100 outline-none focus:ring-2 focus:ring-rose-500"
+                                class="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
                               >
                                 <option value="Hôm nay">Hôm nay</option>
                                 <option value="Ngày mai">Ngày mai</option>
@@ -757,14 +760,14 @@
                                 v-if="consultationForm.date === 'custom'"
                                 v-model="consultationForm.customDate"
                                 type="date"
-                                class="mt-1.5 w-full bg-slate-900 border border-rose-400/50 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white outline-none focus:ring-2 focus:ring-rose-500"
+                                class="mt-1.5 w-full bg-white border border-red-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
                               />
                             </div>
                             <div>
-                              <label class="block text-[11px] font-bold text-slate-300 mb-1">⏰ Khung giờ:</label>
+                              <label class="block text-[11px] font-bold text-slate-700 mb-1">⏰ Khung giờ:</label>
                               <select
                                 v-model="consultationForm.timePeriod"
-                                class="w-full bg-slate-900 border border-white/15 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-100 outline-none focus:ring-2 focus:ring-rose-500"
+                                class="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
                               >
                                 <option value="Sáng">Sáng (05:00 - 11:30)</option>
                                 <option value="Chiều">Chiều (12:00 - 17:30)</option>
@@ -774,15 +777,16 @@
                             </div>
                           </div>
 
+                          <!-- Số lượng vé -->
                           <div>
-                            <label class="block text-[11px] font-bold text-slate-300 mb-1">🎫 Số lượng vé:</label>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">🎫 Số lượng vé:</label>
                             <div class="grid grid-cols-5 gap-1.5">
                               <button
                                 v-for="cnt in [1, 2, 3, 4, 5]"
                                 :key="cnt"
                                 type="button"
                                 @click="consultationForm.seatCount = cnt"
-                                :class="consultationForm.seatCount === cnt ? 'bg-rose-600 text-white font-black border-rose-400' : 'bg-slate-900 text-slate-300 border-white/15 font-semibold hover:bg-white/10'"
+                                :class="consultationForm.seatCount === cnt ? 'bg-red-600 text-white font-black border-red-600 shadow-xs' : 'bg-white text-slate-700 border-slate-200 font-semibold'"
                                 class="py-1.5 rounded-lg border text-center transition cursor-pointer text-xs"
                               >
                                 {{ cnt === 5 ? '5+ vé' : cnt + ' vé' }}
@@ -794,77 +798,79 @@
                               type="number"
                               min="5"
                               max="30"
-                              placeholder="Nhập số lượng vé..."
-                              class="mt-1.5 w-full bg-slate-900 border border-rose-400/50 rounded-xl px-3 py-1.5 text-xs text-white outline-none focus:ring-2 focus:ring-rose-500"
+                              placeholder="Nhập số lượng vé (VD: 6, 8, 10...)"
+                              class="mt-1.5 w-full bg-white border border-red-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-red-500"
                             />
                           </div>
 
+                          <!-- Nhu cầu & Thể trạng đặc biệt -->
                           <div>
-                            <label class="block text-[11px] font-bold text-slate-300 mb-1">💡 Nhu cầu & Lưu ý (nếu có):</label>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">💡 Nhu cầu & Thể trạng (Bé Kiến Trúc sẽ tính toán tâm xe):</label>
                             <div class="flex flex-wrap gap-1.5">
                               <button
                                 type="button"
                                 @click="consultationForm.sayXe = !consultationForm.sayXe"
-                                :class="consultationForm.sayXe ? 'bg-amber-400 text-slate-950 border-amber-300 font-black' : 'bg-slate-900 text-slate-300 border-white/15 font-medium'"
+                                :class="consultationForm.sayXe ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
                                 class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
                               >
                                 <span>🤢</span>
-                                <span>Dễ say xe</span>
+                                <span>Dễ say xe (Tầng dưới giữa)</span>
                               </button>
                               <button
                                 type="button"
                                 @click="consultationForm.treEm = !consultationForm.treEm"
-                                :class="consultationForm.treEm ? 'bg-amber-400 text-slate-950 border-amber-300 font-black' : 'bg-slate-900 text-slate-300 border-white/15 font-medium'"
+                                :class="consultationForm.treEm ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
                                 class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
                               >
                                 <span>👶</span>
-                                <span>Có trẻ nhỏ</span>
+                                <span>Đi cùng trẻ nhỏ</span>
                               </button>
                               <button
                                 type="button"
                                 @click="consultationForm.capDoi = !consultationForm.capDoi"
-                                :class="consultationForm.capDoi ? 'bg-amber-400 text-slate-950 border-amber-300 font-black' : 'bg-slate-900 text-slate-300 border-white/15 font-medium'"
+                                :class="consultationForm.capDoi ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
                                 class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
                               >
                                 <span>💑</span>
-                                <span>Cạnh nhau</span>
+                                <span>2 giường cạnh nhau</span>
                               </button>
                               <button
                                 type="button"
                                 @click="consultationForm.nguoiGia = !consultationForm.nguoiGia"
-                                :class="consultationForm.nguoiGia ? 'bg-amber-400 text-slate-950 border-amber-300 font-black' : 'bg-slate-900 text-slate-300 border-white/15 font-medium'"
+                                :class="consultationForm.nguoiGia ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
                                 class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
                               >
                                 <span>👵</span>
-                                <span>Người lớn tuổi</span>
+                                <span>Đi cùng người già / bà</span>
                               </button>
                               <button
                                 type="button"
                                 @click="consultationForm.caoLon = !consultationForm.caoLon"
-                                :class="consultationForm.caoLon ? 'bg-amber-400 text-slate-950 border-amber-300 font-black' : 'bg-slate-900 text-slate-300 border-white/15 font-medium'"
+                                :class="consultationForm.caoLon ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
                                 class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
                               >
                                 <span>📏</span>
-                                <span>Cao &gt; 1m75</span>
+                                <span>Cao > 1m75 (Giường rộng)</span>
                               </button>
                               <button
                                 type="button"
                                 @click="consultationForm.riengTu = !consultationForm.riengTu"
-                                :class="consultationForm.riengTu ? 'bg-amber-400 text-slate-950 border-amber-300 font-black' : 'bg-slate-900 text-slate-300 border-white/15 font-medium'"
+                                :class="consultationForm.riengTu ? 'bg-amber-500 text-white border-amber-500 font-black' : 'bg-white text-slate-700 border-slate-200 font-medium'"
                                 class="px-2.5 py-1 rounded-full border text-[11px] transition cursor-pointer flex items-center gap-1"
                               >
                                 <span>🤫</span>
-                                <span>Riêng tư</span>
+                                <span>Riêng tư / Yên tĩnh</span>
                               </button>
                             </div>
 
-                            <div class="mt-2 pt-2 border-t border-white/10">
-                              <label class="block text-[11px] font-bold text-slate-300 mb-1">✍️ Điểm đón/trả hoặc lưu ý thêm:</label>
+                            <!-- Ô NHẬP TỰ DO NHU CẦU / THỂ TRẠNG KHÁC -->
+                            <div class="mt-2 pt-2 border-t border-red-200/60">
+                              <label class="block text-[11px] font-bold text-slate-700 mb-1">✍️ Hoặc nhập nhu cầu / thể trạng khác của bạn:</label>
                               <input
                                 v-model="consultationForm.customNote"
                                 type="text"
-                                placeholder="VD: Đón ở Hải Châu, gửi kèm xe máy, say xe nặng..."
-                                class="w-full bg-slate-900 border border-white/15 focus:border-rose-400 rounded-xl px-3 py-2 text-xs text-white outline-none transition"
+                                placeholder="VD: Gửi kèm xe máy, say xe nặng cần nằm giữa, đau lưng, có thú cưng..."
+                                class="w-full bg-white border border-slate-300 focus:border-red-500 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none transition focus:ring-2 focus:ring-red-200"
                               />
                             </div>
                           </div>
@@ -873,26 +879,26 @@
                         <button
                           type="button"
                           @click="submitConsultationForm"
-                          class="w-full py-2.5 px-4 bg-gradient-to-r from-rose-600 via-red-600 to-amber-500 hover:from-rose-500 hover:to-red-500 text-white font-black text-xs rounded-xl shadow-[0_0_20px_rgba(225,29,72,0.35)] flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
+                          class="w-full py-2.5 px-4 bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 hover:from-red-700 hover:to-rose-700 text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
                         >
-                          <span>🔍 Tìm Chuyến Phù Hợp Nhất ➔</span>
+                          <span>🔍 Tìm Chuyến Xe & Chọn Ghế Chuẩn Nhất ➔</span>
                         </button>
                       </div>
 
                       <!-- 4. THẺ HÀNH ĐỘNG THÔNG THƯỜNG -->
-                      <div v-else-if="msg.action && !['fill_customer_info', 'input_otp', 'show_qr_payment', 'booking_consultation_form'].includes(msg.action.type)" class="mt-2.5 p-2 bg-white/[0.04] border border-rose-400/35 rounded-2xl">
+                      <div v-else-if="msg.action && !['fill_customer_info', 'input_otp', 'show_qr_payment', 'booking_consultation_form'].includes(msg.action.type)" class="mt-2.5 p-2.5 bg-gradient-to-r from-red-50 via-rose-50/50 to-amber-50 border-2 border-red-300 rounded-2xl">
                         <button
                           type="button"
                           @click="handleAction(msg.action)"
-                          class="w-full py-2.5 px-4 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
+                          class="w-full py-2.5 px-4 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer transition active:scale-95"
                         >
                           <span>{{ msg.action.title }}</span>
                         </button>
                       </div>
 
-                      <!-- Danh Sách Vé Xe Của Tôi -->
-                      <div v-if="msg.user_bookings && msg.user_bookings.length > 0" class="mt-3 space-y-2 pt-2 border-t border-white/10">
-                        <div class="text-[11px] font-bold text-cyan-300 flex items-center justify-between">
+                      <!-- Danh Sách Vé Xe Của Tôi (Khi Khách Hỏi Hủy Vé / Tra Cứu Vé) -->
+                      <div v-if="msg.user_bookings && msg.user_bookings.length > 0" class="mt-3 space-y-2 pt-2 border-t border-slate-200/80">
+                        <div class="text-[11px] font-bold text-slate-700 flex items-center justify-between">
                           <span class="flex items-center gap-1.5">
                             <span>🎫</span>
                             <span>Vé xe hiện có trên hệ thống:</span>
@@ -901,26 +907,26 @@
                         <div
                           v-for="bk in msg.user_bookings"
                           :key="bk.code"
-                          class="p-3 bg-slate-950/80 border border-amber-400/35 rounded-xl space-y-1.5"
+                          class="p-3 bg-white border-2 border-amber-300 rounded-xl space-y-1.5 shadow-xs"
                         >
                           <div class="flex items-center justify-between">
-                            <span class="font-black text-cyan-300 font-mono text-xs">{{ bk.code }}</span>
-                            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-bold border border-emerald-400/30">
+                            <span class="font-black text-red-600 font-mono text-xs">{{ bk.code }}</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
                               Đã cọc: {{ bk.paid }}
                             </span>
                           </div>
-                          <p class="text-xs font-bold text-white">{{ bk.route }}</p>
-                          <p class="text-[11px] text-slate-400">Giờ xuất bến: {{ bk.time }}</p>
+                          <p class="text-xs font-bold text-slate-800">{{ bk.route }}</p>
+                          <p class="text-[11px] text-slate-500">Giờ xuất bến: {{ bk.time }}</p>
                           <div class="pt-1 flex items-center gap-2">
                             <a
                               :href="bk.detail_url"
-                              class="flex-1 py-1.5 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[11px] font-bold text-center transition"
+                              class="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold text-center transition"
                             >
                               Xem vé
                             </a>
                             <a
                               href="/my-bookings"
-                              class="flex-1 py-1.5 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold text-center transition"
+                              class="flex-1 py-1.5 px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold text-center transition"
                             >
                               Hủy vé hoàn cọc ➔
                             </a>
@@ -928,29 +934,29 @@
                         </div>
                       </div>
 
-                      <!-- Thẻ chuyến xe cũ -->
-                      <div v-if="msg.trips && msg.trips.length > 0 && !isLatestTripMessage(idx)" class="mt-2.5 p-2 rounded-xl bg-white/[0.04] border border-white/10 text-slate-400 text-[11px] flex items-center justify-between">
+                      <!-- Thẻ chuyến xe cũ khi khách đã đổi ghế / có đề xuất chuyến mới hơn -->
+                      <div v-if="msg.trips && msg.trips.length > 0 && !isLatestTripMessage(idx)" class="mt-2.5 p-2 rounded-xl bg-slate-200/80 border border-slate-300 text-slate-600 text-[11px] flex items-center justify-between shadow-2xs">
                         <div class="flex items-center gap-1.5 truncate">
                           <span class="text-xs">🔒</span>
-                          <span class="truncate font-medium">Chuyến xe đã tìm trước đó</span>
+                          <span class="truncate font-medium">Đề xuất ghế cũ (Đã cập nhật vị trí ghế mới bên dưới ⬇️)</span>
                         </div>
                         <button
                           type="button"
                           @click="msg.showOldTrip = !msg.showOldTrip"
-                          class="text-[10px] text-cyan-300 font-bold hover:underline shrink-0 ml-2 cursor-pointer"
+                          class="text-[10px] text-red-600 font-bold hover:underline shrink-0 ml-2 cursor-pointer"
                         >
-                          {{ msg.showOldTrip ? 'Thu gọn' : 'Xem lại' }}
+                          {{ msg.showOldTrip ? 'Thu gọn' : 'Xem lại thẻ cũ' }}
                         </button>
                       </div>
 
-                      <!-- Interactive Futuristic Trip Cards -->
-                      <div v-if="msg.trips && msg.trips.length > 0 && (isLatestTripMessage(idx) || msg.showOldTrip)" class="mt-3 space-y-2.5 pt-2.5 border-t border-white/10">
-                        <div class="text-[11px] font-bold text-slate-300 flex items-center justify-between">
+                      <!-- Interactive Trip Cards (Đề xuất chuyến xe tốt nhất & Tự động khóa ghế VietQR) -->
+                      <div v-if="msg.trips && msg.trips.length > 0 && (isLatestTripMessage(idx) || msg.showOldTrip)" class="mt-3 space-y-2 pt-2 border-t border-slate-200/80">
+                        <div class="text-[11px] font-bold text-slate-700 flex items-center justify-between">
                           <span class="flex items-center gap-1.5">
                             <span>🚌</span>
-                            <span>Chuyến xe khả dụng:</span>
+                            <span>Chuyến xe phù hợp nhất:</span>
                           </span>
-                          <span class="text-[10px] text-cyan-300 font-bold bg-cyan-500/10 px-2 py-0.5 rounded-full border border-cyan-400/25">
+                          <span class="text-[10px] text-red-600 font-bold bg-red-50 px-2 py-0.5 rounded-full border border-red-100">
                             {{ msg.trips.length }} chuyến
                           </span>
                         </div>
@@ -958,57 +964,57 @@
                         <div
                           v-for="trip in msg.trips"
                           :key="trip.id"
-                          class="group p-3.5 rounded-2xl border border-white/15 hover:border-cyan-400/50 bg-slate-950/75 hover:bg-slate-950/95 shadow-md transition-all duration-200 space-y-2.5"
+                          class="group p-3.5 rounded-2xl border-2 border-red-200/90 hover:border-red-500 bg-white hover:bg-gradient-to-r hover:from-red-50/70 hover:to-amber-50/40 shadow-xs hover:shadow-lg transition-all duration-200 space-y-2.5"
                         >
                           <div class="flex items-center justify-between gap-2">
-                            <div class="font-black text-white group-hover:text-cyan-200 transition-colors flex items-center flex-wrap gap-1.5 text-xs sm:text-sm">
+                            <div class="font-black text-slate-900 group-hover:text-red-600 transition-colors flex items-center flex-wrap gap-1.5 text-xs sm:text-sm">
                               <span>{{ trip.route_name }}</span>
-                              <span v-if="trip.is_today" class="px-2 py-0.5 rounded-full text-[9px] bg-rose-600 text-white font-bold">Hôm nay</span>
-                              <span v-else-if="trip.is_tomorrow" class="px-2 py-0.5 rounded-full text-[9px] bg-amber-500 text-slate-950 font-bold">Ngày mai</span>
-                              <span v-if="trip.available_count != null" class="px-2 py-0.5 rounded-full text-[9px] bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 font-bold">Còn {{ trip.available_count }} chỗ</span>
+                              <span v-if="trip.is_today" class="px-2 py-0.5 rounded-full text-[9px] bg-red-600 text-white font-bold">Hôm nay</span>
+                              <span v-else-if="trip.is_tomorrow" class="px-2 py-0.5 rounded-full text-[9px] bg-amber-500 text-white font-bold">Ngày mai</span>
+                              <span v-if="trip.available_count != null" class="px-2 py-0.5 rounded-full text-[9px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">Còn {{ trip.available_count }} chỗ</span>
                             </div>
                             <div class="text-right shrink-0">
-                              <span class="font-black text-rose-300 text-xs sm:text-sm">{{ trip.price_formatted }}</span>
-                              <span v-if="trip.floor2_price_formatted && (!trip.recommended_seats || trip.recommended_seats.length === 0)" class="text-[9px] text-slate-400 block font-semibold">Tầng 2: {{ trip.floor2_price_formatted }}</span>
+                              <span class="font-black text-red-600 text-xs sm:text-sm">{{ trip.price_formatted }}</span>
+                              <span v-if="trip.floor2_price_formatted && (!trip.recommended_seats || trip.recommended_seats.length === 0)" class="text-[9px] text-slate-500 block font-semibold">Tầng 2: {{ trip.floor2_price_formatted }}</span>
                               <span v-else class="text-[9px] text-slate-400 block font-medium">Cọc 30%: {{ trip.deposit_price_formatted }}</span>
                             </div>
                           </div>
 
-                          <!-- Khối AI Gợi Ý Chỗ Ngồi (Chỉ hiện khi khách hỏi về ghế) -->
-                          <div v-if="trip.recommended_seats && trip.recommended_seats.length > 0" class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/35 space-y-1.5">
+                          <!-- Khối AI Gợi Ý Chỗ Ngồi & Thể Trạng Thông Minh -->
+                          <div v-if="trip.recommended_seats && trip.recommended_seats.length > 0" class="p-2.5 rounded-xl bg-gradient-to-br from-amber-50 via-orange-50/50 to-amber-50/20 border border-amber-300 space-y-1.5">
                             <div class="flex items-center justify-between text-[11px] flex-wrap gap-1">
                               <div class="flex items-center gap-1.5">
-                                <span class="font-black text-amber-300 uppercase text-[10.5px]">⭐ AI Đề Xuất Ghế:</span>
+                                <span class="font-black text-amber-900 uppercase text-[10.5px]">⭐ AI Khuyên Chọn:</span>
                                 <div class="flex items-center gap-1">
-                                  <span
-                                    v-for="s in trip.recommended_seats"
+                                  <span 
+                                    v-for="s in trip.recommended_seats" 
                                     :key="s"
-                                    class="px-2 py-0.5 rounded-md bg-rose-600 text-white font-mono font-black text-[11px] shadow-2xs"
+                                    class="px-2 py-0.5 rounded-md bg-red-600 text-white font-mono font-black text-[11px] shadow-2xs"
                                   >
                                     {{ s }}
                                   </span>
                                 </div>
                               </div>
-                              <span class="text-[9.5px] font-bold text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-400/30">
+                              <span class="text-[9.5px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.2 rounded-full">
                                 {{ trip.ai_score || 'Phù hợp 98%' }}
                               </span>
                             </div>
-                            <p class="text-[11px] text-slate-300 leading-relaxed font-medium">
+                            <p class="text-[11px] text-slate-700 leading-relaxed font-medium">
                               {{ trip.ai_seat_advice }}
                             </p>
-                            <div v-if="trip.amenity_highlight" class="text-[10px] text-slate-400 flex items-center gap-1 pt-1 border-t border-white/10">
+                            <div v-if="trip.amenity_highlight" class="text-[10px] text-slate-500 flex items-center gap-1 pt-0.5 border-t border-amber-200/50">
                               <span>{{ trip.amenity_highlight }}</span>
                             </div>
                           </div>
 
-                          <!-- Danh sách ghế trống (Chỉ hiện khi khách hỏi về ghế) -->
-                          <div v-if="trip.vacant_seats && trip.vacant_seats.length > 0" class="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-1.5">
-                            <div class="flex items-center justify-between text-[10.5px] font-bold text-slate-300">
+                          <!-- Danh sách các ghế còn trống trên xe (Point 4) -->
+                          <div v-if="trip.vacant_seats && trip.vacant_seats.length > 0" class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                            <div class="flex items-center justify-between text-[10.5px] font-bold text-slate-700">
                               <span class="flex items-center gap-1">
                                 <span>💺</span>
-                                <span>Ghế trống ({{ trip.vacant_seats.length }} ghế):</span>
+                                <span>Ghế còn trống trên chuyến này ({{ trip.vacant_seats.length }} ghế):</span>
                               </span>
-                              <span class="text-[9px] text-cyan-300 font-semibold">Bấm để chốt nhanh</span>
+                              <span class="text-[9px] text-red-600 font-semibold">Bấm để chọn ghế</span>
                             </div>
                             <div class="flex flex-wrap gap-1 max-h-24 overflow-y-auto custom-scrollbar">
                               <button
@@ -1017,7 +1023,7 @@
                                 type="button"
                                 @click.stop="handleSelectSeatAndBook(trip, seat)"
                                 class="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold transition cursor-pointer border"
-                                :class="trip.recommended_seats?.includes(seat) ? 'bg-rose-600 text-white border-rose-400 shadow-2xs' : 'bg-slate-900 hover:bg-rose-500/20 text-slate-200 hover:text-white border-white/15 hover:border-rose-400/50'"
+                                :class="trip.recommended_seats?.includes(seat) ? 'bg-red-600 text-white border-red-600 shadow-2xs' : 'bg-white hover:bg-red-50 text-slate-700 hover:text-red-600 border-slate-200 hover:border-red-300'"
                                 :title="'Bấm để chốt ngay ghế ' + seat + ' và lấy mã VietQR'"
                               >
                                 {{ seat }}
@@ -1025,10 +1031,10 @@
                             </div>
                           </div>
 
-                          <div class="flex items-center justify-between pt-1.5 border-t border-white/10 text-[11px] text-slate-300">
+                          <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px] text-slate-600">
                             <div class="flex items-center gap-1.5">
-                              <span class="font-bold text-cyan-200 bg-white/[0.06] px-2 py-0.5 rounded-md text-[10px] border border-white/10">⏰ {{ trip.time_str }} ({{ trip.date_str }})</span>
-                              <span class="text-slate-400 text-[10px] hidden sm:inline">• {{ trip.bus_type }} ({{ trip.license_plate }})</span>
+                              <span class="font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md text-[10px]">⏰ {{ trip.time_str }} ({{ trip.date_str }})</span>
+                              <span class="text-slate-500 text-[10px] hidden sm:inline">• {{ trip.bus_type }} ({{ trip.license_plate }})</span>
                             </div>
 
                             <div class="flex items-center gap-1.5">
@@ -1037,7 +1043,7 @@
                                 type="button"
                                 @click.stop="handleInstantBook(trip, trip.recommended_seats)"
                                 :disabled="isBookingInstant"
-                                class="font-black text-xs text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 disabled:opacity-50 px-3.5 py-1.5 rounded-xl shadow-[0_0_16px_rgba(225,29,72,0.35)] transition-transform active:scale-95 cursor-pointer flex items-center gap-1.5"
+                                class="font-black text-xs text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 disabled:opacity-50 px-3.5 py-1.5 rounded-xl shadow-xs transition-transform active:scale-95 cursor-pointer flex items-center gap-1.5"
                               >
                                 <span v-if="isBookingInstant" class="animate-spin">⏳</span>
                                 <span>⚡ Tự Động Chọn Ghế Này Ngay</span>
@@ -1048,7 +1054,7 @@
                                 v-else
                                 type="button"
                                 @click.stop="sendPrompt(`Xem ghế trống chuyến ${trip.time_str} ngày ${trip.date_str} đi ${trip.destination}`)"
-                                class="font-bold text-xs text-cyan-200 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 px-3 py-1.5 rounded-xl transition active:scale-95 cursor-pointer flex items-center gap-1"
+                                class="font-bold text-xs text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-xl shadow-2xs transition active:scale-95 cursor-pointer flex items-center gap-1"
                               >
                                 <span>🪑 Xem & Chọn Ghế</span>
                                 <span>➔</span>
@@ -1057,7 +1063,7 @@
                               <a
                                 :href="trip.book_url"
                                 @click.stop
-                                class="inline-block px-2 py-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 text-[11px] font-bold"
+                                class="inline-block px-2 py-1.5 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 text-[11px] font-bold"
                                 title="Xem sơ đồ xe chi tiết"
                               >
                                 Sơ đồ
@@ -1068,139 +1074,138 @@
                       </div>
 
                       <!-- Interactive Suggestion Chips -->
-                      <div v-if="msg.suggestions && msg.suggestions.length > 0" class="flex flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-white/10">
+                      <div v-if="msg.suggestions && msg.suggestions.length > 0" class="flex flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-slate-200/80">
                         <button
                           v-for="(sug, sIdx) in msg.suggestions"
                           :key="sIdx"
                           @click="sendPrompt(sug)"
                           type="button"
-                          class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/[0.06] hover:bg-rose-500/20 text-slate-200 hover:text-white border border-white/15 hover:border-rose-400/50 transition active:scale-95 cursor-pointer flex items-center gap-1"
+                          class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 hover:border-red-300 shadow-2xs transition active:scale-95 cursor-pointer flex items-center gap-1"
                         >
-                          <span class="text-cyan-300">✦</span>
+                          <span>💡</span>
                           <span>{{ sug }}</span>
                         </button>
                       </div>
                     </div>
                     <div v-else class="whitespace-pre-wrap text-xs">{{ msg.content }}</div>
 
-                    <div class="text-[9px] mt-1.5 text-right font-mono" :class="msg.role === 'user' ? 'text-rose-200/80' : 'text-slate-500'">
+                    <div class="text-[9px] mt-1 text-right" :class="msg.role === 'user' ? 'text-red-200' : 'text-slate-400'">
                       {{ msg.time }}
                     </div>
                   </div>
                 </div>
 
-                <!-- Loading AI Neural Pulse -->
-                <div v-if="isAiTyping" class="flex gap-2.5 sm:gap-3 items-start text-xs">
-                  <div class="w-8 h-8 rounded-xl p-[1.5px] bg-gradient-to-tr from-rose-500 to-cyan-400 flex-shrink-0 mt-0.5 shadow-[0_0_12px_rgba(34,211,238,0.25)]">
-                    <div class="w-full h-full rounded-[10px] overflow-hidden bg-slate-950 flex items-center justify-center">
-                      <img src="/images/mascot-avatar.png" alt="Trợ lý AI" class="w-full h-full object-cover" />
+                <!-- Loading AI Typing & Optimistic Filler -->
+                <div v-if="isAiTyping" class="flex gap-2.5 items-start text-xs">
+                  <div class="w-8 h-8 rounded-full overflow-hidden border-2 border-slate-300 bg-white flex items-center justify-center flex-shrink-0 mt-0.5 shadow-xs">
+                    <img src="/images/mascot-avatar.png" alt="Trợ lý AI" class="w-full h-full object-cover" />
+                  </div>
+                  
+                  <div v-if="isCheckingLedger" class="p-3 bg-gradient-to-r from-amber-50 to-rose-50 rounded-2xl border border-amber-200 text-slate-800 shadow-xs space-y-1 max-w-[85%] animate-pulse">
+                    <div class="flex items-center gap-2 font-bold text-red-700 text-xs">
+                      <span class="text-sm">📖</span>
+                      <span>{{ optimisticFillerText || 'Dạ anh/chị đợi em một chút để em kiểm tra sơ đồ xem còn ghế nào êm nhất cho mình nhé...' }}</span>
+                    </div>
+                    <div class="text-[10px] text-slate-500 flex items-center gap-1.5 font-medium pl-6">
+                      <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping"></span>
+                      <span>Trợ lý AI đang tra cứu sơ đồ giường & phân tích lịch trình...</span>
                     </div>
                   </div>
 
-                  <div v-if="isCheckingLedger" class="p-3 bg-slate-900/90 rounded-2xl border border-cyan-400/35 text-slate-100 shadow-[0_0_24px_rgba(34,211,238,0.12)] space-y-1 max-w-[85%]">
-                    <div class="flex items-center gap-2 font-bold text-cyan-300 text-xs">
-                      <span class="text-sm">⚡</span>
-                      <span>{{ optimisticFillerText || 'Đang truy vấn dữ liệu thời gian thực...' }}</span>
-                    </div>
-                    <div class="text-[10px] text-slate-400 flex items-center gap-1.5 font-medium pl-6">
-                      <span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping"></span>
-                      <span>Kiến Trúc Neural AI đang đối soát lịch trình & tuyến đường...</span>
-                    </div>
-                  </div>
-
-                  <div v-else class="p-3.5 bg-slate-900/85 rounded-2xl border border-white/12 flex items-center gap-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce"></span>
-                    <span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-bounce [animation-delay:0.2s]"></span>
-                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-bounce [animation-delay:0.4s]"></span>
+                  <div v-else class="p-3 bg-slate-100 rounded-2xl border border-slate-200 flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.2s]"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.4s]"></span>
                   </div>
                 </div>
 
               </div>
 
-              <!-- THANH NHẬP LỆNH FUTURISTIC COMPOSER DOCK -->
-              <div class="p-3 pt-2">
-                <div class="p-2.5 rounded-2xl bg-slate-900/90 backdrop-blur-xl border border-white/15 focus-within:border-rose-400/60 focus-within:shadow-[0_0_28px_rgba(244,63,94,0.2)] transition-all">
-                  <!-- Bộ Chuyển Đổi Chế Độ -->
-                  <div class="flex items-center justify-between pb-2">
-                    <div class="inline-flex p-0.5 bg-slate-950/90 rounded-xl text-xs font-bold gap-1 border border-white/10">
-                      <button
-                        type="button"
-                        @click="setInteractionMode('chat')"
-                        :class="interactionMode === 'chat' ? 'bg-white/15 text-white shadow-xs border border-white/15' : 'text-slate-400 hover:text-slate-200 border border-transparent'"
-                        class="px-3 py-1 rounded-lg transition flex items-center gap-1.5 cursor-pointer font-bold text-[11px]"
-                      >
-                        <span>💬</span>
-                        <span>Nhắn tin</span>
-                      </button>
-                      <button
-                        type="button"
-                        @click="setInteractionMode('voice')"
-                        :class="interactionMode === 'voice' ? 'bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-[0_0_12px_rgba(225,29,72,0.4)]' : 'text-slate-400 hover:text-slate-200'"
-                        class="px-3 py-1 rounded-lg transition flex items-center gap-1.5 cursor-pointer font-bold text-[11px]"
-                      >
-                        <span>🎙️</span>
-                        <span>Voice AI</span>
-                      </button>
-                    </div>
-
-                    <div v-if="interactionMode === 'voice'" class="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5 animate-pulse">
-                      <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
-                      <span v-if="isSpeaking">Neural Voice đang nói...</span>
-                      <span v-else-if="isListeningVoice">Đang nghe giọng bạn...</span>
-                      <span v-else>Đàm thoại 2 chiều</span>
-                    </div>
-                    <div v-else class="text-[10.5px] text-slate-400 font-medium hidden sm:block">
-                      <span>Hỏi tuyến đường, lịch trình, giá vé hoặc nói qua Micro</span>
-                    </div>
-                  </div>
-
-                  <div v-if="isListeningVoice" class="mb-2 p-2 rounded-xl bg-rose-500/15 border border-rose-400/40 flex items-center justify-between animate-pulse text-xs text-rose-200 font-bold">
-                    <div class="flex items-center gap-2">
-                      <span class="w-2.5 h-2.5 rounded-full bg-rose-400 animate-ping"></span>
-                      <span>🎙️ Đang lắng nghe tiếng Việt...</span>
-                    </div>
-                    <button type="button" @click="cancelListening" class="text-slate-300 hover:text-white text-xs font-bold cursor-pointer">✕ Hủy</button>
-                  </div>
-
-                  <div v-else-if="isEchoCoolingDown" class="mb-2 p-2 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-between text-xs text-amber-200 font-bold">
-                    <div class="flex items-center gap-2">
-                      <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                      <span>⏳ Đang khử vọng âm trước khi mở Micro...</span>
-                    </div>
-                    <button type="button" @click="triggerManualMic" class="text-cyan-300 hover:text-cyan-200 text-[11px] font-bold underline cursor-pointer">Nói ngay</button>
-                  </div>
-
-                  <form @submit.prevent="sendMessage(false)" class="flex items-center gap-2">
-                    <input
-                      type="text"
-                      v-model="inputQuery"
-                      @keydown.enter.prevent="sendMessage(false)"
-                      :placeholder="interactionMode === 'voice' ? 'Đang bật Voice AI — Bạn có thể nói qua Micro hoặc gõ lệnh...' : 'Nhập yêu cầu cho Kiến Trúc AI (VD: Từ Đà Nẵng đi Huế sáng mai 2 người)...'"
-                      class="flex-1 bg-slate-950/70 focus:bg-slate-950 border border-white/10 focus:border-cyan-400/50 rounded-xl px-3.5 py-2.5 text-xs font-medium text-white placeholder-slate-400 outline-none transition"
-                    />
+              <!-- THANH NHẬP CHAT BÊN DƯỚI: 2 CHẾ ĐỘ RÕ RÀNG (1. NHẮN TIN - 2. NÓI CHUYỆN VỚI AI) -->
+              <div class="p-2.5 sm:p-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] border-t border-slate-100 bg-white">
+                <!-- Bộ Chuyển Đổi 2 Chế Độ -->
+                <div class="flex items-center justify-between pb-2 sm:pb-2.5">
+                  <div class="inline-flex p-0.5 sm:p-1 bg-slate-100 rounded-xl text-xs font-bold gap-1 border border-slate-200/60 shadow-2xs">
                     <button
                       type="button"
-                      @click="triggerManualMic"
-                      :class="isListeningVoice ? 'bg-rose-600 text-white ring-4 ring-rose-400/40 animate-pulse border-rose-400' : (interactionMode === 'voice' ? 'bg-rose-500/20 text-rose-300 border-rose-400/40' : 'bg-white/[0.06] hover:bg-white/15 text-slate-200 border-white/15')"
-                      class="p-2.5 rounded-xl transition cursor-pointer flex-shrink-0 flex items-center justify-center border"
-                      :title="isListeningVoice ? 'Đang lắng nghe... (Bấm để hủy)' : 'Bấm để nói bằng giọng nói (Voice AI)'"
+                      @click="setInteractionMode('chat')"
+                      :class="interactionMode === 'chat' ? 'bg-white text-red-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                      class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg transition flex items-center gap-1 sm:gap-1.5 cursor-pointer font-bold text-[11px] sm:text-xs"
                     >
-                      <span class="text-sm">{{ isListeningVoice ? '🔴' : '🎙️' }}</span>
+                      <span>💬</span>
+                      <span>Nhắn tin</span>
                     </button>
-
                     <button
-                      type="submit"
-                      :disabled="!inputQuery.trim() || isAiTyping"
-                      class="p-2.5 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 disabled:opacity-40 text-white rounded-xl shadow-[0_0_16px_rgba(225,29,72,0.4)] transition cursor-pointer flex-shrink-0"
-                      title="Gửi tin nhắn"
+                      type="button"
+                      @click="setInteractionMode('voice')"
+                      :class="interactionMode === 'voice' ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                      class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg transition flex items-center gap-1 sm:gap-1.5 cursor-pointer font-bold text-[11px] sm:text-xs"
                     >
-                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <line x1="22" y1="2" x2="11" y2="13"></line>
-                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                      </svg>
+                      <span>🎙️</span>
+                      <span>Nói chuyện với AI</span>
                     </button>
-                  </form>
+                  </div>
+
+                  <div v-if="interactionMode === 'voice'" class="text-[11px] font-bold text-red-600 flex items-center gap-1.5 animate-pulse">
+                    <span class="w-2 h-2 rounded-full bg-red-600 animate-ping"></span>
+                    <span v-if="isSpeaking">Trợ lý AI đang nói...</span>
+                    <span v-else-if="isListeningVoice">Đang nghe giọng bạn...</span>
+                    <span v-else>Đàm thoại 2 chiều</span>
+                  </div>
+                  <div v-else class="text-[11px] text-slate-400 font-medium hidden sm:block">
+                    <span>Nhập câu hỏi hoặc bấm Micro để nói</span>
+                  </div>
                 </div>
+
+                <!-- Thông báo khi đang lắng nghe giọng nói -->
+                <div v-if="isListeningVoice" class="mb-2 p-2 rounded-xl bg-red-50 border border-red-200 flex items-center justify-between animate-pulse text-xs text-red-700 font-bold">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping"></span>
+                    <span>🎙️ Đang lắng nghe giọng nói tiếng Việt... (Hãy nói yêu cầu của bạn)</span>
+                  </div>
+                  <button type="button" @click="cancelListening" class="text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer">✕ Hủy</button>
+                </div>
+
+                <!-- Đang chờ chống vọng loa -->
+                <div v-else-if="isEchoCoolingDown" class="mb-2 p-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs text-amber-800 font-bold animate-in fade-in">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                    <span>⏳ Đang nghỉ 1.2s triệt tiêu âm vang loa ngoài trước khi mở Micro...</span>
+                  </div>
+                  <button type="button" @click="triggerManualMic" class="text-red-700 hover:text-red-900 text-[11px] font-bold underline cursor-pointer">Nói ngay</button>
+                </div>
+
+                <form @submit.prevent="sendMessage(false)" class="flex items-center gap-2">
+                  <input
+                    type="text"
+                    v-model="inputQuery"
+                    @keydown.enter.prevent="sendMessage(false)"
+                    :placeholder="interactionMode === 'voice' ? 'Đang bật nói chuyện với AI — Bạn có thể nói trực tiếp qua Micro...' : 'Nhập câu hỏi hoặc bấm Micro để nói (VD: Có xe đi Quảng Trị lúc mấy giờ?)...'"
+                    class="flex-1 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-900 outline-none transition"
+                  />
+                  <!-- Nút Micro Voice AI -->
+                  <button
+                    type="button"
+                    @click="triggerManualMic"
+                    :class="isListeningVoice ? 'bg-red-600 text-white ring-4 ring-red-300 animate-pulse' : (interactionMode === 'voice' ? 'bg-red-50 text-red-600 border-red-200' : 'bg-slate-100 hover:bg-slate-200 text-slate-700')"
+                    class="p-2.5 rounded-xl transition cursor-pointer flex-shrink-0 flex items-center justify-center border border-slate-200"
+                    :title="isListeningVoice ? 'Đang lắng nghe... (Bấm để hủy)' : 'Bấm để nói bằng giọng nói (Voice AI)'"
+                  >
+                    <span class="text-sm">{{ isListeningVoice ? '🔴' : '🎙️' }}</span>
+                  </button>
+
+                  <button
+                    type="submit"
+                    :disabled="!inputQuery.trim() || isAiTyping"
+                    class="p-2.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl shadow-xs transition cursor-pointer flex-shrink-0"
+                    title="Gửi tin nhắn"
+                  >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <line x1="22" y1="2" x2="11" y2="13"></line>
+                      <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                  </button>
+                </form>
               </div>
 
             </div>
@@ -1209,72 +1214,74 @@
 
         </div>
 
-        <!-- Modal Nhập Thông Tin Khách Vãng Lai -->
+        <!-- Modal Nhập Thông Tin Khách Vãng Lai & Hỗ Trợ Đăng Nhập Ngay Tại Chỗ -->
         <div
           v-if="guestBookingInfo.show"
-          class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in"
+          class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
         >
           <div class="fixed inset-0" @click="guestBookingInfo.show = false"></div>
-          <div class="relative bg-[#0b1120] text-slate-100 rounded-3xl p-5 max-w-md w-full shadow-[0_0_50px_rgba(225,29,72,0.3)] border border-white/15 z-10 space-y-4">
-            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+          <div class="relative bg-white rounded-3xl p-5 max-w-md w-full shadow-2xl border border-red-200 z-10 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
               <div class="flex items-center gap-2">
                 <span class="text-xl">⚡</span>
                 <div>
-                  <h4 class="font-black text-white text-sm">Khóa Ghế & Lấy Mã VietQR</h4>
-                  <p class="text-[11px] text-slate-400">Chuyến: <strong class="text-slate-200">{{ guestBookingInfo.trip?.route_name }}</strong> • Ghế: <strong class="text-rose-300">{{ guestBookingInfo.seats.join(', ') }}</strong></p>
+                  <h4 class="font-black text-slate-900 text-sm">Khóa Ghế & Lấy Mã VietQR</h4>
+                  <p class="text-[11px] text-slate-500">Chuyến: <strong>{{ guestBookingInfo.trip?.route_name }}</strong> • Ghế: <strong class="text-red-600">{{ guestBookingInfo.seats.join(', ') }}</strong></p>
                 </div>
               </div>
               <button
                 type="button"
                 @click="guestBookingInfo.show = false"
-                class="text-slate-400 hover:text-white p-1 rounded-xl hover:bg-white/10 text-sm cursor-pointer"
+                class="text-slate-400 hover:text-slate-600 p-1 rounded-xl hover:bg-slate-100 text-sm cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div class="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-400/30 space-y-2">
-              <div class="flex items-center justify-between text-xs font-bold text-rose-200">
+            <!-- Tùy chọn 1: Đăng nhập ngay (Khuyên dùng) -->
+            <div class="p-3.5 rounded-2xl bg-gradient-to-r from-red-50 to-rose-50 border border-red-200 space-y-2">
+              <div class="flex items-center justify-between text-xs font-bold text-red-900">
                 <span>🔑 Bạn đã có tài khoản?</span>
-                <span class="text-[10px] text-slate-950 bg-amber-300 px-2 py-0.5 rounded-full font-black">Khuyên Dùng</span>
+                <span class="text-[10px] text-red-600 bg-white px-2 py-0.5 rounded-full font-bold shadow-2xs">Khuyên Dùng</span>
               </div>
-              <p class="text-[11px] text-slate-300 leading-relaxed">Đăng nhập để tự động lưu vé, tích lũy điểm thưởng và tra cứu QR mọi lúc mọi nơi.</p>
+              <p class="text-[11px] text-slate-600 leading-relaxed">Đăng nhập tài khoản để tự động lưu vé vào hệ thống, tích lũy điểm và tra cứu vé mọi lúc mọi nơi.</p>
               <button
                 type="button"
                 @click="guestBookingInfo.show = false; showAuthModal = true;"
-                class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center gap-2 shadow-xs"
+                class="w-full py-2 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center gap-2 shadow-xs"
               >
                 <span>Đăng Nhập / Đăng Ký Tài Khoản Ngay</span>
               </button>
             </div>
 
+            <!-- Tùy chọn 2: Điền nhanh tên + SĐT -->
             <div class="space-y-3 pt-1">
-              <div class="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+              <div class="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
                 Hoặc chốt vé nhanh không cần tài khoản:
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1">Họ và tên hành khách <span class="text-rose-400">*</span></label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Họ và tên hành khách <span class="text-red-500">*</span></label>
                 <input
                   v-model="guestBookingInfo.name"
                   type="text"
                   placeholder="VD: Nguyễn Văn A"
-                  class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-xs font-medium text-white outline-none focus:border-cyan-400 transition"
+                  class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-red-500 focus:bg-white transition"
                 />
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1">Số điện thoại nhận vé <span class="text-rose-400">*</span></label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Số điện thoại nhận vé <span class="text-red-500">*</span></label>
                 <input
                   v-model="guestBookingInfo.phone"
                   type="tel"
                   placeholder="VD: 0905123456"
-                  class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-xs font-medium text-white outline-none focus:border-cyan-400 transition"
+                  class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-red-500 focus:bg-white transition"
                 />
               </div>
               <button
                 type="button"
                 @click="submitGuestBooking"
                 :disabled="isBookingInstant"
-                class="w-full py-2.5 px-4 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 disabled:opacity-50 text-white font-black text-xs rounded-xl shadow-[0_0_20px_rgba(225,29,72,0.35)] transition cursor-pointer flex items-center justify-center gap-2 active:scale-95"
+                class="w-full py-2.5 px-4 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 disabled:opacity-50 text-white font-black text-xs rounded-xl shadow-md transition cursor-pointer flex items-center justify-center gap-2 active:scale-95"
               >
                 <span v-if="isBookingInstant" class="animate-spin">⏳</span>
                 <span>⚡ Khóa Ghế & Xuất Mã VietQR Ngay ➔</span>
@@ -1283,6 +1290,7 @@
           </div>
         </div>
 
+        <!-- Modal Đăng nhập / Đăng ký tự động kích hoạt bởi Bé Kiến Trúc -->
         <AuthModal v-model="showAuthModal" />
 
       </div>
@@ -2041,17 +2049,15 @@ const formatAiMessage = (content) => {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
   // Bold **text**
-  html = html.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-rose-300">$1</strong>');
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-red-600">$1</strong>');
   // Italic *text*
-  html = html.replace(/\*(.*?)\*/g, '<em class="italic text-slate-200">$1</em>');
-  // Inline code `code`
-  html = html.replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-white/10 text-cyan-300 font-mono text-[11px] border border-white/10">$1</code>');
+  html = html.replace(/\*(.*?)\*/g, '<em class="italic">$1</em>');
   // Markdown links [text](url)
-  html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" class="text-cyan-300 underline font-bold hover:text-cyan-200" onclick="window.location.href=\'$2\'; return false;">$1</a>');
+  html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" class="text-red-600 underline font-bold hover:text-red-800" onclick="window.location.href=\'$2\'; return false;">$1</a>');
   // Bullet lists
-  html = html.replace(/^[•\-\*]\s+(.*)$/gm, '<div class="flex items-start gap-1.5 my-1"><span class="text-cyan-400 font-bold shrink-0">•</span><span>$1</span></div>');
+  html = html.replace(/^[•\-\*]\s+(.*)$/gm, '<div class="flex items-start gap-1.5 my-1"><span class="text-red-500 font-bold shrink-0">•</span><span>$1</span></div>');
   // Numbered lists
-  html = html.replace(/^(\d+)\.\s+(.*)$/gm, '<div class="flex items-start gap-1.5 my-1"><span class="font-bold text-rose-300 shrink-0">$1.</span><span>$2</span></div>');
+  html = html.replace(/^(\d+)\.\s+(.*)$/gm, '<div class="flex items-start gap-1.5 my-1"><span class="font-bold text-slate-700 shrink-0">$1.</span><span>$2</span></div>');
   // Newlines to <br/>
   html = html.replace(/\n/g, '<br/>');
   return html;
@@ -2769,39 +2775,12 @@ const triggerAutoEmail = async (isAll) => {
 </script>
 
 <style scoped>
-.ai-neural-grid {
-  background-image:
-    radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.4), rgba(6, 9, 19, 0.92));
-  background-size: 22px 22px, 100% 100%;
-}
-
 .custom-scrollbar::-webkit-scrollbar {
   width: 5px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
-  border-radius: 9999px;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(244, 63, 94, 0.45);
-}
-
-@keyframes holo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-holo-spin {
-  animation: holo-spin 22s linear infinite;
-}
-
-.animate-holo-spin-reverse {
-  animation: holo-spin 14s linear infinite reverse;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
 }
 
 @keyframes ai-mascot-float {
