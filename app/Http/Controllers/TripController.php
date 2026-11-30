@@ -39,8 +39,9 @@ class TripController extends Controller
             Trip::syncRealTimeStatuses();
         } catch (\Throwable $e) {}
 
-        // Lấy 10 tuyến đường cố định cốt lõi kèm trạm dừng
+        // Lấy các tuyến đường cố định đang khai thác (có chuyến hoạt động) kèm trạm dừng
         $routes = Route::with(['stops' => fn($q) => $q->orderBy('stop_order', 'asc')])
+            ->whereHas('trips', fn($q) => $q->where('departure_time', '>=', $now->copy()->startOfDay())->where('status', '!=', 'CANCELLED'))
             ->orderBy('id', 'asc')
             ->get();
 
@@ -151,7 +152,10 @@ class TripController extends Controller
         }
         $now = Carbon::now('Asia/Ho_Chi_Minh');
         $today = Carbon::today('Asia/Ho_Chi_Minh');
-        $routes = Route::with(['stops'])->get();
+        $routes = Route::with(['stops'])
+            ->whereHas('trips', fn($q) => $q->where('departure_time', '>=', $today)->where('status', '!=', 'CANCELLED'))
+            ->orderBy('id', 'asc')
+            ->get();
         
         $todayTrips = Trip::select(['id', 'route_id'])
             ->whereDate('departure_time', $today)

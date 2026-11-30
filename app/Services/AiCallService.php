@@ -35,7 +35,7 @@ class AiCallService
         $trip        = $booking->trip;
         $customer    = $booking->customer_name ?: ($booking->user?->name ?? 'Quý Khách');
         $depCarbon   = $trip?->departure_time ? Carbon::parse($trip->departure_time) : null;
-        $depTime     = $depCarbon ? ($depCarbon->format('H') . ' giờ ' . $depCarbon->format('i') . ' phút, ngày ' . $depCarbon->format('d/m/Y')) : 'sắp tới';
+        $depTime     = $depCarbon ? $depCarbon->format('H:i d/m') : 'sắp tới';
         $destination = $trip?->route?->destination ?? 'điểm đến';
         $pickupStop  = $booking->pickupStop?->stop_name ?? ($trip?->pickup_point ?? 'Bến xe Trung tâm Đà Nẵng');
         $busPlate    = $trip?->bus?->license_plate ?? '43B-012.34';
@@ -44,8 +44,8 @@ class AiCallService
         $seatsArr    = $booking->bookingSeats->pluck('seat_number')->filter()->values()->toArray();
         $seatsStr    = implode(',', $seatsArr) ?: ($booking->seat_code ?: 'A02');
 
-        // Bản kịch bản rút gọn súc tích chuẩn TTS (< 180 ký tự), đảm bảo KHÔNG BỊ CẮT CỤT giữa chừng
-        return "Chào {$customer}! Xe đi {$destination} xuất bến {$depTime}. Biển số {$busPlate}, Bác tài {$driverName} SĐT {$driverPhone}. Mã vé {$booking->booking_code}, ghế {$seatsStr}. Quý khách vui lòng có mặt tại {$pickupStop} trước 15 phút nhé!";
+        // Kịch bản súc tích chuẩn Google TTS (< 180 ký tự), không bị cắt cụt thông tin cuối câu
+        return "Chào {$customer}! Xe đi {$destination} lúc {$depTime}, BKS {$busPlate}, Tài xế {$driverName} {$driverPhone}. Vé {$booking->booking_code} ghế {$seatsStr}, đón tại {$pickupStop} trước 15p!";
     }
 
     /**

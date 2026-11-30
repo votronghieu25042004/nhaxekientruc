@@ -144,7 +144,7 @@
                 <div class="p-2.5 rounded-2xl bg-white/15 border border-white/20 text-white shadow-xs space-y-1">
                   <div class="flex items-center gap-1.5 text-xs font-black text-amber-200">
                     <span>📞</span>
-                    <span>Hotline 24/7: 1900 6868</span>
+                    <span>Hotline 24/7: 1900 6067</span>
                   </div>
                   <p class="text-[10.5px] text-red-100/90 leading-relaxed">
                     Tư vấn lộ trình, hỗ trợ đặt vé & thông báo lịch xe đón trả tận nơi.
@@ -729,9 +729,6 @@
                               <option value="Quảng Bình">Đà Nẵng ⇄ Quảng Bình (280.000đ)</option>
                               <option value="Quy Nhơn">Đà Nẵng ⇄ Quy Nhơn (360.000đ)</option>
                               <option value="Buôn Ma Thuột">Đà Nẵng ⇄ Buôn Ma Thuột (420.000đ)</option>
-                              <option value="Hà Nội">Đà Nẵng ⇄ Hà Nội (450.000đ)</option>
-                              <option value="Nam Định">Đà Nẵng ⇄ Nam Định (420.000đ)</option>
-                              <option value="Hội An">Đà Nẵng ⇄ Hội An (80.000đ)</option>
                               <option value="custom">✍️ Điểm đến khác (tự nhập)...</option>
                             </select>
                             <input
@@ -1625,7 +1622,7 @@ const speakText = (rawText, msgIdx = null) => {
     speakingMsgIdx.value = null;
     lastTtsEndTime.value = Date.now();
 
-    // Nếu chế độ đàm thoại 2 chiều đang bật và cửa sổ đang mở -> nghỉ 450ms ngắn gọn rồi mở Micro đàm thoại liên tục
+    // Nếu chế độ đàm thoại 2 chiều đang bật và cửa sổ đang mở -> nghỉ 800ms tránh mic bắt tiếng loa dội rồi mở Micro
     if (isCallModeActive.value && isOpen.value) {
       isEchoCoolingDown.value = true;
       if (echoCooldownTimer) clearTimeout(echoCooldownTimer);
@@ -1637,7 +1634,7 @@ const speakText = (rawText, msgIdx = null) => {
         if (isCallModeActive.value && !isSpeaking.value && !isAiTyping.value && !isStillSynthesizing) {
           startVoiceRecognition(true /* isAuto */);
         }
-      }, 450); // Khoảng đệm 450ms mượt mà giúp đàm thoại liên tục không bị ngắt quãng
+      }, 800); // Khoảng đệm 800ms giúp lọc dội âm loa trên trình duyệt và mobile
     }
   };
 
@@ -2195,6 +2192,7 @@ const executeInstantBook = async (trip, seats, name, phone, email) => {
         role: 'assistant',
         content: data.reply || `Dạ em đã giữ chỗ thành công ghế **${seatStr}** cho bạn! Mã vé: **${data.booking_code}**. Bạn quét mã VietQR bên dưới để thanh toán cọc 30% giữ chỗ nhé! 💳✨`,
         qr_data: data.qr_data || null,
+        qr_created_ts: data.qr_data ? Date.now() : null,
         time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
       };
       currentSession.messages.push(newMsg);
@@ -2224,18 +2222,25 @@ const executeInstantBook = async (trip, seats, name, phone, email) => {
 // ==========================================
 const isCheckingPaymentStatus = ref(false);
 const paymentPollingTimers = new Map();
+const paymentPollingTimeouts = new Map();
+const PAYMENT_POLL_MAX_MS = 5 * 60 * 1000; // Tự dừng sau 5 phút nếu chưa thanh toán
+const QR_FRESHNESS_MAX_MS = 10 * 60 * 1000; // Chỉ tự poll thẻ QR mới trong 10 phút gần nhất
 
 const startPaymentPolling = (bookingCode, msgIdx = null) => {
   if (!bookingCode) return;
-  if (paymentPollingTimers.has(bookingCode)) {
-    clearInterval(paymentPollingTimers.get(bookingCode));
-  }
-  // Quét ngay lần đầu và định kỳ 2.5s / lần
+  stopPaymentPolling(bookingCode);
+
+  // Quét ngay lần đầu và định kỳ 2.5s / lần (tối đa 5 phút)
   checkBookingPaymentStatus(bookingCode, msgIdx, false);
   const timer = setInterval(() => {
     checkBookingPaymentStatus(bookingCode, msgIdx, false);
   }, 2500);
   paymentPollingTimers.set(bookingCode, timer);
+
+  const timeoutId = setTimeout(() => {
+    stopPaymentPolling(bookingCode);
+  }, PAYMENT_POLL_MAX_MS);
+  paymentPollingTimeouts.set(bookingCode, timeoutId);
 };
 
 const stopPaymentPolling = (bookingCode) => {
@@ -2243,17 +2248,25 @@ const stopPaymentPolling = (bookingCode) => {
     clearInterval(paymentPollingTimers.get(bookingCode));
     paymentPollingTimers.delete(bookingCode);
   }
+  if (paymentPollingTimeouts.has(bookingCode)) {
+    clearTimeout(paymentPollingTimeouts.get(bookingCode));
+    paymentPollingTimeouts.delete(bookingCode);
+  }
 };
 
 const stopAllPaymentPolling = () => {
   paymentPollingTimers.forEach((timer) => clearInterval(timer));
   paymentPollingTimers.clear();
+  paymentPollingTimeouts.forEach((timeoutId) => clearTimeout(timeoutId));
+  paymentPollingTimeouts.clear();
 };
 
 const checkActiveQrBookings = () => {
   const msgs = currentMessages.value || [];
+  const now = Date.now();
   msgs.forEach((m, idx) => {
-    if (m.qr_data?.booking_code && !m.is_paid) {
+    const isFresh = typeof m.qr_created_ts === 'number' && (now - m.qr_created_ts <= QR_FRESHNESS_MAX_MS);
+    if (m.qr_data?.booking_code && !m.is_paid && isFresh) {
       startPaymentPolling(m.qr_data.booking_code, idx);
     }
   });
@@ -2496,10 +2509,10 @@ const sendMessage = async (isVoiceTurn = false) => {
   }
 
   try {
-    // Send last 8 conversation turns for rich contextual memory
+    // Send last 20 conversation turns for rich contextual memory
     const recentHistory = currentSession.messages
       .slice(0, -1)
-      .slice(-8)
+      .slice(-20)
       .map(m => ({
         role: m.role === 'assistant' ? 'model' : 'user',
         content: m.content
@@ -2540,6 +2553,7 @@ const sendMessage = async (isVoiceTurn = false) => {
       trips: trips,
       action: action,
       qr_data: qr_data,
+      qr_created_ts: qr_data ? Date.now() : null,
       user_bookings: user_bookings,
       time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
     };
@@ -2662,24 +2676,30 @@ const generateSmartReply = (q) => {
     return 'Dạ em chào bạn ạ! Em là **Trợ lý AI** - Nhà xe Kiến Trúc Đà Nẵng. Em có thể hỗ trợ gì cho chuyến đi hôm nay của mình ạ? 😊';
   }
 
-  // Tuyến cụ thể
+  // Tuyến cụ thể (dự phòng khi mất kết nối server)
+  const formatDm = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const todayStr = formatDm(new Date());
+  const tmrDate = new Date();
+  tmrDate.setDate(tmrDate.getDate() + 1);
+  const tmrStr = formatDm(tmrDate);
+
   if (hasQuangTri) {
     if (lower.includes('hôm nay') || lower.includes('còn vé')) {
-      return 'Dạ hôm nay (ngày 27/11) vé xe đi Quảng Trị bên em đều đã khởi hành và hết vé rồi ạ. 🚌\n\nHiện tại bên em chỉ còn chuyến vào ngày mai (ngày 28/11) với 2 chuyến lúc 07:15 sáng và 11:00 trưa thôi ạ. Anh/chị có muốn em hỗ trợ kiểm tra giữ chỗ chuyến ngày mai không ạ? 😊';
+      return `Dạ hiện tại kết nối máy chủ đang tạm gián đoạn nên em chưa đọc được ghế trống thời gian thực ngày ${todayStr} ạ. Bạn vui lòng bấm nút tìm chuyến ngày ${todayStr} hoặc ${tmrStr} trên trang chủ, hoặc gọi hotline **1900 6067** để được hỗ trợ giữ chỗ ngay nhé! 😊`;
     }
-    return '🚌 Tuyến Đà Nẵng ⇄ Quảng Trị (Đông Hà): Cự ly 165km (~3.5 giờ). Giá vé 160.000đ - 200.000đ/vé (Cọc 30% chỉ 48.000đ - 60.000đ | SV mã PRO30 chỉ 112.000đ). Giờ xuất bến hàng ngày: 07:15 sáng và 11:00 trưa.';
+    return '🚌 Tuyến Đà Nẵng ⇄ Quảng Trị (Đông Hà): Cự ly 165km (~3.5 giờ). Giá vé 160.000đ - 200.000đ/vé (Cọc 30% chỉ 48.000đ - 60.000đ | SV mã SINHVIEN30 giảm 30%). Giờ xuất bến hàng ngày: 07:15 sáng và 11:00 trưa.';
   }
   if (hasHue) {
-    return '🚌 Tuyến Đà Nẵng ⇄ Thừa Thiên Huế: Cự ly 100km (~2 giờ). Giá vé 150.000đ/vé (Cọc 30% chỉ 45.000đ | SV mã PRO30 chỉ 105.000đ). Giờ xuất bến liên tục: 06:00, 06:30, 08:00, 08:30, 09:30, 11:00, 14:00, 14:30.';
+    return '🚌 Tuyến Đà Nẵng ⇄ Thừa Thiên Huế: Cự ly 100km (~2 giờ). Giá vé 150.000đ/vé (Cọc 30% chỉ 45.000đ | SV mã SINHVIEN30 chỉ 105.000đ). Giờ xuất bến liên tục: 06:00, 06:30, 08:00, 08:30, 09:30, 11:00, 14:00, 14:30.';
   }
   if (hasQuyNhon) {
-    return '🚌 Tuyến Đà Nẵng ⇄ Quy Nhơn (Bình Định): Cự ly 315km (~6 giờ). Giá vé 360.000đ/vé (Cọc 30% chỉ 108.000đ | SV mã PRO30 chỉ 252.000đ). Giờ xuất bến sáng: 06:00, 07:30, 08:00, 09:30 & Xe đêm: 15:30, 18:00, 20:00, 22:45.';
+    return '🚌 Tuyến Đà Nẵng ⇄ Quy Nhơn (Bình Định): Cự ly 315km (~6 giờ). Giá vé 360.000đ/vé (Cọc 30% chỉ 108.000đ | SV mã SINHVIEN30 chỉ 252.000đ). Giờ xuất bến sáng: 06:00, 07:30, 08:00, 09:30 & Xe đêm: 15:30, 18:00, 20:00, 22:45.';
   }
   if (hasDakLak) {
-    return '🚌 Tuyến Đà Nẵng ⇄ Buôn Ma Thuột (Đắk Lắk): Cự ly 480km (~10 giờ). Giá vé 420.000đ/vé (Cọc 30% chỉ 126.000đ | SV mã PRO30 chỉ 294.000đ). Xe đêm VIP giường nằm êm ái: 19:00, 20:00, 20:30, 23:30.';
+    return '🚌 Tuyến Đà Nẵng ⇄ Buôn Ma Thuột (Đắk Lắk): Cự ly 480km (~10 giờ). Giá vé 420.000đ/vé (Cọc 30% chỉ 126.000đ | SV mã SINHVIEN30 chỉ 294.000đ). Xe đêm VIP giường nằm êm ái: 19:00, 20:00, 20:30, 23:30.';
   }
   if (hasQuangBinh) {
-    return '🚌 Tuyến Đà Nẵng ⇄ Quảng Bình (Đồng Hới): Cự ly 270km (~5 giờ). Giá vé 280.000đ/vé (Cọc 30% chỉ 84.000đ | SV mã PRO30 chỉ 196.000đ). Giờ xuất bến: 06:00, 06:30, 07:00, 07:30, 08:00, 08:30, 19:30, 20:00.';
+    return '🚌 Tuyến Đà Nẵng ⇄ Quảng Bình (Đồng Hới): Cự ly 270km (~5 giờ). Giá vé 280.000đ/vé (Cọc 30% chỉ 84.000đ | SV mã SINHVIEN30 chỉ 196.000đ). Giờ xuất bến: 06:00, 06:30, 07:00, 07:30, 08:00, 08:30, 19:30, 20:00.';
   }
 
   // Đặt cọc 30% & Thanh toán
@@ -2694,10 +2714,10 @@ const generateSmartReply = (q) => {
 
   // Mã giảm giá / Ưu đãi
   if (/(giảm giá|khuyến mãi|voucher|mã giảm|ưu đãi|ma giam|giam gia)/i.test(lower)) {
-    if (/(sinh viên|học sinh|pro30)/i.test(lower)) {
-      return '🎓 Nhà xe Kiến Trúc có chương trình giảm 30% cho Học sinh - Sinh viên với mã `PRO30` hoặc `SINHVIEN` khi đặt vé (kèm thẻ SV khi lên xe bạn nhé)!';
+    if (/(sinh viên|học sinh|pro30|sinhvien)/i.test(lower)) {
+      return '🎓 Nhà xe Kiến Trúc có chương trình giảm 30% cho Học sinh - Sinh viên với mã `SINHVIEN30` hoặc `SINHVIEN` (và `SINHVIEN0DONG` vé 0đ lần đầu nếu đủ điều kiện, kèm thẻ SV/email `.edu.vn` khi lên xe bạn nhé)!';
     }
-    return '🎁 Nhà xe Kiến Trúc đang có mã `CHAOBAN` giảm 20.000đ khi đặt vé và chính sách hoàn tiền 5% tích điểm thành viên. (Nếu là Học sinh - Sinh viên, bạn dùng mã `PRO30` để được giảm 30% nhé!).';
+    return '🎁 Nhà xe Kiến Trúc đang có mã `CHAOBAOMOI` dành cho thành viên mới và chính sách tích điểm thành viên 5%. (Nếu là Học sinh - Sinh viên, bạn dùng mã `SINHVIEN30` để được giảm 30% nhé!).';
   }
 
   // Điểm đón / Văn phòng
