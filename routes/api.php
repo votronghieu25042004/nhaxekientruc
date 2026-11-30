@@ -30,5 +30,4 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('/ai/instant-book', [AiAssistantController::class, 'instantBook']);
     Route::post('/ai/confirm-payment', [AiAssistantController::class, 'confirmPayment']);
     Route::post('/ai/auto-notify', [AiAssistantController::class, 'autoNotify']);
-    Route::post('/ai/custom-notify', [AiAssistantController::class, 'customNotify']);
 });

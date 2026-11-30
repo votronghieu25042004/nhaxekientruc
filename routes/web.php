@@ -267,8 +267,6 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('api/ai/confirm-payment', [AiAssistantController::class, 'confirmPayment'])->name('ai.confirm-payment');
     Route::post('ai/auto-notify', [AiAssistantController::class, 'autoNotify'])->name('ai.autoNotify');
     Route::post('api/ai/auto-notify', [AiAssistantController::class, 'autoNotify']);
-    Route::post('ai/custom-notify', [AiAssistantController::class, 'customNotify'])->name('ai.customNotify');
-    Route::post('api/ai/custom-notify', [AiAssistantController::class, 'customNotify']);
 });
 Route::get('api/notifications', [\App\Http\Controllers\NotificationController::class, 'getNotifications'])->name('api.notifications');
 Route::post('api/notifications/mark-read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('api.notifications.mark-read');

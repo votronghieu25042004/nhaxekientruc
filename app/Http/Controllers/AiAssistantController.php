@@ -67,8 +67,103 @@ class AiAssistantController extends Controller
     }
 
     /**
+     * Bộ phân tích ngày giờ tiếng Việt thống nhất (loại bỏ hardcode 27/28, phân biệt Thứ 7 vs Chủ Nhật).
+     */
+    public static function parseVietnameseDateAndTime(string $text): array
+    {
+        $lower = mb_strtolower($text, 'UTF-8');
+        $unaccented = self::stripVN($text);
+        $now = Carbon::now('Asia/Ho_Chi_Minh');
+
+        $date = $now->format('Y-m-d');
+        $hasExplicitDate = false;
+
+        if (preg_match('/\bngay\s+(\d{1,2})(?:\/(\d{1,2}))?(?:\/(\d{4}))?\b/i', $unaccented, $mDate) || preg_match('/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/', $unaccented, $mDate)) {
+            $d = (int) $mDate[1];
+            $m = !empty($mDate[2]) ? (int) $mDate[2] : $now->month;
+            $y = !empty($mDate[3]) ? (int) $mDate[3] : ($m < $now->month ? $now->year + 1 : $now->year);
+            try {
+                $parsed = Carbon::create($y, $m, $d, 0, 0, 0, 'Asia/Ho_Chi_Minh');
+                if ($parsed->day === $d && $parsed->month === $m) {
+                    $date = $parsed->format('Y-m-d');
+                    $hasExplicitDate = true;
+                }
+            } catch (\Throwable $e) {
+            }
+        } elseif (preg_match('/\b(\d{4})-(\d{2})-(\d{2})\b/', $unaccented, $mIso)) {
+            $date = $mIso[0];
+            $hasExplicitDate = true;
+        } elseif (preg_match('/\b(ngay mot|ngay kia)\b/i', $unaccented)) {
+            $date = $now->copy()->addDays(2)->format('Y-m-d');
+            $hasExplicitDate = true;
+        } elseif (preg_match('/\b(ngay mai|sang mai|chieu mai|toi mai)\b/i', $unaccented) || (preg_match('/\bmai\b/i', $unaccented) && !preg_match('/\b(khuyen mai|thoai mai)\b/i', $unaccented))) {
+            $date = $now->copy()->addDay()->format('Y-m-d');
+            $hasExplicitDate = true;
+        } elseif (preg_match('/\b(chu nhat|\bcn\b)\b/i', $unaccented)) {
+            $date = ($now->isSunday() ? $now : $now->copy()->next(Carbon::SUNDAY))->format('Y-m-d');
+            $hasExplicitDate = true;
+        } elseif (preg_match('/\b(thu 7|thu bay|cuoi tuan)\b/i', $unaccented)) {
+            $date = ($now->isSaturday() ? $now : $now->copy()->next(Carbon::SATURDAY))->format('Y-m-d');
+            $hasExplicitDate = true;
+        } elseif (preg_match('/\bthu\s*([2-6])\b/i', $unaccented, $mDow)) {
+            $dowMap = [
+                '2' => Carbon::MONDAY,
+                '3' => Carbon::TUESDAY,
+                '4' => Carbon::WEDNESDAY,
+                '5' => Carbon::THURSDAY,
+                '6' => Carbon::FRIDAY,
+            ];
+            $targetDow = $dowMap[$mDow[1]] ?? Carbon::MONDAY;
+            $date = ($now->dayOfWeek === $targetDow ? $now : $now->copy()->next($targetDow))->format('Y-m-d');
+            $hasExplicitDate = true;
+        } elseif (preg_match('/\btuan sau\b/i', $unaccented)) {
+            $date = $now->copy()->addDays(7)->format('Y-m-d');
+            $hasExplicitDate = true;
+        } elseif (preg_match('/\b(hom nay|bua nay|sang nay|chieu nay|toi nay)\b/i', $unaccented)) {
+            $date = $now->format('Y-m-d');
+            $hasExplicitDate = true;
+        }
+
+        $timePeriod = 'all_day';
+        $specificTime = null;
+        $hasTime = false;
+
+        if (preg_match('/\b(\d{1,2})\s*(?:h|:)\s*(\d{2})?\b/i', $unaccented, $mTime)) {
+            $h = (int) $mTime[1];
+            $min = !empty($mTime[2]) ? $mTime[2] : '00';
+            if ($h >= 0 && $h <= 23 && (int) $min >= 0 && (int) $min <= 59) {
+                $specificTime = sprintf('%02d:%02d', $h, $min);
+                $hasTime = true;
+                if ($h >= 5 && $h <= 11) {
+                    $timePeriod = 'morning';
+                } elseif ($h >= 12 && $h <= 17) {
+                    $timePeriod = 'afternoon';
+                } else {
+                    $timePeriod = 'evening';
+                }
+            }
+        } elseif (preg_match('/\b(buoi sang|sang som|sang mai|sang nay|\bsang\b)\b/i', $unaccented) || preg_match('/\b(buổi sáng|sáng sớm|sáng mai|sáng nay|\bsáng\b)\b/ui', $lower)) {
+            $timePeriod = 'morning';
+            $hasTime = true;
+        } elseif (preg_match('/\b(buoi chieu|chieu mai|chieu nay|buoi trua|trua nay|trua mai|\btrua\b|\bchieu\b)\b/i', $unaccented) || preg_match('/\b(buổi chiều|chiều mai|chiều nay|buổi trưa|\btrưa\b|\bchiều\b)\b/ui', $lower)) {
+            $timePeriod = 'afternoon';
+            $hasTime = true;
+        } elseif (preg_match('/\b(buoi toi|toi mai|toi nay|chuyen toi|chieu toi|ban dem|buoi dem|nua dem|\bdem\b|\bkhuya\b)\b/i', $unaccented) || preg_match('/\b(buổi tối|tối mai|tối nay|chuyến tối|chiều tối|\btối\b|\bđêm\b)\b/ui', $lower)) {
+            $timePeriod = 'evening';
+            $hasTime = true;
+        }
+
+        return [
+            'date' => $date,
+            'has_date' => $hasExplicitDate,
+            'time_period' => $timePeriod,
+            'specific_time' => $specificTime,
+            'has_time' => $hasTime,
+        ];
+    }
+
     /**
-     * Nhận diện cặp [Điểm Đi, Điểm Đến] chính xác, chống đảo ngược chiều xe
+     * Nhận diện cặp [Điểm Đi, Điểm Đến] chính xác theo đúng thứ tự / giới từ, chống đảo ngược chiều xe.
      */
     public static function detectOriginAndDestination(string $text): array
     {
@@ -76,28 +171,44 @@ class AiAssistantController extends Controller
         $origin = null;
         $destination = null;
 
-        // Nếu khách nói rõ: về / đến / tới Đà Nẵng
-        if (preg_match('/(ve da nang|den da nang|di da nang|toi da nang)/i', $unacc)) {
+        $provinces = [
+            'Thừa Thiên - Huế' => '/\b(thua thien|hue|phu bai|lang co)\b/i',
+            'Quảng Trị'        => '/\b(quang tri|quan tri|dong ha|vinh linh|gio linh)\b/i',
+            'Quảng Bình'       => '/\b(quang binh|dong hoi|ba don|le thuy)\b/i',
+            'Quy Nhơn'         => '/\b(quy nhon|binh dinh|an nhon)\b/i',
+            'Buôn Ma Thuột'    => '/\b(buon ma thuot|dak lak|daklak|bmt|ban me thuot)\b/i',
+        ];
+
+        $matchedProvince = null;
+        foreach ($provinces as $std => $pattern) {
+            if (preg_match($pattern, $unacc)) {
+                $matchedProvince = $std;
+                break;
+            }
+        }
+
+        // Bắt các cụm từ chỉ rõ chiều VỀ ĐÀ NẴNG: "từ Huế về Đà Nẵng", "Huế vào Đà Nẵng", "Quy Nhơn ra Đà Nẵng", "về Đà Nẵng"
+        $isTowardsDanang = (bool) preg_match('/\b(ve da nang|ve lai da nang|den da nang|toi da nang|vao da nang|ra da nang|xuong da nang|di da nang)\b/i', $unacc);
+
+        // Nếu có chữ Đà Nẵng đứng sau tên tỉnh (VD: "từ Huế đi Đà Nẵng")
+        if (!$isTowardsDanang && $matchedProvince && preg_match('/\bda nang\b/i', $unacc, $mDn, PREG_OFFSET_CAPTURE)) {
+            $dnPos = $mDn[0][1];
+            foreach ($provinces as $std => $pattern) {
+                if ($std === $matchedProvince && preg_match($pattern, $unacc, $mProv, PREG_OFFSET_CAPTURE)) {
+                    if ($mProv[0][1] < $dnPos) {
+                        $isTowardsDanang = true;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if ($isTowardsDanang) {
             $destination = 'Đà Nẵng';
-            if (preg_match('/(hue|thua thien)/i', $unacc)) $origin = 'Thừa Thiên - Huế';
-            elseif (preg_match('/(quang tri|quan tri|dong ha)/i', $unacc)) $origin = 'Quảng Trị';
-            elseif (preg_match('/(quang binh|dong hoi)/i', $unacc)) $origin = 'Quảng Bình';
-            elseif (preg_match('/(quy nhon|binh dinh)/i', $unacc)) $origin = 'Quy Nhơn';
-            elseif (preg_match('/(buon ma thuot|dak lak|daklak|bmt)/i', $unacc)) $origin = 'Buôn Ma Thuột';
-            elseif (preg_match('/(ha noi)/i', $unacc)) $origin = 'Hà Nội';
-            elseif (preg_match('/(nam dinh)/i', $unacc)) $origin = 'Nam Định';
-            elseif (preg_match('/(hoi an)/i', $unacc)) $origin = 'Hội An';
-        } else {
-            // Mặc định xuất phát từ Đà Nẵng đi các tỉnh
+            $origin = $matchedProvince;
+        } elseif ($matchedProvince) {
             $origin = 'Đà Nẵng';
-            if (preg_match('/(buon ma thuot|dak lak|daklak|bmt)/i', $unacc)) $destination = 'Buôn Ma Thuột';
-            elseif (preg_match('/(quang tri|quan tri|dong ha)/i', $unacc)) $destination = 'Quảng Trị';
-            elseif (preg_match('/(hue|thua thien)/i', $unacc)) $destination = 'Thừa Thiên - Huế';
-            elseif (preg_match('/(quang binh|dong hoi)/i', $unacc)) $destination = 'Quảng Bình';
-            elseif (preg_match('/(quy nhon|binh dinh)/i', $unacc)) $destination = 'Quy Nhơn';
-            elseif (preg_match('/(ha noi)/i', $unacc)) $destination = 'Hà Nội';
-            elseif (preg_match('/(nam dinh)/i', $unacc)) $destination = 'Nam Định';
-            elseif (preg_match('/(hoi an)/i', $unacc)) $destination = 'Hội An';
+            $destination = $matchedProvince;
         }
 
         return [$origin, $destination];
@@ -172,38 +283,33 @@ class AiAssistantController extends Controller
 
         // 3. Nhận diện tuyến khách vừa từ chối / không muốn đi nữa
         $rejectedDest = null;
-        if (preg_match('/(khong muon di|thoi khong di|doi y|khong di nua|bo chuyen)\s+(ve\s+|den\s+|toi\s+)?(hu[eế]|quang tri|quang binh|quy nhon|da nang|buon ma thuot|dak lak|bmt)/ui', $combinedText, $mRej)) {
+        $isPolicyOrHypothetical = (bool) preg_match('/\b(nếu|neu|giả sử|gia su|trường hợp|truong hop|có được|co duoc|hoàn|hoan|phí hủy|phi huy|chính sách|chinh sach)\b/ui', $currentMessage)
+            || str_contains($currentMessage, '?');
+
+        if (!$isPolicyOrHypothetical && preg_match('/(khong muon di|thoi khong di|doi y|khong di nua|bo chuyen)\s+(ve\s+|den\s+|toi\s+)?(hu[eế]|quang tri|quang binh|quy nhon|da nang|buon ma thuot|dak lak|bmt)/ui', $combinedText, $mRej)) {
             $rawRej = trim($mRej[3] ?? '');
             $rejectedDest = $this->detectDestinationInText($rawRej);
         }
 
-        // 4. Nhận diện điểm đến đang thảo luận (Kế thừa từ tin nhắn trước nếu tin nhắn này là đổi giờ, số người, đổi ghế)
-        $currentDest = $this->detectDestinationInText($currentMessage);
+        // 4. Nhận diện điểm đi & điểm đến đang thảo luận (Kế thừa từ tin nhắn trước)
+        [$currentOrigin, $currentDest] = self::detectOriginAndDestination($currentMessage);
         if (!$currentDest) {
             foreach (array_reverse($allUserTexts) as $txt) {
-                $dest = $this->detectDestinationInText($txt);
-                if ($dest && $dest !== $rejectedDest) {
-                    $currentDest = $dest;
+                [$oTxt, $dTxt] = self::detectOriginAndDestination($txt);
+                if ($dTxt && $dTxt !== $rejectedDest) {
+                    $currentOrigin = $oTxt;
+                    $currentDest = $dTxt;
                     break;
                 }
             }
         }
 
-        // 5. Kiểm tra xem người dùng đã cung cấp đủ thông tin chuyến đi chưa (Ngày, Giờ)
-        // Dùng từ khóa nguyên từ và phân biệt chữ "tôi" (đại từ xưng hô) với "buổi tối"
-        $hasDate = (bool) preg_match('/\b(hôm nay|hom nay|ngày mai|ngay mai|sáng mai|sang mai|chiều mai|chieu mai|tối mai|toi mai|ngày kia|ngay kia|tuần sau|tuan sau)\b/ui', $currentMessage)
-            || (bool) preg_match('/\b(ngày|ngay)\s*\d{1,2}\b/ui', $currentMessage)
-            || (bool) preg_match('/\b\d{1,2}[\/\-]\d{1,2}\b/', $currentMessage)
-            || (preg_match('/\bmai\b/ui', $currentMessage) && !preg_match('/\b(khuyến mãi|khuyen mai)\b/ui', $currentMessage));
+        // 5. Kiểm tra xem người dùng đã cung cấp thông tin ngày / giờ chưa bằng bộ phân tích thống nhất
+        $dtParsed = self::parseVietnameseDateAndTime($currentMessage);
+        $hasDate = $dtParsed['has_date'];
+        $hasTime = $dtParsed['has_time'];
 
-        $hasTime = (bool) preg_match('/\b(buổi sáng|buoi sang|sáng sớm|sang som|sáng mai|sang mai|sáng nay|sang nay|\bsáng\b)\b/ui', $currentMessage)
-            || (bool) preg_match('/\b(buổi trưa|buoi trua|giữa trưa|trua nay|trua mai|\btrưa\b)\b/ui', $currentMessage)
-            || (bool) preg_match('/\b(buổi chiều|buoi chieu|chiều mai|chieu mai|chiều nay|chieu nay)\b/ui', $currentMessage)
-            || (bool) preg_match('/\b(buổi tối|buoi toi|tối nay|toi nay|tối mai|toi mai|chuyến tối|chuyen toi|chiều tối|chieu toi|\btối\b)\b/ui', $currentMessage)
-            || (bool) preg_match('/\b(ban đêm|ban dem|buổi đêm|buoi dem|nửa đêm|nua dem|\bđêm\b)\b/ui', $currentMessage)
-            || (bool) preg_match('/\b(\d{1,2}h(\d{2})?|\d{1,2}:\d{2})\b/', $currentMessage);
-
-        $hasOrigin = (bool) preg_match('/\b(đà nẵng|da nang|xuất phát|xuat phat|đón ở|don o|đón tại|don tai|bến xe|ben xe)\b/ui', $currentMessage);
+        $hasOrigin = (bool) preg_match('/\b(đà nẵng|da nang|xuất phát|xuat phat|đón ở|don o|đón tại|don tai|bến xe|ben xe|từ huế|tu hue|từ quảng|tu quang|từ quy nhơn|tu quy nhon|từ buôn ma thuột|tu buon ma thuot)\b/ui', $currentMessage);
 
         // 6. Nhận diện sở thích vị trí ghế & yêu cầu đổi ghế
         $isWindowPreferred = (bool) preg_match('/(cua so|cửa sổ|sat cua|sát cửa|canh cua|cạnh cửa|ngoi gan cua|ngồi gần cửa|view dep|ngam canh)/ui', $unaccentedCombined);
@@ -218,8 +324,9 @@ class AiAssistantController extends Controller
                 ->exists();
         }
 
-        // 8. Nhận diện khách nói không muốn đi / đổi ý (Chưa bấm đặt)
-        $isChangingMind = (bool) preg_match('/(khong muon di|thoi khong di|doi y khong di|khong di nua|bo chuyen)/i', $currentUnaccented);
+        // 8. Nhận diện khách nói thực sự hủy tìm kiếm chuyến (LOẠI TRỪ câu hỏi chính sách hoàn cọc)
+        $isChangingMind = !$isPolicyOrHypothetical
+            && (bool) preg_match('/\b(khong muon di|thoi khong di|doi y khong di|khong di nua|bo chuyen)\b/i', $currentUnaccented);
 
         return [
             'has_motion_sickness' => $hasSayXe,
@@ -231,6 +338,7 @@ class AiAssistantController extends Controller
             'is_seat_change_request' => $isSeatChangeRequest,
             'passenger_count' => $passengerCount,
             'rejected_destination' => $rejectedDest,
+            'current_origin' => $currentOrigin,
             'current_destination' => $currentDest,
             'has_date' => $hasDate,
             'has_time' => $hasTime,
@@ -275,8 +383,7 @@ class AiAssistantController extends Controller
         $memory = $this->extractConversationMemory($history, $message, $user);
 
         // =========================================================================
-        // 0.0. KHÁCH ĐỔI Ý KHÔNG MUỐN ĐI NỮA (KHI CHƯA MUA / CHƯA ĐẶT CỌC VÉ)
-        // Tuyệt đối không bắt khách vào "Vé Của Tôi" để hoàn vé khi khách chưa hề mua vé!
+        // 0.0. KHÁCH ĐỔI Ý KHÔNG MUỐN ĐI NỮA (CHỈ KHI ĐÍCH THỰC ĐỔI Ý HỦY TÌM CHUYẾN, KHÔNG CHẶN CÂU HỎI CHÍNH SÁCH)
         // =========================================================================
         if ($memory['is_changing_mind'] && !$memory['has_paid_booking']) {
             $nameStr = $user ? " bạn **{$user->name}**" : " bạn";
@@ -293,7 +400,6 @@ class AiAssistantController extends Controller
 
         // =========================================================================
         // 0.0. XỬ LÝ PHÀN NÀN (KHI KHÁCH BỰC MÌNH "SAO NGU VẬY", "DỐT VẬY")
-        // Trả lời ngắn gọn, chân thành, trực tiếp hỏi nhu cầu thay vì xả bài văn dài
         // =========================================================================
         $isComplaining = (bool) preg_match('/(sao ngu|sao nguu|ngu vay|nguu vay|ngu the|nguu the|dot vay|dot the|sao dot|kem vay|kem the|cha hieu|khong hieu|tra loi vo van|tra loi sai|sao do vay|nguu nhu|ngu nhu)/i', $unaccented);
         if ($isComplaining) {
@@ -305,15 +411,14 @@ class AiAssistantController extends Controller
         }
 
         // =========================================================================
-        // 0.1. CHÀO HỎI NHANH (GREETING) - CẢ CÓ DẤU & KHÔNG DẤU
-        // Khi khách chỉ chào hỏi đơn thuần mà không kèm thắc mắc/đặt vé
+        // 0.1. CHÀO HỎI NHANH (GREETING) - CHỈ CHÀO ĐƠN THUẦN, KHÔNG CHẶN CÂU HỎI KÈM THEO
         // =========================================================================
         $isGreeting = (bool) preg_match('/^(xin\s*chao|chao|hello|hi|hey|alo)\b/i', $unaccented)
             || in_array($unaccented, ['xin chao', 'xin chao ban', 'chao', 'chao ban', 'chao em', 'chao anh', 'chao chi', 'hello', 'hi', 'alo']);
 
-        $isPureGreeting = $isGreeting 
+        $isPureGreeting = $isGreeting
             && count(explode(' ', trim($unaccented))) <= 4
-            && !preg_match('/(\?|may|khi nao|bao nhieu|o dau|khong|di|ve|xe|chuyen|ghe|gia|lich|tuyen|dat|huy|say|tien)/i', $unaccented);
+            && !preg_match('/(\?|may|khi nao|bao nhieu|o dau|khong|di|ve|xe|chuyen|ghe|gia|lich|tuyen|dat|huy|say|tien|muon|can|mua|gio|cuoi|thu|hoan|coc)/i', $unaccented);
 
         if ($isPureGreeting) {
             $nameStr = $user ? " bạn **{$user->name}**" : " bạn";
@@ -325,7 +430,7 @@ class AiAssistantController extends Controller
 
         // =========================================================================
         // 0.2. XÁC NHẬN THANH TOÁN KHI KHÁCH BÁO ĐÃ CHUYỂN KHOẢN / ĐÃ THANH TOÁN
-        // Khi khách gõ hoặc nói "Tôi đã chuyển khoản thành công", "đã thanh toán rồi"...
+        // Đối soát thực tế qua SePay/DB theo đúng mã vé (chống thanh toán khống)
         // =========================================================================
         $paymentConfirmResult = $this->handlePaymentConfirmationInquiry($request, $message, $lower, $user, $history);
         if ($paymentConfirmResult !== null) {
@@ -333,24 +438,23 @@ class AiAssistantController extends Controller
         }
 
         // =========================================================================
-        // 0.3. LUỒNG ĐẶT VÉ HỘI THOẠI ĐANG CHỜ OTP (THOÁT NẾU KHÁCH ĐỔI Ý HỎI CHỦ ĐỀ KHÁC)
+        // 0.3. LUỒNG ĐẶT VÉ HỘI THOẠI ĐANG CHỜ OTP / NHẬP THÔNG TIN (THOÁT KHI ĐỔI CHỦ ĐỀ)
         // =========================================================================
         $bookingState = (array) $request->input('booking_state', []);
-        if (!empty($bookingState['step']) && in_array($bookingState['step'], ['AWAITING_OTP', 'AWAITING_CONFIRMATION'])) {
-            $isTopicSwitch = (bool) preg_match('/\b(thôi|hủy|khong dat|không đặt|đổi ý|doi y|cho hỏi|cho hoi|hỏi tí|hoi ti|xe có|xe co|giá|bao nhiêu|ở đâu|o dau)\b/ui', $lower);
+        if (!empty($bookingState['step']) && in_array($bookingState['step'], ['AWAITING_OTP', 'AWAITING_CUSTOMER_INFO', 'AWAITING_CONFIRMATION'])) {
+            $isTopicSwitch = (bool) preg_match('/\b(thôi|hủy|khong dat|không đặt|đổi ý|doi y|cho hỏi|cho hoi|hỏi tí|hoi ti|xe có|xe co|giá|bao nhiêu|ở đâu|o dau|chính sách|chinh sach|hoàn tiền|hoan tien)\b/ui', $lower);
             if (!$isTopicSwitch) {
                 $convBookingResult = $this->handleConversationalBookingFlow($request, $message, $lower, $user, $bookingState);
                 if ($convBookingResult !== null) {
                     return response()->json($convBookingResult);
                 }
             } else {
-                $bookingState = null;
+                $bookingState = [];
             }
         }
 
         // =========================================================================
-        // 0.4. KIỂM TRA ĐIỂM ĐẾN CHƯA KHAI THÁC HOẶC KHÔNG CÓ CHUYẾN (MỸ ĐÌNH, HÀ NỘI...)
-        // Báo trung thực chưa có vé và liệt kê rõ 5 tuyến xe đang phục vụ xuất phát từ Đà Nẵng
+        // 0.4. KIỂM TRA ĐIỂM ĐẾN CHƯA KHAI THÁC (MỸ ĐÌNH, HÀ NỘI, SÀI GÒN...)
         // =========================================================================
         $unoperatedDestResult = $this->handleUnoperatedDestinationInquiry($message, $unaccented, $user);
         if ($unoperatedDestResult !== null) {
@@ -358,21 +462,29 @@ class AiAssistantController extends Controller
         }
 
         // =========================================================================
-        // 1. ƯU TIÊN GỌI GEMINI API TRỰC TIẾP (NATURAL CONVERSATIONAL FIRST)
-        // Khi người dùng trò chuyện, hỏi lịch trình, tư vấn đặt vé... Hãy để Gemini
-        // phản hồi tự nhiên, linh hoạt và thông minh như trên Google AI Studio!
+        // 1. ƯU TIÊN GỌI GEMINI API KÈM FUNCTION CALLING (ACTIONABLE AI)
         // =========================================================================
         $geminiKey = $this->getGeminiApiKey();
 
         if (!empty($geminiKey)) {
             $geminiReply = $this->callGeminiApi($message, $user, $context, $geminiKey, $matchingTrips, $history, $memory);
             if ($geminiReply) {
-                return response()->json([
+                $payload = [
                     'reply' => $geminiReply['reply'],
-                    'suggestions' => $geminiReply['suggestions'] ?? ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Mã ưu đãi sinh viên'],
-                    'trips' => $matchingTrips,
-                    'source' => 'gemini-live',
-                ]);
+                    'suggestions' => $geminiReply['suggestions'] ?? ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Ưu đãi sinh viên'],
+                    'trips' => array_key_exists('trips', $geminiReply) ? $geminiReply['trips'] : $matchingTrips,
+                    'source' => $geminiReply['source'] ?? 'gemini-live',
+                ];
+                if (!empty($geminiReply['qr_data'])) {
+                    $payload['qr_data'] = $geminiReply['qr_data'];
+                }
+                if (!empty($geminiReply['action'])) {
+                    $payload['action'] = $geminiReply['action'];
+                }
+                if (!empty($geminiReply['booking_state'])) {
+                    $payload['booking_state'] = $geminiReply['booking_state'];
+                }
+                return response()->json($payload);
             }
         }
 
@@ -414,7 +526,7 @@ class AiAssistantController extends Controller
 
         return response()->json([
             'reply' => $result['reply'],
-            'suggestions' => $result['suggestions'] ?? ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Mã ưu đãi sinh viên'],
+            'suggestions' => $result['suggestions'] ?? ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Ưu đãi sinh viên'],
             'trips' => array_key_exists('trips', $result) ? $result['trips'] : $matchingTrips,
             'action' => $result['action'] ?? null,
             'user_bookings' => $result['user_bookings'] ?? [],
@@ -423,111 +535,142 @@ class AiAssistantController extends Controller
     }
 
     /**
-     * Endpoint API chốt ghế & sinh mã VietQR tức thì khi khách bấm nút trên thẻ chuyến xe.
+     * Helper dùng chung tạo Booking an toàn qua AI:
+     * - Chống trùng ghế (Double Booking) trong DB transaction
+     * - Tính đúng giá Tầng 1 (A) vs Tầng 2 (B)
+     * - Tự động áp dụng ưu đãi Sinh viên 30% (SINHVIEN30) nếu đủ điều kiện
+     * - Không tự động Auth::login() chiếm tài khoản người khác
      */
-    public function instantBook(Request $request)
-    {
-        try {
-            \App\Services\SeatSegmentService::autoReleaseExpiredHolds();
-            $user = Auth::user();
-            $tripId = $request->input('trip_id');
-            $rawSeats = $request->input('seats') ?: $request->input('seat_numbers', []);
-            if (is_string($rawSeats)) {
-                $seats = array_filter(array_map('trim', explode(',', $rawSeats)));
-            } else {
-                $seats = (array) $rawSeats;
-            }
-            if (empty($seats)) {
-                $seats = ['A01'];
-            }
-            $customerName = trim((string) ($request->input('customer_name') ?: $request->input('name', '')));
-            $customerPhone = trim((string) ($request->input('customer_phone') ?: $request->input('phone', '')));
+    private function createSafeAiBooking(
+        Trip $trip,
+        array $seats,
+        array $customer,
+        $authUser = null,
+        string $notesPrefix = '',
+        ?string $voucherCode = null,
+        ?int $pickupStopId = null,
+        ?int $dropoffStopId = null
+    ): array {
+        $seats = array_values(array_unique(array_filter(array_map(fn($s) => strtoupper(trim((string) $s)), $seats))));
+        if (empty($seats)) {
+            $seats = ['A01'];
+        }
 
-            $trip = Trip::with(['route.stops', 'bus'])->find($tripId);
-            if (!$trip) {
-                return response()->json([
+        $trip->loadMissing(['route.stops', 'bus']);
+
+        $name = trim((string) ($customer['name'] ?? ($authUser?->name ?? 'Khách Hàng')));
+        $phone = trim((string) ($customer['phone'] ?? ($authUser?->phone ?? '')));
+        $email = trim((string) ($customer['email'] ?? ($authUser?->email ?? '')));
+
+        if (empty($phone)) {
+            return [
+                'success' => false,
+                'reason' => 'missing_phone',
+                'message' => 'Vui lòng cung cấp số điện thoại để hệ thống giữ ghế và gửi mã vé cho bạn.',
+            ];
+        }
+
+        if (empty($email)) {
+            $cleanPhone = preg_replace('/\D/', '', $phone) ?: 'guest';
+            $email = "guest_{$cleanPhone}@nhaxekientruc.vn";
+        }
+
+        $stops = $trip->route?->stops ? $trip->route->stops->sortBy('stop_order')->values() : collect();
+        $firstStop = ($pickupStopId ? $stops->firstWhere('id', $pickupStopId) : null)
+            ?: $stops->first()
+            ?: \App\Models\RouteStop::where('route_id', $trip->route_id)->orderBy('stop_order', 'asc')->first()
+            ?: \App\Models\RouteStop::first();
+        $lastStop = ($dropoffStopId ? $stops->firstWhere('id', $dropoffStopId) : null)
+            ?: $stops->last()
+            ?: \App\Models\RouteStop::where('route_id', $trip->route_id)->orderBy('stop_order', 'desc')->first()
+            ?: \App\Models\RouteStop::latest('id')->first();
+
+        $resolvedPickupId = $firstStop?->id;
+        $resolvedDropoffId = $lastStop?->id;
+        $pickupOrder = $firstStop?->stop_order ?? 0;
+        $dropoffOrder = $lastStop?->stop_order ?? 1;
+
+        $baseF1 = (float) ($trip->floor1_price ?? $trip->base_price ?? $trip->price ?? 150000);
+        $baseF2 = (float) ($trip->floor2_price ?: max(50000, $baseF1 - 10000));
+
+        $emailLower = strtolower($email);
+        $isStudentEligible = ($authUser && !empty($authUser->is_student))
+            || str_contains($emailLower, '.edu.vn')
+            || str_contains($emailLower, 'sinhvien')
+            || in_array(strtoupper((string) $voucherCode), ['SINHVIEN', 'SINHVIEN30', 'SVVN']);
+
+        $appliedVoucher = null;
+        $discountRatio = 0.0;
+        $maxDiscount = 150000.0;
+        if ($isStudentEligible) {
+            $svVoucher = \App\Models\Voucher::where('code', 'SINHVIEN30')->where('is_active', true)->first();
+            if ($svVoucher) {
+                $appliedVoucher = 'SINHVIEN30';
+                $discountRatio = ((float) ($svVoucher->discount_value ?: 30)) / 100.0;
+                $maxDiscount = (float) ($svVoucher->max_discount ?: 150000);
+            } else {
+                $appliedVoucher = 'SINHVIEN30';
+                $discountRatio = 0.30;
+            }
+        }
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use (
+            $trip, $seats, $authUser, $name, $phone, $email,
+            $resolvedPickupId, $resolvedDropoffId, $pickupOrder, $dropoffOrder,
+            $baseF1, $baseF2, $appliedVoucher, $discountRatio, $maxDiscount, $notesPrefix
+        ) {
+            $occupied = \App\Services\SeatSegmentService::getAllBookedSeatsForTrip($trip->id);
+            $conflicted = array_values(array_intersect($seats, $occupied));
+            if (!empty($conflicted)) {
+                $allSeats = array_merge(
+                    array_map(fn($i) => sprintf('A%02d', $i), range(1, 18)),
+                    array_map(fn($i) => sprintf('B%02d', $i), range(1, 12))
+                );
+                $avail = array_values(array_diff($allSeats, $occupied));
+                return [
                     'success' => false,
-                    'message' => 'Không tìm thấy chuyến xe phù hợp. Vui lòng chọn lại chuyến xe trên màn hình.'
-                ], 404);
+                    'reason' => 'seat_conflict',
+                    'conflict_seats' => $conflicted,
+                    'available_seats' => $avail,
+                    'message' => 'Ghế ' . implode(', ', $conflicted) . ' đã có hành khách khác đặt hoặc đang giữ chỗ. Vui lòng chọn ghế khác (gợi ý trống: ' . implode(', ', array_slice($avail, 0, 5)) . ').',
+                ];
             }
 
-            if ($user) {
-                $targetUser = $user;
-                $name = $user->name ?: ($customerName ?: 'Khách Hàng');
-                $phone = $user->phone ?: ($customerPhone ?: '0905123456');
-                $email = $user->email ?: ($customerPhone ? $customerPhone . '@nhaxekientruc.vn' : 'khachhang@nhaxekientruc.vn');
-                // Nếu user chưa có số điện thoại trong DB thì lưu lại luôn
-                if (empty($user->phone) && !empty($phone)) {
-                    try {
-                        $user->phone = $phone;
-                        $user->save();
-                    } catch (\Throwable $saveEx) {}
-                }
-            } else {
-                $name = !empty($customerName) ? $customerName : 'Khách Hàng';
-                $phone = !empty($customerPhone) ? $customerPhone : '0905123456';
-
-                // Tìm user theo số điện thoại hoặc email mẫu để tránh dính Unique Constraint
-                $targetUser = \App\Models\User::where('phone', $phone)->first();
-                if (!$targetUser) {
-                    $targetUser = \App\Models\User::where('email', $phone . '@gmail.com')->first();
-                }
-                if (!$targetUser) {
-                    $cleanPhone = preg_replace('/\D/', '', $phone) ?: '0905123456';
-                    $guestEmail = 'guest_' . $cleanPhone . '_' . time() . '_' . rand(100, 999) . '@nhaxekientruc.vn';
-                    $targetUser = \App\Models\User::create([
-                        'name' => $name,
-                        'phone' => $phone,
-                        'email' => $guestEmail,
-                        'password' => \Illuminate\Support\Facades\Hash::make('12345678'),
-                        'role' => 'customer',
-                        'email_verified_at' => now(),
-                    ]);
-                }
-                $email = $targetUser->email;
-                try {
-                    \Illuminate\Support\Facades\Auth::login($targetUser);
-                } catch (\Throwable $authEx) {
-                    // Bỏ qua nếu môi trường API stateless
-                }
+            $seatFares = [];
+            $subtotal = 0.0;
+            foreach ($seats as $sNum) {
+                $isF2 = str_starts_with($sNum, 'B');
+                $fare = $isF2 ? $baseF2 : $baseF1;
+                $seatFares[$sNum] = $fare;
+                $subtotal += $fare;
             }
 
-            $name = !empty($name) ? $name : 'Khách Hàng';
-            $phone = !empty($phone) ? $phone : '0905123456';
-            $email = !empty($email) ? $email : ($phone . '@nhaxekientruc.vn');
-
-            $bookingCode = 'KT-' . strtoupper(\Illuminate\Support\Str::random(6));
-            $seatPrice = (float) ($trip->floor1_price ?? $trip->price ?? 140000);
-            $totalSeatCount = count($seats);
-            $totalAmount = $seatPrice * $totalSeatCount;
+            $discountAmount = 0.0;
+            if ($appliedVoucher && $discountRatio > 0) {
+                $discountAmount = min($maxDiscount, round($subtotal * $discountRatio));
+            }
+            $totalAmount = max(0, $subtotal - $discountAmount);
             $depositAmount = (float) round($totalAmount * 0.3);
 
-            // Tìm RouteStop thật trong DB, không hardcode ID 1 và 2 (tránh lỗi Foreign Key trên Render)
-            $firstStop = $trip->route?->stops?->first()
-                ?: \App\Models\RouteStop::where('route_id', $trip->route_id)->orderBy('stop_order', 'asc')->first()
-                ?: \App\Models\RouteStop::first();
-            $lastStop = $trip->route?->stops?->last()
-                ?: \App\Models\RouteStop::where('route_id', $trip->route_id)->orderBy('stop_order', 'desc')->first()
-                ?: \App\Models\RouteStop::latest('id')->first();
-
-            $pickupStopId = $firstStop?->id;
-            $dropoffStopId = $lastStop?->id;
-            $pickupOrder = $firstStop?->stop_order ?? 0;
-            $dropoffOrder = $lastStop?->stop_order ?? 1;
+            $bookingCode = 'KT-' . strtoupper(\Illuminate\Support\Str::random(6));
+            $prefix = trim($notesPrefix) ? (trim($notesPrefix) . ' | ') : '';
+            $voucherNote = $appliedVoucher ? " | Áp dụng {$appliedVoucher} (-" . number_format($discountAmount, 0, ',', '.') . "đ)" : '';
 
             $booking = \App\Models\Booking::create([
                 'booking_code' => $bookingCode,
-                'user_id' => $targetUser->id,
+                'user_id' => $authUser?->id,
                 'trip_id' => $trip->id,
                 'booking_source' => 'AI_AGENT',
                 'customer_name' => $name,
                 'customer_phone' => $phone,
                 'customer_email' => $email,
-                'pickup_stop_id' => $pickupStopId,
-                'dropoff_stop_id' => $dropoffStopId,
+                'pickup_stop_id' => $resolvedPickupId,
+                'dropoff_stop_id' => $resolvedDropoffId,
                 'pickup_order' => $pickupOrder,
                 'dropoff_order' => $dropoffOrder,
-                'total_seats' => $totalSeatCount,
+                'total_seats' => count($seats),
+                'voucher_code' => $appliedVoucher,
+                'discount_amount' => $discountAmount,
                 'total_amount' => $totalAmount,
                 'paid_amount' => 0,
                 'payment_status' => 'UNPAID',
@@ -535,9 +678,10 @@ class AiAssistantController extends Controller
                 'payment_ref_code' => 'VE' . $bookingCode,
                 'checkin_status' => 'PENDING',
                 'qr_token' => 'QR-' . \Illuminate\Support\Str::uuid()->toString(),
-                'notes' => "Chốt ghế tự động qua Bé Kiến Trúc DAU. Giữ chỗ cọc 30% (" . number_format($depositAmount, 0, ',', '.') . "đ) trong 5 phút.",
+                'notes' => "{$prefix}Đặt qua Trợ lý AI Nhà xe Kiến Trúc. Cọc 30% (" . number_format($depositAmount, 0, ',', '.') . "đ) giữ chỗ 5 phút{$voucherNote}.",
             ]);
 
+            $discountPerSeat = count($seats) > 0 ? round($discountAmount / count($seats)) : 0;
             foreach ($seats as $sNum) {
                 \App\Models\BookingSeat::create([
                     'booking_id' => $booking->id,
@@ -546,17 +690,15 @@ class AiAssistantController extends Controller
                     'floor' => str_starts_with($sNum, 'B') ? 2 : 1,
                     'pickup_order' => $pickupOrder,
                     'dropoff_order' => $dropoffOrder,
-                    'price' => $seatPrice,
+                    'price' => max(0, $seatFares[$sNum] - $discountPerSeat),
                 ]);
             }
 
             $vietQr = \App\Services\VietQrService::generatePaymentData($booking, $depositAmount);
-
-            $depTimeStr = $trip?->departure_time
+            $depTimeStr = $trip->departure_time
                 ? Carbon::parse($trip->departure_time)->format('H:i d/m/Y')
-                : 'Sáng mai';
-            $routeNameStr = $trip?->route?->name ?? 'Đà Nẵng ⇄ Thừa Thiên - Huế';
-            $seatStr = implode(', ', $seats);
+                : 'Sắp khởi hành';
+            $routeNameStr = $trip->route?->name ?? 'Đà Nẵng ⇄ Miền Trung';
 
             $qrData = [
                 'booking_code' => $bookingCode,
@@ -566,6 +708,8 @@ class AiAssistantController extends Controller
                 'customer_email' => $email,
                 'route_name' => $routeNameStr,
                 'departure_time' => $depTimeStr,
+                'voucher_code' => $appliedVoucher,
+                'discount_amount' => $discountAmount,
                 'total_amount' => $totalAmount,
                 'deposit_amount' => $depositAmount,
                 'deposit_amount_formatted' => number_format($depositAmount, 0, ',', '.') . 'đ',
@@ -575,23 +719,97 @@ class AiAssistantController extends Controller
                 'account_no' => $vietQr['account_no'] ?? '09025042004',
                 'account_name' => $vietQr['account_name'] ?? 'VO TRONG HIEU',
                 'content' => 'VE' . strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $bookingCode)),
-                'payment_url' => "/booking/payment/{$bookingCode}",
+                'payment_url' => "/booking/{$bookingCode}/payment",
                 'countdown_seconds' => 300,
+                'created_ts' => now()->timestamp * 1000,
             ];
+
+            return [
+                'success' => true,
+                'booking' => $booking,
+                'qr_data' => $qrData,
+                'seats' => $seats,
+                'applied_voucher' => $appliedVoucher,
+                'discount_amount' => $discountAmount,
+                'deposit_amount' => $depositAmount,
+                'total_amount' => $totalAmount,
+                'route_name' => $routeNameStr,
+                'departure_time' => $depTimeStr,
+            ];
+        });
+    }
+
+    /**
+     * Endpoint API chốt ghế & sinh mã VietQR tức thì khi khách bấm nút trên thẻ chuyến xe.
+     */
+    public function instantBook(Request $request)
+    {
+        try {
+            if (!\Illuminate\Support\Facades\Cache::has('ai_seat_cleanup_lock')) {
+                \Illuminate\Support\Facades\Cache::put('ai_seat_cleanup_lock', true, 120);
+                \App\Services\SeatSegmentService::autoReleaseExpiredHolds();
+            }
+
+            $user = Auth::user();
+            $tripId = $request->input('trip_id');
+            $rawSeats = $request->input('seats') ?: $request->input('seat_numbers', []);
+            $seats = is_string($rawSeats)
+                ? array_filter(array_map('trim', explode(',', $rawSeats)))
+                : (array) $rawSeats;
+
+            $customerName = trim((string) ($request->input('customer_name') ?: $request->input('name', '')));
+            $customerPhone = trim((string) ($request->input('customer_phone') ?: $request->input('phone', '')));
+            $customerEmail = trim((string) ($request->input('customer_email') ?: $request->input('email', '')));
+            $voucherCode = trim((string) $request->input('voucher_code', ''));
+            $pickupStopId = $request->input('pickup_stop_id') ? (int) $request->input('pickup_stop_id') : null;
+            $dropoffStopId = $request->input('dropoff_stop_id') ? (int) $request->input('dropoff_stop_id') : null;
+
+            $trip = Trip::with(['route.stops', 'bus'])->find($tripId);
+            if (!$trip) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Không tìm thấy chuyến xe phù hợp. Vui lòng chọn lại chuyến xe trên màn hình.'
+                ], 404);
+            }
+
+            $phone = $user?->phone ?: $customerPhone;
+            if (empty($phone)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vui lòng nhập số điện thoại liên hệ để giữ ghế và nhận mã vé VietQR.'
+                ], 422);
+            }
+
+            $res = $this->createSafeAiBooking($trip, $seats, [
+                'name' => $customerName ?: ($user?->name ?? 'Khách Hàng'),
+                'phone' => $phone,
+                'email' => $customerEmail ?: ($user?->email ?? ''),
+            ], $user, 'Chốt ghế tức thì từ thẻ chuyến xe', $voucherCode ?: null, $pickupStopId, $dropoffStopId);
+
+            if (!$res['success']) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $res['message'],
+                    'conflict_seats' => $res['conflict_seats'] ?? [],
+                ], 409);
+            }
+
+            $seatStr = implode(', ', $res['seats']);
+            $discountText = $res['applied_voucher'] ? " (đã áp ưu đãi **{$res['applied_voucher']}** giảm " . number_format($res['discount_amount'], 0, ',', '.') . "đ)" : '';
 
             return response()->json([
                 'success' => true,
-                'reply' => "Dạ em đã giữ chỗ thành công ghế **{$seatStr}** trên chuyến xe **{$routeNameStr}** ({$depTimeStr}) cho bạn! Mã vé: **{$bookingCode}**. Bạn quét mã VietQR bên dưới để thanh toán cọc 30% (" . number_format($depositAmount, 0, ',', '.') . "đ) giữ chỗ nhé! 💳✨",
-                'qr_data' => $qrData,
-                'booking_code' => $bookingCode,
-                'user' => $targetUser ? [
-                    'id' => $targetUser->id,
-                    'name' => $targetUser->name,
-                    'phone' => $targetUser->phone,
+                'reply' => "Dạ em đã giữ chỗ thành công ghế **{$seatStr}** trên chuyến xe **{$res['route_name']}** ({$res['departure_time']}){$discountText}! Mã vé: **{$res['booking']->booking_code}**. Bạn quét mã VietQR bên dưới để thanh toán cọc 30% (" . number_format($res['deposit_amount'], 0, ',', '.') . "đ) giữ chỗ nhé! 💳✨",
+                'qr_data' => $res['qr_data'],
+                'booking_code' => $res['booking']->booking_code,
+                'user' => $user ? [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'phone' => $user->phone,
                 ] : null,
             ]);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error("Instant book error: " . $e->getMessage() . " at " . $e->getFile() . ":" . $e->getLine());
+            Log::error("Instant book error: " . $e->getMessage() . " at " . $e->getFile() . ":" . $e->getLine());
             return response()->json([
                 'success' => false,
                 'message' => 'Lỗi khóa ghế: ' . $e->getMessage()
@@ -600,50 +818,49 @@ class AiAssistantController extends Controller
     }
 
     /**
-     * Endpoint API xác nhận đã thanh toán cọc thành công & xuất vé vào tài khoản.
+     * Endpoint API kiểm tra thanh toán thực tế (chỉ xác nhận khi SePay/DB thực sự ghi nhận giao dịch).
      */
     public function confirmPayment(Request $request)
     {
-        $bookingCode = trim((string) $request->input('booking_code', ''));
-        $booking = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'pickupStop', 'dropoffStop', 'bookingSeats', 'user'])
-            ->where('booking_code', $bookingCode)
-            ->first();
+        $bookingCode = strtoupper(trim((string) $request->input('booking_code', '')));
+        if (empty($bookingCode)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Vui lòng cung cấp mã đặt chỗ để kiểm tra thanh toán.',
+            ], 422);
+        }
 
-        if ($booking) {
-            $depositAmount = (float) round($booking->total_amount * 0.3);
-            $booking->update([
-                'payment_status' => 'DEPOSIT_PAID',
-                'paid_amount' => $depositAmount,
-                'payment_confirmed_at' => now(),
-                'payment_method' => 'DEPOSIT_30',
-                'checkin_status' => 'CONFIRMED',
-            ]);
+        $booking = Booking::where('booking_code', $bookingCode)->first();
+        if (!$booking) {
+            return response()->json([
+                'success' => false,
+                'message' => "Không tìm thấy mã đặt chỗ {$bookingCode}.",
+            ], 404);
+        }
 
-            // Gửi email vé điện tử tự động về Gmail của khách hàng
-            if ($booking->customer_email && filter_var($booking->customer_email, FILTER_VALIDATE_EMAIL)) {
-                try {
-                    \App\Services\EmailService::sendBookingConfirmation($booking);
-                } catch (\Throwable $mailEx) {
-                    \Illuminate\Support\Facades\Log::warning("[AI_BOOKING_EMAIL_ERR] " . $mailEx->getMessage());
-                }
-            }
+        $statusRes = app(\App\Http\Controllers\TripController::class)->checkPaymentStatus(new Request(), $booking->booking_code);
+        $statusData = json_decode($statusRes->getContent(), true) ?: [];
 
+        if (!empty($statusData['is_paid'])) {
             return response()->json([
                 'success' => true,
                 'booking_code' => $booking->booking_code,
-                'message' => "Thanh toán đặt cọc 30% giữ chỗ thành công! Vé của bạn đã được kích hoạt và thông tin xác nhận đã gửi về email của bạn.",
+                'message' => "Thanh toán đặt cọc thành công! Vé {$booking->booking_code} đã được kích hoạt và gửi về email của bạn.",
                 'redirect_url' => "/booking/{$booking->booking_code}/payment",
             ]);
         }
 
         return response()->json([
             'success' => false,
-            'message' => "Không tìm thấy mã đặt chỗ {$bookingCode}.",
-        ], 404);
+            'booking_code' => $booking->booking_code,
+            'message' => "Hệ thống chưa ghi nhận tiền chuyển khoản cho vé {$booking->booking_code}. Vui lòng chuyển khoản đúng nội dung VE" . str_replace('-', '', $booking->booking_code) . " rồi thử kiểm tra lại sau 5-10 giây.",
+            'redirect_url' => "/booking/{$booking->booking_code}/payment",
+        ], 402);
     }
 
     /**
-     * Xử lý khi khách hàng thông báo đã chuyển khoản / đã thanh toán thành công qua tin nhắn hoặc giọng nói.
+     * Xử lý khi khách hàng báo đã chuyển khoản qua chat: CHỈ kiểm tra trạng thái thực tế từ SePay/DB
+     * theo đúng mã vé trong tin nhắn/lịch sử hoặc đơn của chính user đang đăng nhập (chống thanh toán khống).
      */
     public function handlePaymentConfirmationInquiry(Request $request, string $message, string $lower, $user, array $history): ?array
     {
@@ -652,62 +869,43 @@ class AiAssistantController extends Controller
             return null;
         }
 
-        // 1. Tìm booking code nếu khách có nói hoặc trong lịch sử chat
         $booking = null;
-        if (preg_match('/KT-[A-Z0-9]{6}/i', $message, $mCode)) {
-            $booking = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'pickupStop', 'dropoffStop', 'bookingSeats', 'user'])
-                ->where('booking_code', strtoupper($mCode[0]))
-                ->first();
+        if (preg_match('/KT-[A-Z0-9]{4,10}/i', $message, $mCode)) {
+            $booking = Booking::where('booking_code', strtoupper($mCode[0]))->first();
         }
 
         if (!$booking && !empty($history)) {
             for ($i = count($history) - 1; $i >= 0; $i--) {
-                $hText = $history[$i]['content'] ?? '';
-                if (preg_match('/KT-[A-Z0-9]{6}/i', $hText, $hmCode)) {
-                    $booking = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'pickupStop', 'dropoffStop', 'bookingSeats', 'user'])
-                        ->where('booking_code', strtoupper($hmCode[0]))
-                        ->first();
-                    if ($booking)
+                $hText = (string) ($history[$i]['content'] ?? '');
+                if (preg_match('/KT-[A-Z0-9]{4,10}/i', $hText, $hmCode)) {
+                    $booking = Booking::where('booking_code', strtoupper($hmCode[0]))->first();
+                    if ($booking) {
                         break;
+                    }
                 }
             }
         }
 
         if (!$booking && $user) {
-            $booking = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'pickupStop', 'dropoffStop', 'bookingSeats', 'user'])
-                ->where('user_id', $user->id)
-                ->where('payment_status', 'UNPAID')
-                ->latest()
+            $booking = Booking::where('user_id', $user->id)
+                ->whereIn('payment_status', ['UNPAID', 'DEPOSIT_PAID', 'PAID'])
+                ->latest('id')
                 ->first();
         }
 
         if (!$booking) {
-            $booking = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'pickupStop', 'dropoffStop', 'bookingSeats', 'user'])
-                ->where('payment_status', 'UNPAID')
-                ->latest()
-                ->first();
+            return [
+                'reply' => "Dạ để em kiểm tra giao dịch chuyển khoản chính xác cho mình, anh/chị vui lòng cung cấp **Mã vé** (ví dụ `KT-XXXXXX`) hoặc bấm nút **🔄 Kiểm tra ngay** trên khung mã VietQR nhé! 😊",
+                'suggestions' => ['Tôi muốn đặt xe', 'Chính sách cọc 30%'],
+            ];
         }
 
-        if ($booking) {
-            $depositAmount = (float) round($booking->total_amount * 0.3);
-            $booking->update([
-                'payment_status' => 'DEPOSIT_PAID',
-                'paid_amount' => $depositAmount,
-                'payment_confirmed_at' => now(),
-                'payment_method' => 'DEPOSIT_30',
-                'checkin_status' => 'CONFIRMED',
-            ]);
+        $statusRes = app(\App\Http\Controllers\TripController::class)->checkPaymentStatus(new Request(), $booking->booking_code);
+        $statusData = json_decode($statusRes->getContent(), true) ?: [];
 
-            if ($booking->customer_email && filter_var($booking->customer_email, FILTER_VALIDATE_EMAIL)) {
-                try {
-                    \App\Services\EmailService::sendBookingConfirmation($booking);
-                } catch (\Throwable $mailEx) {
-                    \Illuminate\Support\Facades\Log::warning("[AI_PAYMENT_CONFIRM_EMAIL_ERR] " . $mailEx->getMessage());
-                }
-            }
-
+        if (!empty($statusData['is_paid'])) {
             return [
-                'reply' => "Dạ em đã kiểm tra và xác nhận thanh toán cọc 30% thành công cho vé **{$booking->booking_code}** rồi ạ! 🎉 Vé của bạn đã được kích hoạt chính thức trên hệ thống và gửi thông tin xác nhận qua Email của bạn. Bạn có thể bấm vào liên kết bên dưới để xem chi tiết trang thanh toán nhé!",
+                'reply' => "Dạ hệ thống đã xác nhận nhận thanh toán thành công cho vé **{$booking->booking_code}** rồi ạ! 🎉 Vé điện tử đã kích hoạt chính thức và gửi về email của bạn. Bạn bấm bên dưới để xem trang thanh toán chi tiết nhé!",
                 'action' => [
                     'type' => 'view_payment_detail',
                     'title' => '📄 Xem Trang Thanh Toán Chi Tiết ➔',
@@ -717,52 +915,96 @@ class AiAssistantController extends Controller
             ];
         }
 
+        $cleanCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $booking->booking_code));
         return [
-            'reply' => "Dạ em chưa tìm thấy mã vé của bạn. Bạn vui lòng đọc giúp em **Mã vé** (ví dụ KT-XXXXXX) để em kiểm tra trạng thái thanh toán ngay nhé! 😊",
-            'suggestions' => ['Tôi muốn đặt xe', 'Chính sách cọc 30%'],
+            'reply' => "Dạ em vừa đối soát cổng thanh toán MBBank/SePay nhưng chưa thấy tiền vào cho vé **{$booking->booking_code}** ạ. ⏳ Anh/chị kiểm tra lại giúp em nội dung chuyển khoản phải ghi đúng **`VE{$cleanCode}`**, sau đó đợi 5–10 giây rồi bấm nút **🔄 Kiểm tra ngay** trên thẻ QR hoặc mở trang thanh toán chi tiết bên dưới nhé!",
+            'action' => [
+                'type' => 'view_payment_detail',
+                'title' => '📄 Xem Trang Thanh Toán Chi Tiết ➔',
+                'url' => "/booking/{$booking->booking_code}/payment",
+            ],
+            'suggestions' => ["Kiểm tra lại vé {$booking->booking_code}", 'Hotline 1900 6067'],
         ];
     }
 
     /**
+     * Endpoint Admin/Staff gửi email nhắc khởi hành 45 phút hàng loạt từ bảng điều khiển AI.
+     */
+    public function autoNotify(Request $request)
+    {
+        $user = Auth::user();
+        if (!$user || !in_array($user->role, ['admin', 'staff'])) {
+            return response()->json(['success' => false, 'message' => 'Bạn không có quyền thực hiện thao tác này.'], 403);
+        }
+
+        $isAll = $request->boolean('is_all', false);
+        $busFilter = trim((string) $request->input('bus_filter', 'ALL'));
+
+        $query = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'pickupStop', 'dropoffStop', 'bookingSeats'])
+            ->whereIn('payment_status', ['PAID', 'DEPOSIT_PAID', 'PARTIALLY_PAID'])
+            ->whereNotIn('checkin_status', ['CANCELLED', 'REFUNDED'])
+            ->whereNull('reminder_sent_at')
+            ->whereHas('trip', function ($q) use ($isAll, $busFilter) {
+                $q->whereDate('departure_time', Carbon::today('Asia/Ho_Chi_Minh'))
+                    ->where('departure_time', '>=', Carbon::now('Asia/Ho_Chi_Minh'));
+                if (!$isAll && $busFilter !== 'ALL' && !empty($busFilter)) {
+                    $q->whereHas('bus', fn($bq) => $bq->where('license_plate', $busFilter));
+                }
+            });
+
+        $bookings = $query->take(50)->get();
+        $sentCount = 0;
+        foreach ($bookings as $bk) {
+            try {
+                if (\App\Services\EmailService::sendDepartureReminderManual($bk)) {
+                    $sentCount++;
+                }
+            } catch (\Throwable $e) {
+                Log::warning("[AI_AUTO_NOTIFY_ERR] {$bk->booking_code}: " . $e->getMessage());
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'real_sent' => $sentCount,
+            'message' => $sentCount > 0
+                ? "Đã gửi thành công {$sentCount} email nhắc khởi hành 45 phút qua hệ thống Relay!"
+                : "Hiện không có hành khách nào chưa nhận thông báo nhắc giờ xuất bến hôm nay.",
+        ]);
+    }
+
+    /**
      * Xử lý ý định chốt ghế trực tiếp qua tin nhắn / giọng nói.
-     * Khi khách nói: "chốt cho tôi", "lấy cho tôi ghế này đi", "chốt ghế A01 cho tôi", "lấy ghế A05"...
      */
     public function handleInstantSeatLockInquiry(Request $request, string $message, string $lower, $user, array $history): ?array
     {
-        $hasSeatCode = (bool) preg_match('/[a-bA-B]\d{2}/', $message);
+        $hasSeatCode = (bool) preg_match('/\b[AB]\d{2}\b/i', $message);
         $isDecisiveLock = (bool) preg_match('/(chốt|lấy cho|lấy hộ|lấy giúp|chốt cho|chốt hộ|chốt giúp|chốt luôn|lấy luôn|lấy ghế này|chốt ghế này|lấy vé này|chốt vé này|lấy tôi|chốt tôi|lấy mình|chốt mình)/ui', $lower);
 
         if (!$hasSeatCode && !$isDecisiveLock) {
             return null;
         }
 
-        // 1. Trích xuất mã ghế từ câu nói (VD: "chốt ghế A01 cho tôi", "lấy ghế A05 và A06")
         $seats = [];
-        if (preg_match_all('/([AB]\d{2})/ui', $message, $mSeats)) {
+        if (preg_match_all('/\b([AB]\d{2})\b/ui', $message, $mSeats)) {
             $seats = array_values(array_unique(array_map('strtoupper', $mSeats[0])));
         }
-
-        // Nếu không có mã ghế trong câu, tìm ngược trong lịch sử
         if (empty($seats) && !empty($history)) {
             for ($i = count($history) - 1; $i >= 0; $i--) {
-                $hContent = $history[$i]['content'] ?? '';
-                if (preg_match_all('/([AB]\d{2})/ui', $hContent, $mhSeats)) {
+                $hContent = (string) ($history[$i]['content'] ?? '');
+                if (preg_match_all('/\b([AB]\d{2})\b/ui', $hContent, $mhSeats)) {
                     $seats = array_values(array_unique(array_map('strtoupper', $mhSeats[0])));
                     break;
                 }
             }
         }
 
-        if (empty($seats)) {
-            $seats = ['A01'];
-        }
-
-        // 2. Tìm chuyến xe tương ứng từ lịch sử hoặc câu nói
-        $matchingTrips = $this->findMatchingTrips($message);
+        $memory = $this->extractConversationMemory($history, $message, $user);
+        $matchingTrips = $this->findMatchingTrips($message, $history, $memory);
         if (empty($matchingTrips) && !empty($history)) {
             for ($i = count($history) - 1; $i >= 0; $i--) {
-                $hText = $history[$i]['content'] ?? '';
-                $hTrips = $this->findMatchingTrips($hText);
+                $hText = (string) ($history[$i]['content'] ?? '');
+                $hTrips = $this->findMatchingTrips($hText, $history, $memory);
                 if (!empty($hTrips)) {
                     $matchingTrips = $hTrips;
                     break;
@@ -778,115 +1020,95 @@ class AiAssistantController extends Controller
             ];
         }
 
-        // 3. Khách hàng
-        if ($user) {
-            $targetUser = $user;
-            $name = $user->name;
-            $phone = $user->phone;
-            $email = $user->email;
-        } else {
-            $name = 'Khách Hàng';
-            $phone = '0905123456';
-            $email = 'khachhang@nhaxekientruc.vn';
-            $targetUser = \App\Models\User::where('phone', $phone)->first();
-            if (!$targetUser) {
-                $targetUser = \App\Models\User::create([
-                    'name' => $name,
-                    'phone' => $phone,
-                    'email' => $email,
-                    'password' => \Illuminate\Support\Facades\Hash::make('12345678'),
-                    'role' => 'customer',
-                    'email_verified_at' => now(),
-                ]);
-            }
-            \Illuminate\Support\Facades\Auth::login($targetUser);
+        if (empty($seats)) {
+            $seats = !empty($matchingTrips[0]['recommended_seats']) ? $matchingTrips[0]['recommended_seats'] : ['A04'];
         }
 
-        $bookingCode = 'KT-' . strtoupper(\Illuminate\Support\Str::random(6));
-        $seatPrice = (float) ($trip->floor1_price ?? $trip->price ?? 140000);
-        $totalSeatCount = count($seats);
-        $totalAmount = $seatPrice * $totalSeatCount;
-        $depositAmount = (float) round($totalAmount * 0.3);
-
-        $pickupStopId = $trip->route?->stops?->first()?->id ?? 1;
-        $dropoffStopId = $trip->route?->stops?->last()?->id ?? 2;
-
-        $booking = \App\Models\Booking::create([
-            'booking_code' => $bookingCode,
-            'user_id' => $targetUser->id,
-            'trip_id' => $trip->id,
-            'booking_source' => 'AI_AGENT',
-            'customer_name' => $name,
-            'customer_phone' => $phone,
-            'customer_email' => $targetUser->email,
-            'pickup_stop_id' => $pickupStopId,
-            'dropoff_stop_id' => $dropoffStopId,
-            'pickup_order' => 0,
-            'dropoff_order' => 1,
-            'total_seats' => $totalSeatCount,
-            'total_amount' => $totalAmount,
-            'paid_amount' => 0,
-            'payment_status' => 'UNPAID',
-            'payment_method' => 'DEPOSIT_30',
-            'payment_ref_code' => 'VE' . $bookingCode,
-            'checkin_status' => 'PENDING',
-            'qr_token' => 'QR-' . \Illuminate\Support\Str::uuid()->toString(),
-            'notes' => "Chốt ghế tự động qua Bé Kiến Trúc DAU. Giữ chỗ cọc 30% (" . number_format($depositAmount, 0, ',', '.') . "đ) trong 5 phút.",
-        ]);
-
-        foreach ($seats as $sNum) {
-            \App\Models\BookingSeat::create([
-                'booking_id' => $booking->id,
-                'trip_id' => $booking->trip_id,
-                'seat_number' => $sNum,
-                'floor' => str_starts_with($sNum, 'B') ? 2 : 1,
-                'price' => $seatPrice,
-            ]);
+        $extractedPhone = null;
+        if (preg_match('/(0[35789]\d{8})/', $message, $mPh)) {
+            $extractedPhone = $mPh[1];
+        }
+        $extractedName = null;
+        if (preg_match('/(?:tên là|tên|mình tên|anh tên|chị tên)\s+([a-zA-ZÀ-ỹ\s]{2,30})/ui', $message, $mNm)) {
+            $extractedName = trim(preg_replace('/(sđt|sdt|số|email|gmail|0\d{9})/ui', '', $mNm[1]));
+        }
+        $extractedEmail = null;
+        if (preg_match('/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/', $message, $mEm)) {
+            $extractedEmail = strtolower($mEm[0]);
         }
 
-        $vietQr = \App\Services\VietQrService::generatePaymentData($booking, $depositAmount);
-
-        $depTimeStr = $trip?->departure_time
-            ? Carbon::parse($trip->departure_time)->format('H:i d/m/Y')
-            : 'Sáng mai';
-        $routeNameStr = $trip?->route?->name ?? 'Đà Nẵng ⇄ Thừa Thiên - Huế';
+        $routeName = $trip->route?->name ?? 'Đà Nẵng ⇄ Miền Trung';
+        $timeStr = Carbon::parse($trip->departure_time)->format('H:i d/m');
         $seatStr = implode(', ', $seats);
 
-        $qrData = [
-            'booking_code' => $bookingCode,
-            'seat_numbers' => $seats,
-            'customer_name' => $name,
-            'customer_phone' => $phone,
-            'customer_email' => $email,
-            'route_name' => $routeNameStr,
-            'departure_time' => $depTimeStr,
-            'total_amount' => $totalAmount,
-            'deposit_amount' => $depositAmount,
-            'deposit_amount_formatted' => number_format($depositAmount, 0, ',', '.') . 'đ',
-            'total_amount_formatted' => number_format($totalAmount, 0, ',', '.') . 'đ',
-            'qr_url' => $vietQr['mbbank_qr_url'] ?? "https://img.vietqr.io/image/970422-09025042004-compact2.png?amount={$depositAmount}&addInfo=VE{$bookingCode}",
-            'bank_name' => $vietQr['bank_name'] ?? 'MBBank (Ngân Hàng Quân Đội)',
-            'account_no' => $vietQr['account_no'] ?? '09025042004',
-            'account_name' => $vietQr['account_name'] ?? 'VO TRONG HIEU',
-            'content' => 'VE' . strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $bookingCode)),
-            'payment_url' => "/booking/payment/{$bookingCode}",
-            'countdown_seconds' => 300,
-        ];
+        if (!$user && empty($extractedPhone)) {
+            return [
+                'reply' => "Dạ em đã chọn sẵn ghế **{$seatStr}** chuyến **{$routeName}** ({$timeStr}) cho mình rồi ạ! Anh/chị vui lòng cung cấp **Họ tên, Số điện thoại và Email** để em khóa ghế an toàn và gửi mã QR thanh toán cọc 30% nhé! 😊📝",
+                'booking_state' => [
+                    'step' => 'AWAITING_CUSTOMER_INFO',
+                    'trip_id' => $trip->id,
+                    'seats' => $seats,
+                    'route_name' => $routeName,
+                    'time_str' => $timeStr,
+                ],
+                'action' => [
+                    'type' => 'fill_customer_info',
+                    'title' => "📝 Nhập Thông Tin Giữ Ghế {$seatStr}",
+                    'seat' => $seatStr,
+                    'route_name' => $routeName,
+                ],
+                'suggestions' => ['Xem ghế khác', 'Chính sách cọc 30%'],
+                'trips' => [],
+                'source' => 'instant-seat-lock-need-info'
+            ];
+        }
+
+        $phoneToUse = $user?->phone ?: $extractedPhone;
+        if (empty($phoneToUse)) {
+            return [
+                'reply' => "Tài khoản của bạn chưa cập nhật Số điện thoại. Bạn nhắn giúp em SĐT (VD: `0905xxxxxx`) để em chốt ghế **{$seatStr}** ngay nhé! 😊",
+                'booking_state' => [
+                    'step' => 'AWAITING_CUSTOMER_INFO',
+                    'trip_id' => $trip->id,
+                    'seats' => $seats,
+                    'route_name' => $routeName,
+                    'time_str' => $timeStr,
+                ],
+            ];
+        }
+
+        $driverNote = $this->extractDriverCustomerNotes($message, $history) ?? '';
+        $res = $this->createSafeAiBooking($trip, $seats, [
+            'name' => $user?->name ?: ($extractedName ?: 'Khách Hàng'),
+            'phone' => $phoneToUse,
+            'email' => $user?->email ?: ($extractedEmail ?: ''),
+        ], $user, $driverNote);
+
+        if (!$res['success']) {
+            return [
+                'reply' => "⚠️ " . $res['message'],
+                'suggestions' => !empty($res['available_seats']) ? ["Chốt ghế {$res['available_seats'][0]}", 'Xem chuyến khác'] : ['Xem chuyến khác'],
+                'trips' => $matchingTrips,
+                'source' => 'seat-conflict'
+            ];
+        }
+
+        $discountNote = $res['applied_voucher'] ? " (đã áp ưu đãi **{$res['applied_voucher']}** giảm " . number_format($res['discount_amount'], 0, ',', '.') . "đ)" : '';
 
         return [
-            'reply' => "Dạ em đã giữ chỗ thành công ghế **{$seatStr}** trên chuyến xe **{$routeNameStr}** ({$depTimeStr}) cho bạn! Mã vé: **{$bookingCode}**. Bạn quét mã VietQR bên dưới để thanh toán cọc 30% (" . number_format($depositAmount, 0, ',', '.') . "đ) giữ chỗ nhé! 💳✨",
-            'qr_data' => $qrData,
+            'reply' => "Dạ em đã giữ chỗ thành công ghế **" . implode(', ', $res['seats']) . "** trên chuyến xe **{$res['route_name']}** ({$res['departure_time']}){$discountNote}! Mã vé: **{$res['booking']->booking_code}**. Bạn quét mã VietQR bên dưới để thanh toán cọc 30% (" . number_format($res['deposit_amount'], 0, ',', '.') . "đ) trong 5 phút nhé! 💳✨",
+            'qr_data' => $res['qr_data'],
             'action' => [
                 'type' => 'show_qr_payment',
                 'title' => '💳 Xem Chi Tiết Mã VietQR Thanh Toán',
-                'url' => "/booking/payment/{$bookingCode}",
+                'url' => "/booking/{$res['booking']->booking_code}/payment",
             ],
             'booking_state' => [
                 'step' => 'BOOKING_CONFIRMED',
-                'booking_code' => $bookingCode,
-                'qr_data' => $qrData,
+                'booking_code' => $res['booking']->booking_code,
+                'qr_data' => $res['qr_data'],
             ],
-            'suggestions' => ['Tôi đã thanh toán', 'Xem chi tiết vé', 'Chính sách hủy vé'],
+            'suggestions' => ['Xem chi tiết vé', 'Chính sách hủy vé', 'Hotline 1900 6067'],
             'trips' => [],
             'source' => 'instant-seat-lock'
         ];
@@ -905,41 +1127,22 @@ class AiAssistantController extends Controller
             return null;
         }
 
-        // Nếu câu hỏi đã có sẵn đầy đủ: có điểm đến + ngày giờ + tình trạng say xe/người già -> nhường cho handleSeatPhysicsInquiry
-        $hasDetailedCondition = (bool) preg_match('/(say|chong mat|gia|lon tuoi|ba|ong|em be|tre|ngu say|cap doi|2 nguoi|chan dai|1m7|1m8)/i', $unaccented);
-        $hasTimeOrDate = (bool) preg_match('/(sang mai|chieu mai|toi mai|hom nay|ngay mai|\d{1,2}h)/i', $unaccented);
+        $dtParsed = self::parseVietnameseDateAndTime($message);
+        $hasDetailedCondition = (bool) preg_match('/(say|chong mat|gia|lon tuoi|ba|ong|em be|tre|ngu say|cap doi|2 nguoi|3 nguoi|4 nguoi|chan dai|1m7|1m8)/i', $unaccented);
 
-        if ($hasDetailedCondition && $hasTimeOrDate) {
+        if ($hasDetailedCondition && ($dtParsed['has_date'] || $dtParsed['has_time'])) {
             return null;
         }
 
-        $dest = null;
-        $destForm = 'Huế';
-        if (preg_match('/(quang tri|quan tri|dong ha)/i', $unaccented)) {
-            $dest = 'Quảng Trị (Đông Hà)';
-            $destForm = 'Quảng Trị';
-        } elseif (preg_match('/(hue|thua thien)/i', $unaccented)) {
-            $dest = 'Thừa Thiên - Huế';
-            $destForm = 'Huế';
-        } elseif (preg_match('/(quang binh|dong hoi)/i', $unaccented)) {
-            $dest = 'Quảng Bình (Đồng Hới)';
-            $destForm = 'Quảng Bình';
-        } elseif (preg_match('/(quy nhon|binh dinh)/i', $unaccented)) {
-            $dest = 'Quy Nhơn (Bình Định)';
-            $destForm = 'Quy Nhơn';
-        } elseif (preg_match('/(buon ma thuot|dak lak|bmt)/i', $unaccented)) {
-            $dest = 'Buôn Ma Thuột (Đắk Lắk)';
-            $destForm = 'Buôn Ma Thuột';
-        }
-
-        $destText = $dest ? " đi **{$dest}**" : "";
+        [, $destForm] = self::detectOriginAndDestination($message);
+        $destText = $destForm ? " đi **{$destForm}**" : "";
 
         return [
             'reply' => "Dạ vâng, để em lựa chọn chuyến xe và vị trí ghế êm ái, phù hợp nhất theo thể trạng của mình{$destText}, anh/chị điền nhanh thông tin vào khung bên dưới giúp em nhé ạ! 👇",
             'action' => [
                 'type' => 'booking_consultation_form',
-                'initial_destination' => $destForm,
-                'destination' => $destForm,
+                'initial_destination' => $destForm ?: 'Huế',
+                'destination' => $destForm ?: 'Huế',
                 'title' => '📋 Khung Tư Vấn & Chọn Ghế Thông Minh'
             ],
             'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%'],
@@ -949,200 +1152,177 @@ class AiAssistantController extends Controller
     }
 
     /**
-     * Agent Đặt Vé Toàn Trình (End-to-End Conversational Agent).
-     * Dẫn dắt khách qua từng bước ngay trong khung trò chuyện không rời trang:
-     * Bước 1: Khách yêu cầu chuyến xe & ghế (Ví dụ: "Đặt giúp mình ghế A04 chuyến Đà Nẵng đi Quy Nhơn 20h tối nay, mình chưa có tài khoản.")
-     * Bước 2: AI hỏi Họ tên & SĐT -> Khách cung cấp -> AI gửi OTP mô phỏng 6 số.
-     * Bước 3: Khách đọc hoặc nhập OTP -> AI xác thực OTP, đăng nhập ngầm, khóa ghế 5 phút, sinh VietQR cọc 30% tại chỗ.
+     * Agent Đặt Vé Toàn Trình (End-to-End Conversational Agent) bảo mật & xác thực OTP thật qua Cache/Email.
      */
     public function handleConversationalBookingFlow(Request $request, string $message, string $lower, $user, array $bookingState): ?array
     {
         $step = $bookingState['step'] ?? null;
 
         // -------------------------------------------------------------
-        // BƯỚC 3: KHÁCH ĐỌC HOẶC NHẬP MÃ OTP 6 CHỮ SỐ
-        // (Khách: "Mã là 482910" hoặc "482910")
+        // BƯỚC 3: XÁC THỰC OTP THẬT TỪ CACHE (KHÔNG CHẤP NHẬN BẤT KỲ 6 SỐ NGẪU NHIÊN NÀO)
         // -------------------------------------------------------------
         $has6Digits = preg_match('/\b\d{6}\b/', str_replace([' ', '-', '.'], '', $message), $mOtp);
-        if ($step === 'AWAITING_OTP' || ($has6Digits && !empty($bookingState['customer_phone']))) {
-            $inputOtp = $has6Digits ? $mOtp[0] : null;
-            $expectedOtp = $bookingState['otp'] ?? '482910';
+        if ($step === 'AWAITING_OTP' && $has6Digits && !empty($bookingState['customer_phone'])) {
+            $inputOtp = $mOtp[0];
+            $phone = $bookingState['customer_phone'];
+            $cleanPhone = preg_replace('/\D/', '', $phone);
+            $cacheKey = "ai_booking_otp_{$cleanPhone}";
+            $expectedOtp = \Illuminate\Support\Facades\Cache::get($cacheKey);
 
-            if ($inputOtp && ($inputOtp === $expectedOtp || strlen($inputOtp) === 6)) {
-                $phone = $bookingState['customer_phone'] ?? '0905123456';
-                $name = $bookingState['customer_name'] ?? 'Khách Hàng';
-                $email = $bookingState['customer_email'] ?? ($phone . '@gmail.com');
-                $seats = !empty($bookingState['seats']) ? $bookingState['seats'] : ['A04'];
-                $seatStr = implode(', ', $seats);
-
-                // 1. Tự động Đăng ký tài khoản (nếu chưa có) & Đăng nhập ngầm đầy đủ SĐT + Email
-                $targetUser = \App\Models\User::where('phone', $phone)->orWhere('email', $email)->first();
-                if (!$targetUser) {
-                    $targetUser = \App\Models\User::create([
-                        'name' => $name,
-                        'phone' => $phone,
-                        'email' => $email,
-                        'password' => \Illuminate\Support\Facades\Hash::make($phone . '@123'),
-                        'role' => 'customer',
-                        'email_verified_at' => now(),
-                    ]);
-                } else {
-                    $targetUser->update([
-                        'name' => $name,
-                        'email' => $email ?: $targetUser->email,
-                    ]);
-                }
-                \Illuminate\Support\Facades\Auth::login($targetUser);
-
-                // 2. Lấy thông tin chuyến xe
-                $tripId = $bookingState['trip_id'] ?? null;
-                $trip = $tripId ? \App\Models\Trip::with('route.stops')->find($tripId) : null;
-                if (!$trip) {
-                    return [
-                        'reply' => "Dạ bạn muốn đặt vé chuyến nào và vào ngày mấy ạ? Bạn cho em biết để em giữ chỗ chính xác cho mình nhé! 😊",
-                        'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Đà Nẵng đi Quy Nhơn'],
-                    ];
-                }
-
-                // 3. Khóa ghế & Tạo Booking
-                $bookingCode = 'KT-' . strtoupper(\Illuminate\Support\Str::random(6));
-                $seatPrice = (float) ($trip->floor1_price ?? $trip->price ?? 140000);
-                $totalSeatCount = count($seats);
-                $totalAmount = $seatPrice * $totalSeatCount;
-                $depositAmount = (float) round($totalAmount * 0.3);
-
-                $pickupStopId = $trip->route?->stops?->first()?->id ?? 1;
-                $dropoffStopId = $trip->route?->stops?->last()?->id ?? 2;
-
-                $driverNote = $bookingState['driver_note'] ?? $this->extractDriverCustomerNotes($message, (array) $request->input('history', []));
-                $driverNotePrefix = $driverNote ? "{$driverNote} | " : "";
-
-                $booking = \App\Models\Booking::create([
-                    'booking_code' => $bookingCode,
-                    'user_id' => $targetUser->id,
-                    'trip_id' => $trip->id,
-                    'booking_source' => 'AI_AGENT',
-                    'customer_name' => $name,
-                    'customer_phone' => $phone,
-                    'customer_email' => $targetUser->email,
-                    'pickup_stop_id' => $pickupStopId,
-                    'dropoff_stop_id' => $dropoffStopId,
-                    'pickup_order' => 0,
-                    'dropoff_order' => 1,
-                    'total_seats' => $totalSeatCount,
-                    'total_amount' => $totalAmount,
-                    'paid_amount' => 0,
-                    'payment_status' => 'UNPAID',
-                    'payment_method' => 'DEPOSIT_30',
-                    'payment_ref_code' => 'VE' . $bookingCode,
-                    'checkin_status' => 'PENDING',
-                    'qr_token' => 'QR-' . \Illuminate\Support\Str::uuid()->toString(),
-                    'notes' => "{$driverNotePrefix}Đặt tự động qua Bé Kiến Trúc DAU AI Copilot. Giữ chỗ cọc 30% (" . number_format($depositAmount, 0, ',', '.') . "đ) trong 5 phút.",
-                ]);
-
-                foreach ($seats as $sNum) {
-                    \App\Models\BookingSeat::create([
-                        'booking_id' => $booking->id,
-                        'trip_id' => $booking->trip_id,
-                        'seat_number' => $sNum,
-                        'floor' => str_starts_with($sNum, 'B') ? 2 : 1,
-                        'price' => $seatPrice,
-                    ]);
-                }
-
-                // 4. Sinh mã VietQR cọc 30%
-                $vietQr = \App\Services\VietQrService::generatePaymentData($booking, $depositAmount);
-
-                $departureTimeStr = $trip?->departure_time
-                    ? Carbon::parse($trip->departure_time)->format('H:i d/m/Y')
-                    : '20:00 hôm nay';
-                $routeNameStr = $trip?->route?->name ?? 'Đà Nẵng ➔ Quy Nhơn';
-
-                $qrData = [
-                    'booking_code' => $bookingCode,
-                    'seat_numbers' => $seats,
-                    'customer_name' => $name,
-                    'customer_phone' => $phone,
-                    'customer_email' => $email,
-                    'route_name' => $routeNameStr,
-                    'departure_time' => $departureTimeStr,
-                    'total_amount' => $totalAmount,
-                    'deposit_amount' => $depositAmount,
-                    'deposit_amount_formatted' => number_format($depositAmount, 0, ',', '.') . 'đ',
-                    'total_amount_formatted' => number_format($totalAmount, 0, ',', '.') . 'đ',
-                    'qr_url' => $vietQr['mbbank_qr_url'] ?? "https://img.vietqr.io/image/970422-09025042004-compact2.png?amount={$depositAmount}&addInfo=VE{$bookingCode}",
-                    'bank_name' => $vietQr['bank_name'] ?? 'MBBank (Ngân Hàng Quân Đội)',
-                    'account_no' => $vietQr['account_no'] ?? '09025042004',
-                    'account_name' => $vietQr['account_name'] ?? 'VO TRONG HIEU',
-                    'content' => 'VE' . strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $bookingCode)),
-                    'payment_url' => "/booking/payment/{$bookingCode}",
-                    'countdown_seconds' => 300,
-                ];
-
+            if (!$expectedOtp || !hash_equals((string) $expectedOtp, (string) $inputOtp)) {
                 return [
-                    'reply' => "Xác thực thành công! Em đã tạo tài khoản và đăng nhập cho anh/chị **{$name}**, đồng thời giữ ghế {$seatStr} chuyến {$routeNameStr} ({$departureTimeStr}) trong 5 phút. Anh/chị quét mã VietQR vừa hiện bên dưới để thanh toán cọc 30% (" . number_format($depositAmount, 0, ',', '.') . "đ) nhé! 💳✨",
-                    'booking_state' => [
-                        'step' => 'BOOKING_CONFIRMED',
-                        'booking_code' => $bookingCode,
-                        'qr_data' => $qrData,
-                    ],
-                    'qr_data' => $qrData,
-                    'action' => [
-                        'type' => 'show_qr_payment',
-                        'title' => '💳 Xem Chi Tiết Mã VietQR Thanh Toán',
-                        'url' => "/booking/payment/{$bookingCode}",
-                    ],
-                    'suggestions' => ['Xem chi tiết vé', 'Chính sách hủy vé', 'Liên hệ tổng đài'],
-                    'trips' => [],
-                    'user_bookings' => [],
-                    'source' => 'conversational-booking-agent'
+                    'reply' => "❌ Mã OTP không chính xác hoặc đã hết hạn (5 phút). Anh/chị vui lòng kiểm tra lại mã OTP đã gửi về email **{$bookingState['customer_email']}** hoặc nhắn **`gửi lại mã`** nhé!",
+                    'booking_state' => $bookingState,
+                    'suggestions' => ['Gửi lại mã OTP', 'Thay đổi SĐT / Email', 'Thôi không đặt nữa'],
                 ];
             }
+
+            \Illuminate\Support\Facades\Cache::forget($cacheKey);
+
+            $name = $bookingState['customer_name'] ?? 'Khách Hàng';
+            $email = $bookingState['customer_email'] ?? '';
+            $seats = !empty($bookingState['seats']) ? $bookingState['seats'] : ['A04'];
+            $tripId = $bookingState['trip_id'] ?? null;
+            $trip = $tripId ? Trip::with('route.stops')->find($tripId) : null;
+
+            if (!$trip) {
+                return [
+                    'reply' => "Dạ chuyến xe trước đó không còn mở bán. Bạn cho em biết tuyến và ngày đi mới để em giữ chỗ lại giúp mình nhé! 😊",
+                    'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Đà Nẵng đi Quy Nhơn'],
+                ];
+            }
+
+            $driverNote = $bookingState['driver_note'] ?? ($this->extractDriverCustomerNotes($message, (array) $request->input('history', [])) ?? '');
+            $res = $this->createSafeAiBooking($trip, $seats, [
+                'name' => $name,
+                'phone' => $phone,
+                'email' => $email,
+            ], $user, $driverNote);
+
+            if (!$res['success']) {
+                return [
+                    'reply' => "⚠️ " . $res['message'],
+                    'suggestions' => !empty($res['available_seats']) ? ["Chọn ghế {$res['available_seats'][0]}", 'Xem chuyến khác'] : ['Xem chuyến khác'],
+                ];
+            }
+
+            return [
+                'reply' => "✅ Xác thực OTP thành công! Em đã giữ ghế **" . implode(', ', $res['seats']) . "** chuyến **{$res['route_name']}** ({$res['departure_time']}) cho anh/chị **{$name}** trong 5 phút. Anh/chị quét mã VietQR bên dưới để thanh toán cọc 30% (" . number_format($res['deposit_amount'], 0, ',', '.') . "đ) nhé! 💳✨",
+                'booking_state' => [
+                    'step' => 'BOOKING_CONFIRMED',
+                    'booking_code' => $res['booking']->booking_code,
+                    'qr_data' => $res['qr_data'],
+                ],
+                'qr_data' => $res['qr_data'],
+                'action' => [
+                    'type' => 'show_qr_payment',
+                    'title' => '💳 Xem Chi Tiết Mã VietQR Thanh Toán',
+                    'url' => "/booking/{$res['booking']->booking_code}/payment",
+                ],
+                'suggestions' => ['Xem chi tiết vé', 'Chính sách hủy vé', 'Hotline 1900 6067'],
+                'trips' => [],
+                'user_bookings' => [],
+                'source' => 'conversational-booking-agent'
+            ];
+        }
+
+        // Gửi lại OTP nếu đang ở bước AWAITING_OTP
+        if ($step === 'AWAITING_OTP' && preg_match('/(gửi lại|gui lai|resend)/ui', $lower) && !empty($bookingState['customer_phone'])) {
+            $phone = $bookingState['customer_phone'];
+            $email = $bookingState['customer_email'] ?? '';
+            $cleanPhone = preg_replace('/\D/', '', $phone);
+            $otp = (string) random_int(100000, 999999);
+            \Illuminate\Support\Facades\Cache::put("ai_booking_otp_{$cleanPhone}", $otp, now()->addMinutes(5));
+
+            if (!empty($email) && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                try {
+                    \App\Services\EmailService::sendRawHtml(
+                        $email,
+                        "[Nhà xe Kiến Trúc] Mã OTP xác nhận giữ chỗ: {$otp}",
+                        "<p>Xin chào <strong>{$bookingState['customer_name']}</strong>,</p><p>Mã OTP xác nhận giữ chỗ của quý khách là: <strong style='font-size:20px;color:#b91c1c;'>{$otp}</strong> (hiệu lực 5 phút).</p>"
+                    );
+                } catch (\Throwable $e) {
+                }
+            }
+
+            return [
+                'reply' => "Em đã gửi lại mã OTP mới qua Email **{$email}** (hiệu lực 5 phút). Anh/chị kiểm tra hộp thư rồi nhập mã 6 số vào đây giúp em nhé! 📩",
+                'booking_state' => $bookingState,
+                'suggestions' => ['Thay đổi SĐT / Email', 'Thôi không đặt nữa'],
+            ];
         }
 
         // -------------------------------------------------------------
-        // BƯỚC 2: KHÁCH CUNG CẤP HỌ TÊN, SỐ ĐIỆN THOẠI VÀ EMAIL (GMAIL)
-        // (Khách: "Mình tên Trần Minh Tuấn, số 0905123456, email tuantran@gmail.com")
+        // BƯỚC 2: KHÁCH CUNG CẤP HỌ TÊN, SỐ ĐIỆN THOẠI VÀ EMAIL
         // -------------------------------------------------------------
         $hasPhone = preg_match('/(0[35789]\d{8})/', $message, $mPhone);
-        if ($step === 'AWAITING_CUSTOMER_INFO' || ($hasPhone && preg_match('/(tên|mình|tôi|anh|chị)/ui', $message))) {
-            $phone = $hasPhone ? $mPhone[1] : ($bookingState['customer_phone'] ?? '0905123456');
+        if ($step === 'AWAITING_CUSTOMER_INFO' && ($hasPhone || !empty($bookingState['customer_phone']))) {
+            if (!$hasPhone && empty($bookingState['customer_phone'])) {
+                return [
+                    'reply' => "Anh/chị vui lòng nhập kèm **Số điện thoại 10 số** (VD: `0905xxxxxx`) và Email để em gửi mã OTP xác thực giữ chỗ nhé! 📱",
+                    'booking_state' => $bookingState,
+                ];
+            }
 
-            // Bóc tách Email (Gmail)
+            $phone = $hasPhone ? $mPhone[1] : $bookingState['customer_phone'];
             $email = '';
             if (preg_match('/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/', $message, $mEmail)) {
                 $email = strtolower(trim($mEmail[0]));
             } else {
-                $email = $bookingState['customer_email'] ?? ($phone . '@gmail.com');
+                $email = $bookingState['customer_email'] ?? '';
             }
 
-            // Bóc tách Họ tên từ tin nhắn
             $name = '';
             if (preg_match('/(?:mình tên là|mình tên|tôi tên là|tôi tên|tên tôi là|tên em là|tên là|tên|anh|chị)\s+([a-zA-ZÀ-ỹ\s]{2,30})/ui', $message, $mName)) {
-                $rawName = trim($mName[1]);
-                $rawName = preg_replace('/(số điện thoại|sđt|số|sdt|email|gmail|0\d{9})/ui', '', $rawName);
+                $rawName = trim(preg_replace('/(số điện thoại|sđt|số|sdt|email|gmail|0\d{9})/ui', '', $mName[1]));
                 $name = trim(trim($rawName, ':,.-'));
             }
             if (empty($name)) {
-                $clean = preg_replace('/(0[35789]\d{8})/', '', $message);
-                $clean = preg_replace('/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/', '', $clean);
-                $clean = preg_replace('/(mình tên|tôi tên|số điện thoại|sđt|số|sdt|email|gmail|tên)/ui', '', $clean);
+                $clean = preg_replace('/(0[35789]\d{8})|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|(mình tên|tôi tên|số điện thoại|sđt|số|sdt|email|gmail|tên)/ui', '', $message);
                 $clean = trim(trim($clean, ':,.-'));
                 if (mb_strlen($clean) >= 2 && mb_strlen($clean) <= 40) {
                     $name = $clean;
                 }
             }
             if (empty($name)) {
-                $name = $bookingState['customer_name'] ?? 'Trần Minh Tuấn';
+                $name = $bookingState['customer_name'] ?? 'Quý Khách';
             }
 
-            $otp = '482910';
+            if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                return [
+                    'reply' => "Dạ em đã nhận SĐT **{$phone}** của anh/chị **{$name}**. Anh/chị cho em xin thêm **Email (Gmail)** để hệ thống gửi mã xác thực OTP và vé điện tử cho mình nhé! 📧",
+                    'booking_state' => array_merge($bookingState, [
+                        'step' => 'AWAITING_CUSTOMER_INFO',
+                        'customer_name' => $name,
+                        'customer_phone' => $phone,
+                    ]),
+                    'suggestions' => ['Thôi không đặt nữa'],
+                ];
+            }
+
+            $otp = (string) random_int(100000, 999999);
+            $cleanPhone = preg_replace('/\D/', '', $phone);
+            \Illuminate\Support\Facades\Cache::put("ai_booking_otp_{$cleanPhone}", $otp, now()->addMinutes(5));
+
+            $emailSent = false;
+            try {
+                $emailSent = \App\Services\EmailService::sendRawHtml(
+                    $email,
+                    "[Nhà xe Kiến Trúc] Mã OTP xác nhận giữ chỗ: {$otp}",
+                    "<p>Xin chào <strong>{$name}</strong>,</p><p>Mã OTP xác nhận giữ chỗ cho SĐT <strong>{$phone}</strong> là: <strong style='font-size:20px;color:#b91c1c;'>{$otp}</strong> (hiệu lực 5 phút).</p>"
+                );
+            } catch (\Throwable $e) {
+                Log::warning("[AI_OTP_EMAIL_ERR] " . $e->getMessage());
+            }
+
             $tripId = $bookingState['trip_id'] ?? null;
             $seats = !empty($bookingState['seats']) ? $bookingState['seats'] : ['A04'];
-            $seatStr = implode(', ', $seats);
+            $otpChannelMsg = $emailSent
+                ? "Em vừa gửi mã xác nhận OTP 6 số tới email **{$email}** (hiệu lực 5 phút)."
+                : "Hệ thống đang xử lý gửi mã OTP tới **{$email}** (nếu chưa thấy trong hộp thư chính, vui lòng kiểm tra mục Thư rác/Spam hoặc bấm gửi lại).";
 
             return [
-                'reply' => "Em vừa gửi mã xác nhận OTP 6 số qua tin nhắn SMS tới số **{$phone}** và email **{$email}**. Anh/chị đọc hoặc nhập giúp em mã này để hoàn tất xác thực và giữ vé nhé! 📩🔑",
+                'reply' => "{$otpChannelMsg} Anh/chị nhập mã 6 chữ số đó vào đây để hoàn tất xác thực và khóa ghế nhé! 📩🔑",
                 'booking_state' => [
                     'step' => 'AWAITING_OTP',
                     'trip_id' => $tripId,
@@ -1150,17 +1330,15 @@ class AiAssistantController extends Controller
                     'customer_name' => $name,
                     'customer_phone' => $phone,
                     'customer_email' => $email,
-                    'otp' => $otp,
-                    'route_name' => $bookingState['route_name'] ?? 'Đà Nẵng ➔ Quy Nhơn',
+                    'route_name' => $bookingState['route_name'] ?? 'Đà Nẵng ⇄ Miền Trung',
                 ],
                 'action' => [
                     'type' => 'input_otp',
-                    'title' => "🔑 Nhập Mã OTP: {$otp}",
-                    'simulated_otp' => $otp,
+                    'title' => "🔑 Nhập Mã OTP đã gửi về {$email}",
                     'customer_phone' => $phone,
                     'customer_email' => $email,
                 ],
-                'suggestions' => ["Mã là {$otp}", "Gửi lại mã OTP", "Thay đổi SĐT / Email"],
+                'suggestions' => ["Gửi lại mã OTP", "Thay đổi SĐT / Email"],
                 'trips' => [],
                 'user_bookings' => [],
                 'source' => 'conversational-booking-agent'
@@ -1168,35 +1346,22 @@ class AiAssistantController extends Controller
         }
 
         // -------------------------------------------------------------
-        // BƯỚC 1: KHÁCH YÊU CẦU ĐẶT GHẾ / ĐẶT CHUYẾN CỤ THỂ
-        // (Nếu khách chỉ đang HỎI THĂM CÒN VÉ KHÔNG thì KHÔNG nhảy vào giữ chỗ tự động!)
+        // BƯỚC 1: KHÁCH YÊU CẦU ĐẶT GHẾ / ĐẶT CHUYẾN CỤ THỂ (HỖ TRỢ ĐOÀN 1-6 NGƯỜI)
         // -------------------------------------------------------------
         $isAvailabilityInquiry = preg_match('/(còn vé|còn chuyến|có vé|có chuyến|còn ghế|còn chỗ|hôm nay còn|hôm nay có|hết vé|có xe không|chuyến nào còn)/ui', $lower);
         if ($isAvailabilityInquiry) {
-            return null; // Chuyển giao cho checkRouteAndTripAvailability xử lý tra cứu chính xác Database!
+            return null;
         }
 
         $isExplicitBookingAction = preg_match('/(đặt giúp|đặt vé|giữ ghế|đặt ghế|chọn ghế|giữ chỗ|lấy cho mình ghế|lấy vé|đặt chuyến|mua vé)/ui', $lower);
         if ($isExplicitBookingAction) {
-            // Nhận diện tuyến xe
-            $destination = null;
-            if (preg_match('/(huế|hue)/ui', $lower))
-                $destination = 'Thừa Thiên - Huế';
-            elseif (preg_match('/(quảng trị|quang tri|đông hà|quản trị)/ui', $lower))
-                $destination = 'Quảng Trị';
-            elseif (preg_match('/(quảng bình|quang binh|đồng hới)/ui', $lower))
-                $destination = 'Quảng Bình';
-            elseif (preg_match('/(buôn ma thuột|đắk lắk|bmt|dak lak)/ui', $lower))
-                $destination = 'Buôn Ma Thuột';
-            elseif (preg_match('/(quy nhơn|quy nhon|bình định)/ui', $lower))
-                $destination = 'Quy Nhơn';
+            [$origin, $destination] = self::detectOriginAndDestination($message);
 
-            // Nếu khách nói "tôi muốn đặt vé" mà CHƯA cung cấp điểm đến:
             if (!$destination) {
                 return [
                     'reply' => "Dạ em sẵn sàng hỗ trợ bạn đặt vé xe! Bạn cho em xin một vài thông tin để em kiểm tra và hỗ trợ nhé:\n\n" .
-                        "• **Điểm đến** bạn muốn đi (ví dụ: Huế, Quảng Trị, Quảng Bình, Quy Nhơn, Buôn Ma Thuột...)\n" .
-                        "• **Ngày đi dự kiến** (hôm nay, ngày mai hoặc ngày cụ thể)\n" .
+                        "• **Điểm đến** bạn muốn đi (Huế, Quảng Trị, Quảng Bình, Quy Nhơn, Buôn Ma Thuột)\n" .
+                        "• **Ngày đi & Khung giờ dự kiến**\n" .
                         "• **Số lượng vé** bạn muốn đặt\n\n" .
                         "Bạn cần vé đi đâu cứ nhắn với em nhé! 😊",
                     'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Đà Nẵng đi Quy Nhơn', 'Đà Nẵng đi Buôn Ma Thuột'],
@@ -1205,47 +1370,52 @@ class AiAssistantController extends Controller
                 ];
             }
 
-            // Nhận diện ghế
-            $seat = 'A04';
-            if (preg_match('/\b([A-Ba-b]\d{2})\b/', $message, $mSeat)) {
-                $seat = strtoupper($mSeat[1]);
+            $dtParsed = self::parseVietnameseDateAndTime($message);
+            $targetDateStr = $dtParsed['date'];
+
+            $tripQuery = Trip::with(['route.stops', 'bus', 'bookings.bookingSeats'])
+                ->whereHas('route', function ($q) use ($origin, $destination) {
+                    $q->where('destination', 'like', "%{$destination}%");
+                    if ($origin) {
+                        $q->where('origin', 'like', "%{$origin}%");
+                    }
+                })
+                ->whereDate('departure_time', $targetDateStr)
+                ->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'READY', 'BOARDING']);
+
+            if ($targetDateStr === Carbon::today('Asia/Ho_Chi_Minh')->format('Y-m-d')) {
+                $tripQuery->where('departure_time', '>', Carbon::now('Asia/Ho_Chi_Minh'));
+            }
+            if ($dtParsed['time_period'] === 'morning') {
+                $tripQuery->whereTime('departure_time', '>=', '05:00:00')->whereTime('departure_time', '<=', '11:59:59');
+            } elseif ($dtParsed['time_period'] === 'afternoon') {
+                $tripQuery->whereTime('departure_time', '>=', '12:00:00')->whereTime('departure_time', '<=', '17:59:59');
+            } elseif ($dtParsed['time_period'] === 'evening') {
+                $tripQuery->whereTime('departure_time', '>=', '18:00:00')->whereTime('departure_time', '<=', '23:59:59');
             }
 
-            // Nhận diện ngày: Hôm nay vs Ngày mai
-            $isTomorrow = (bool) preg_match('/(ngày mai|mai|28)/ui', $lower);
-            $targetDateStr = $isTomorrow ? Carbon::tomorrow()->format('Y-m-d') : Carbon::today()->format('Y-m-d');
+            $trip = $tripQuery->orderBy('departure_time', 'asc')->first();
 
-            // Tìm chuyến xe tương ứng trong database
-            $trip = \App\Models\Trip::with('route.stops')
-                ->whereHas('route', function ($q) use ($destination) {
-                    $q->where('destination', 'like', "%{$destination}%")
-                        ->orWhere('name', 'like', "%{$destination}%");
-                })
-                ->where('departure_time', 'like', "{$targetDateStr}%")
-                ->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'ACTIVE'])
-                ->orderBy('departure_time', 'asc')
-                ->first();
-
-            // Nếu hỏi hôm nay nhưng hôm nay hết vé -> Gợi ý ngày mai
-            if (!$trip && !$isTomorrow) {
-                $tomorrow = Carbon::tomorrow();
-                $tripTomorrow = \App\Models\Trip::with('route.stops')
-                    ->whereHas('route', function ($q) use ($destination) {
-                        $q->where('destination', 'like', "%{$destination}%")
-                            ->orWhere('name', 'like', "%{$destination}%");
+            if (!$trip && !$dtParsed['has_date']) {
+                $tomorrow = Carbon::tomorrow('Asia/Ho_Chi_Minh');
+                $tripTomorrow = Trip::with(['route.stops', 'bus'])
+                    ->whereHas('route', function ($q) use ($origin, $destination) {
+                        $q->where('destination', 'like', "%{$destination}%");
+                        if ($origin) {
+                            $q->where('origin', 'like', "%{$origin}%");
+                        }
                     })
-                    ->where('departure_time', 'like', $tomorrow->format('Y-m-d') . '%')
-                    ->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'ACTIVE'])
+                    ->whereDate('departure_time', $tomorrow->format('Y-m-d'))
+                    ->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'READY', 'BOARDING'])
                     ->orderBy('departure_time', 'asc')
                     ->first();
 
                 if ($tripTomorrow) {
                     $timeStr = Carbon::parse($tripTomorrow->departure_time)->format('H:i');
                     return [
-                        'reply' => "Dạ hôm nay các chuyến xe đi **{$destination}** bên em đều đã khởi hành hết vé rồi ạ. Hiện tại bên em chỉ còn chuyến vào ngày mai (ngày " . $tomorrow->format('d/m') . ") lúc **{$timeStr}** thôi ạ. Anh/chị có muốn em giữ chỗ chuyến ngày mai không ạ? 😊",
+                        'reply' => "Dạ hôm nay các chuyến đi **{$destination}** bên em đã xuất bến hết rồi ạ. Hiện tại còn chuyến vào ngày mai (" . $tomorrow->format('d/m') . ") lúc **{$timeStr}**. Anh/chị có muốn em giữ chỗ chuyến ngày mai không ạ? 😊",
                         'suggestions' => ["Đặt vé chuyến {$timeStr} ngày mai đi {$destination}", "Chính sách cọc 30%"],
                         'trips' => [],
-                        'user_bookings' => [],
                         'source' => 'conversational-booking-agent'
                     ];
                 }
@@ -1253,121 +1423,102 @@ class AiAssistantController extends Controller
 
             if (!$trip) {
                 return [
-                    'reply' => "Dạ hiện tại tuyến đi **{$destination}** vào ngày này tạm thời chưa có chuyến xe mở bán ạ. Bạn có muốn tham khảo các tuyến khác như đi Huế, Quảng Trị hay Quy Nhơn không ạ? 😊",
+                    'reply' => "Dạ hiện tại tuyến **{$origin} ➔ {$destination}** vào ngày {$targetDateStr} tạm thời chưa có chuyến mở bán ạ. Bạn có muốn tham khảo các tuyến hoặc ngày khác không ạ? 😊",
                     'suggestions' => ["Đà Nẵng đi Huế", "Đà Nẵng đi Quảng Trị", "Đà Nẵng đi Quy Nhơn"],
                     'trips' => [],
-                    'user_bookings' => [],
                     'source' => 'conversational-booking-agent'
                 ];
             }
 
-            $routeName = $trip->route?->name ?? "Đà Nẵng ➔ {$destination}";
+            $seats = [];
+            if (preg_match_all('/\b([AB]\d{2})\b/ui', $message, $mSeats)) {
+                $seats = array_values(array_unique(array_map('strtoupper', $mSeats[0])));
+            }
+            if (empty($seats)) {
+                $intentRule = $this->parseIntentRuleBased($message);
+                $numPax = max(1, (int) ($intentRule['passenger_count'] ?? 1));
+                $enrichedSeats = $this->getAvailableSeats($trip);
+                $availF1 = array_keys(array_filter($enrichedSeats, fn($s) => $s['is_available'] && $s['floor'] === 1));
+                $availF2 = array_keys(array_filter($enrichedSeats, fn($s) => $s['is_available'] && $s['floor'] === 2));
+                $seats = $this->pickOptimalSeats($availF1, $availF2, $numPax, $intentRule['has_motion_sickness'], $intentRule['has_baby'], false);
+            }
+            $seatStr = implode(', ', $seats);
+
+            $routeName = $trip->route?->name ?? "{$origin} ➔ {$destination}";
             $timeStr = Carbon::parse($trip->departure_time)->format('H:i d/m');
 
-            // Nếu người dùng CHƯA đăng nhập hoặc nhắn "chưa có tài khoản"
             $hasNoAccount = !$user || preg_match('/(chưa có tài khoản|chưa đăng ký|chưa đăng nhập|khách mới)/ui', $lower);
             if ($hasNoAccount) {
                 return [
-                    'reply' => "Dạ được ạ. Để em tạo tài khoản và giữ ghế {$seat} chuyến {$routeName} ({$timeStr}) cho mình, anh/chị cho em xin Họ tên, Số điện thoại và Email (Gmail) để em gửi mã xác thực nhé. 😊📝",
+                    'reply' => "Dạ được ạ! Để giữ ghế **{$seatStr}** chuyến **{$routeName}** ({$timeStr}), anh/chị cho em xin **Họ tên, Số điện thoại và Email** để em gửi mã OTP xác nhận giữ chỗ nhé. 😊📝",
                     'booking_state' => [
                         'step' => 'AWAITING_CUSTOMER_INFO',
                         'trip_id' => $trip->id,
-                        'seats' => [$seat],
+                        'seats' => $seats,
                         'route_name' => $routeName,
                         'time_str' => $timeStr,
                     ],
                     'action' => [
                         'type' => 'fill_customer_info',
-                        'title' => "📝 Điền Họ Tên, SĐT & Gmail Giữ Ghế {$seat}",
-                        'seat' => $seat,
+                        'title' => "📝 Nhập Họ Tên, SĐT & Email Giữ Ghế {$seatStr}",
+                        'seat' => $seatStr,
                         'route_name' => $routeName,
                     ],
-                    'suggestions' => ["Mình tên Trần Minh Tuấn, số 0905123456, email tuantran@gmail.com", "Xem ghế khác", "Chính sách cọc 30%"],
+                    'suggestions' => ["Xem ghế khác", "Chính sách cọc 30%"],
                     'trips' => [],
-                    'user_bookings' => [],
-                    'source' => 'conversational-booking-agent'
-                ];
-            } else {
-                // Người dùng ĐÃ đăng nhập: tạo đơn và xuất mã QR thanh toán ngay!
-                $bookingCode = 'KT-' . strtoupper(\Illuminate\Support\Str::random(6));
-                $seatPrice = (float) ($trip?->floor1_price ?? $trip?->price ?? 140000);
-                $depositAmount = (float) round($seatPrice * 0.3);
-
-                $driverNote = $bookingState['driver_note'] ?? $this->extractDriverCustomerNotes($message, (array) $request->input('history', []));
-                $driverNotePrefix = $driverNote ? "{$driverNote} | " : "";
-
-                $booking = \App\Models\Booking::create([
-                    'booking_code' => $bookingCode,
-                    'user_id' => $user->id,
-                    'trip_id' => $trip->id,
-                    'booking_source' => 'AI_AGENT',
-                    'customer_name' => $user->name,
-                    'customer_phone' => $user->phone ?? '0905123456',
-                    'customer_email' => $user->email,
-                    'pickup_stop_id' => $trip->route?->stops?->first()?->id ?? 1,
-                    'dropoff_stop_id' => $trip->route?->stops?->last()?->id ?? 2,
-                    'pickup_order' => 0,
-                    'dropoff_order' => 1,
-                    'total_seats' => 1,
-                    'total_amount' => $seatPrice,
-                    'paid_amount' => 0,
-                    'payment_status' => 'UNPAID',
-                    'payment_method' => 'DEPOSIT_30',
-                    'payment_ref_code' => 'VE' . $bookingCode,
-                    'checkin_status' => 'PENDING',
-                    'qr_token' => 'QR-' . \Illuminate\Support\Str::uuid()->toString(),
-                    'notes' => "{$driverNotePrefix}Đặt tự động qua Bé Kiến Trúc DAU AI Copilot cho thành viên {$user->name}. Cọc 30% (" . number_format($depositAmount, 0, ',', '.') . "đ) trong 5 phút.",
-                ]);
-
-                \App\Models\BookingSeat::create([
-                    'booking_id' => $booking->id,
-                    'trip_id' => $trip->id,
-                    'seat_number' => $seat,
-                    'floor' => str_starts_with($seat, 'B') ? 2 : 1,
-                    'price' => $seatPrice,
-                ]);
-
-                $vietQr = \App\Services\VietQrService::generatePaymentData($booking, $depositAmount);
-
-                $qrData = [
-                    'booking_code' => $bookingCode,
-                    'seat_numbers' => [$seat],
-                    'customer_name' => $user->name,
-                    'customer_phone' => $user->phone ?? '0905123456',
-                    'route_name' => $routeName,
-                    'departure_time' => Carbon::parse($trip->departure_time)->format('H:i d/m/Y'),
-                    'total_amount' => $seatPrice,
-                    'deposit_amount' => $depositAmount,
-                    'deposit_amount_formatted' => number_format($depositAmount, 0, ',', '.') . 'đ',
-                    'total_amount_formatted' => number_format($seatPrice, 0, ',', '.') . 'đ',
-                    'qr_url' => $vietQr['mbbank_qr_url'] ?? "https://img.vietqr.io/image/970422-09025042004-compact2.png?amount={$depositAmount}&addInfo=VE{$bookingCode}",
-                    'bank_name' => $vietQr['bank_name'] ?? 'MBBank (Ngân Hàng Quân Đội)',
-                    'account_no' => $vietQr['account_no'] ?? '09025042004',
-                    'account_name' => $vietQr['account_name'] ?? 'VO TRONG HIEU',
-                    'content' => 'VE' . $bookingCode,
-                    'payment_url' => "/booking/payment/{$bookingCode}",
-                    'countdown_seconds' => 300,
-                ];
-
-                return [
-                    'reply' => "Dạ em đã nhận diện tài khoản **{$user->name}** và khóa thành công ghế {$seat} chuyến {$routeName} cho anh/chị trong 5 phút. Anh/chị quét mã QR vừa hiện trên màn hình để thanh toán cọc 30% (" . number_format($depositAmount, 0, ',', '.') . "đ) nhé! 💳✨",
-                    'booking_state' => [
-                        'step' => 'BOOKING_CONFIRMED',
-                        'booking_code' => $bookingCode,
-                        'qr_data' => $qrData,
-                    ],
-                    'qr_data' => $qrData,
-                    'action' => [
-                        'type' => 'show_qr_payment',
-                        'title' => '💳 Xem Chi Tiết Mã VietQR Thanh Toán',
-                        'url' => "/booking/payment/{$bookingCode}",
-                    ],
-                    'suggestions' => ['Xem chi tiết vé', 'Chính sách hủy vé', 'Liên hệ tổng đài'],
-                    'trips' => [],
-                    'user_bookings' => [],
                     'source' => 'conversational-booking-agent'
                 ];
             }
+
+            if (empty($user->phone)) {
+                return [
+                    'reply' => "Tài khoản **{$user->name}** chưa cập nhật Số điện thoại. Anh/chị nhắn giúp em SĐT (VD: `0905xxxxxx`) để em chốt ghế **{$seatStr}** ngay nhé! 😊",
+                    'booking_state' => [
+                        'step' => 'AWAITING_CUSTOMER_INFO',
+                        'trip_id' => $trip->id,
+                        'seats' => $seats,
+                        'route_name' => $routeName,
+                        'time_str' => $timeStr,
+                        'customer_name' => $user->name,
+                        'customer_email' => $user->email,
+                    ],
+                ];
+            }
+
+            $driverNote = $bookingState['driver_note'] ?? ($this->extractDriverCustomerNotes($message, (array) $request->input('history', [])) ?? '');
+            $res = $this->createSafeAiBooking($trip, $seats, [
+                'name' => $user->name,
+                'phone' => $user->phone,
+                'email' => $user->email,
+            ], $user, $driverNote);
+
+            if (!$res['success']) {
+                return [
+                    'reply' => "⚠️ " . $res['message'],
+                    'suggestions' => !empty($res['available_seats']) ? ["Đặt ghế {$res['available_seats'][0]}", 'Xem chuyến khác'] : ['Xem chuyến khác'],
+                ];
+            }
+
+            $discountNote = $res['applied_voucher'] ? " (đã áp ưu đãi **{$res['applied_voucher']}** giảm " . number_format($res['discount_amount'], 0, ',', '.') . "đ)" : '';
+
+            return [
+                'reply' => "Dạ em đã nhận diện tài khoản **{$user->name}** và khóa thành công ghế **" . implode(', ', $res['seats']) . "** chuyến **{$res['route_name']}** ({$res['departure_time']}){$discountNote} trong 5 phút. Anh/chị quét mã VietQR bên dưới để thanh toán cọc 30% (" . number_format($res['deposit_amount'], 0, ',', '.') . "đ) nhé! 💳✨",
+                'booking_state' => [
+                    'step' => 'BOOKING_CONFIRMED',
+                    'booking_code' => $res['booking']->booking_code,
+                    'qr_data' => $res['qr_data'],
+                ],
+                'qr_data' => $res['qr_data'],
+                'action' => [
+                    'type' => 'show_qr_payment',
+                    'title' => '💳 Xem Chi Tiết Mã VietQR Thanh Toán',
+                    'url' => "/booking/{$res['booking']->booking_code}/payment",
+                ],
+                'suggestions' => ['Xem chi tiết vé', 'Chính sách hủy vé', 'Hotline 1900 6067'],
+                'trips' => [],
+                'user_bookings' => [],
+                'source' => 'conversational-booking-agent'
+            ];
         }
 
         return null;
@@ -1430,12 +1581,11 @@ class AiAssistantController extends Controller
             $isGoogle = str_contains($lower, 'google');
             $nameStr = $user ? " bạn **{$user->name}**" : "";
             return [
-                'reply' => "Dạ em là **Bé Kiến Trúc DAU**! Em mở ngay cửa sổ **" . ($isGoogle ? "Đăng Nhập Google" : "Đăng Nhập & Tạo Tài Khoản") . "** cho{$nameStr} ngay đây nhé! 😊🏛️\n\n" .
-                    "• 🌐 **Đăng nhập 1 chạm Google:** Chọn tài khoản Google có sẵn cực kỳ nhanh và bảo mật.\n" .
-                    "• 🎓 **Ưu đãi sinh viên:** Nhận ngay mã **`PRO30`** (giảm 30% suốt 365 ngày) khi dùng email sinh viên.\n" .
-                    "• 🎫 **Lưu lịch sử vé:** Xem vé đã đặt và tích lũy điểm thưởng đổi vé miễn phí.\n\n" .
-                    "Cửa sổ đã được mở sẵn trên màn hình, bạn chỉ việc chọn tài khoản hoặc nhập thông tin để đăng nhập nha!",
-                'suggestions' => ['Tôi muốn đặt vé', 'Đà Nẵng đi Huế', 'Chính sách cọc 30%', 'Mã ưu đãi sinh viên'],
+                'reply' => "Dạ em mở ngay cửa sổ **" . ($isGoogle ? "Đăng Nhập Google" : "Đăng Nhập & Tạo Tài Khoản") . "** cho{$nameStr} ngay đây nhé! 😊🏛️\n\n" .
+                    "• 🌐 **Đăng nhập 1 chạm Google:** Nhanh chóng & bảo mật.\n" .
+                    "• 🎓 **Ưu đãi sinh viên:** Vé 0đ chuyến đầu (`SINHVIEN0DONG`) và giảm 30% (`SINHVIEN30`) với email `.edu.vn`.\n" .
+                    "• 🎫 **Quản lý vé:** Theo dõi QR lên xe và tích điểm thưởng.",
+                'suggestions' => ['Tôi muốn đặt vé', 'Đà Nẵng đi Huế', 'Chính sách cọc 30%', 'Ưu đãi sinh viên SINHVIEN30'],
                 'action' => [
                     'type' => $isGoogle ? 'open_google' : 'open_login',
                     'title' => $isGoogle ? '🌐 Mở Đăng Nhập Google Ngay ➔' : '🔑 Mở Đăng Nhập & Tạo Tài Khoản ➔'
@@ -1443,125 +1593,70 @@ class AiAssistantController extends Controller
             ];
         }
 
-        // ==================== 1.5. ĐẶT VÉ KÈM THỂ TRẠNG: TOÀN BỘ KỊCH BẢN THÔNG MINH & PHÂN TÍCH ĐÁNH ĐỔI (REASONING & TRADE-OFFS) ====================
-        $isSayXeQ = (bool) preg_match('/(say|chóng mặt|nôn|ói|lắc|say xe|say tàu|tiền đình|chống say|êm ái|ít rung|mệt|nôn nao|hoa mắt)/u', $lower);
-        $isRiengTuQ = (bool) preg_match('/(riêng tư|rèm|kín|không gian riêng|phòng riêng|tránh người|kín đáo|rèm che|khép kín|kéo rèm)/u', $lower);
-        $isNgamCanhQ = (bool) preg_match('/(ngắm cảnh|ngắm đường|ngắm biển|chụp hình|chụp ảnh|view đẹp|cửa sổ|phong cảnh|ngắm đèo|ngắm núi|panorama)/u', $lower);
-        $isElderlyQ = (bool) preg_match('/(già|lớn tuổi|người già|người cao tuổi|ông bà|ba mẹ|mẹ già|đau lưng|thoát vị|đau khớp|chân yếu|leo trèo|khó đi lại)/u', $lower);
-        $isBabyQ = (bool) preg_match('/(em bé|trẻ em|trẻ nhỏ|con nhỏ|sơ sinh|bế con|bé|em nhỏ|pha sữa|mang theo con)/u', $lower);
-        $isTallQ = (bool) preg_match('/(cao|chân dài|1m7|1m8|1m85|1m9|m8|m75|to cao|nặng cân|ngoại cỡ|chật chân|đụng đầu)/u', $lower);
-        $isQuietQ = (bool) preg_match('/(khó ngủ|mất ngủ|cần yên tĩnh|sợ ồn|không ồn|tránh tiếng ồn|ánh sáng|chói mắt|ngủ say|giấc ngủ|yên tĩnh)/u', $lower);
-        $isLuggageQ = (bool) preg_match('/(nhiều đồ|vali|vali to|hành lý|balo nặng|cồng kềnh|laptop|máy tính|đồ đắt tiền|đồ giá trị)/u', $lower);
-        $isPregnantQ = (bool) preg_match('/(mang thai|có thai|có bầu|bà bầu|mang bầu|thai phụ|mới mổ|mới phẫu thuật|bệnh nhân|người ốm|thể trạng yếu)/u', $lower);
-        $isBusinessQ = (bool) preg_match('/(công tác|làm việc|sạc laptop|sạc pin|deadline|làm việc đêm|bàn làm việc)/u', $lower);
+        // ==================== 1.5. ĐẶT VÉ KÈM THỂ TRẠNG: TƯ VẤN SÚC TÍCH, DỄ ĐỌC TRÊN MOBILE ====================
+        $isSayXeQ = (bool) preg_match('/\b(say xe|say tàu|chóng mặt|buồn nôn|nôn nao|tiền đình|chống say|ít rung|nôn mửa)\b/u', $lower);
+        $isRiengTuQ = (bool) preg_match('/(riêng tư|rèm|kín|không gian riêng|phòng riêng|kín đáo|rèm che|khép kín|tầng 2)/u', $lower);
+        $isNgamCanhQ = (bool) preg_match('/(ngắm cảnh|ngắm đường|ngắm biển|view đẹp|cửa sổ|phong cảnh|panorama)/u', $lower);
+        $isElderlyQ = (bool) preg_match('/(người già|lớn tuổi|cao tuổi|ông bà|ba mẹ|mẹ già|đau lưng|thoát vị|chân yếu)/u', $lower);
+        $isBabyQ = (bool) preg_match('/(em bé|trẻ em|trẻ nhỏ|con nhỏ|sơ sinh|bế con|pha sữa)/u', $lower);
+        $isTallQ = (bool) preg_match('/(chân dài|1m7|1m8|1m85|1m9|cao lớn|đụng đầu)/u', $lower);
+        $isQuietQ = (bool) preg_match('/(khó ngủ|mất ngủ|yên tĩnh|sợ ồn|ánh sáng|ngủ say)/u', $lower);
+        $isLuggageQ = (bool) preg_match('/(nhiều đồ|vali|hành lý|cồng kềnh|laptop)/u', $lower);
+        $isPregnantQ = (bool) preg_match('/(mang thai|có thai|có bầu|bà bầu|thai phụ|mới mổ)/u', $lower);
+        $isBusinessQ = (bool) preg_match('/(công tác|làm việc|sạc laptop|deadline)/u', $lower);
 
-        $hasPassengerCountQ = (bool) preg_match('/(2 người|hai người|2 vé|hai vé|2 bạn|hai bạn|cặp đôi|người yêu|vợ chồng|2 ghế|hai ghế|3 người|ba người|4 người|bốn người|5 người|6 người)/u', $lower);
+        $hasPassengerCountQ = (bool) preg_match('/(2 người|hai người|2 vé|hai vé|cặp đôi|vợ chồng|3 người|ba người|4 người|bốn người|5 người|6 người)/u', $lower);
 
         if (($isSayXeQ || $isRiengTuQ || $isNgamCanhQ || $isElderlyQ || $isBabyQ || $isTallQ || $isQuietQ || $isLuggageQ || $isPregnantQ || $isBusinessQ || $hasPassengerCountQ) && !empty($matchingTrips)) {
             $firstTrip = $matchingTrips[0];
             $destName = $firstTrip['destination'] ?? 'Quảng Trị';
-            $recSeats = $firstTrip['recommended_seats'] ?? ['A02', 'A05'];
+            $recSeats = $firstTrip['recommended_seats'] ?? ['A04'];
             $seatsStr = implode(', ', $recSeats);
 
-            $reply = "Dạ em đã tìm thấy các chuyến xe **{$firstTrip['route_name']}** phù hợp nhất và hệ thống AI đã thực hiện phân tích chuyên sâu về thể trạng & tâm lý hành khách để chọn vị trí giường tối ưu cho bạn:\n\n";
-
-            // 1. Say xe VÀ Cần riêng tư (Conflict Trade-off kinh điển)
+            $notes = [];
             if ($isSayXeQ && $isRiengTuQ) {
-                $reply .= "⚖️ **PHÂN TÍCH ĐÁNH ĐỔI Y KHOA: SAY XE vs KHÔNG GIAN RIÊNG TƯ:**\n" .
-                    "• 🤢 **Tầng 1 (Dãy giữa {$seatsStr}):** Nằm ở độ cao sát mặt đường, ngay trọng tâm xe, cách xa 2 trục bánh xe. Khi xe phanh gấp hoặc ôm cua đèo dốc, Tầng 1 hấp thụ 98% dao động quán tính, tiền đình của bạn không bị đánh võng nên giảm tới 80% cảm giác say xe và nôn nao. Tuy nhiên, Tầng 1 thiết kế thông thoáng để lưu thông luồng khí lạnh tự nhiên nên không gắn rèm che kín.\n" .
-                    "• 🎪 **Tầng 2 (Dãy B):** Có rèm che riêng tư 100% chống nhìn trộm và chống nắng, nhưng vì ở vị trí cao cách mặt đất hơn 1.8m, theo nguyên lý đòn bẩy vật lý thì tầng 2 sẽ chịu lực ly tâm lắc ngang gấp 2.5 lần Tầng 1 khi xe ôm cua.\n" .
-                    "👉 **Lời khuyên bác sĩ chuyên khoa & Nhà xe:** Với hành trình đường dài, **sức khỏe và sự tỉnh táo không say xe là yếu tố quan trọng số 1**. Em khuyên bạn nên **ƯU TIÊN CHỌN TẦNG 1 ({$seatsStr})** để có một chuyến đi êm ru và khỏe mạnh! *(Nếu bạn nhất quyết cần sự riêng tư, bạn vẫn có thể chọn Tầng 2, nhưng bạn nhớ dán miếng chống say sau tai và uống thuốc trước khi xe chạy 30 phút nhé)*.\n\n";
+                $notes[] = "• ⚖️ **Say xe vs Riêng tư:** Em ưu tiên chọn **Tầng 1 ({$seatsStr})** giảm 98% rung lắc chống say xe (Tầng 2 có rèm kín nhưng dễ say hơn). Nếu vẫn muốn Tầng 2 rèm kín, bạn nhắn **'chọn tầng 2'** để em đổi ngay nhé!";
+            } elseif ($isSayXeQ && $isNgamCanhQ) {
+                $notes[] = "• 👁️ **Say xe & Ngắm cảnh:** Em chọn giường **Tầng 1 sát cửa sổ ({$seatsStr})** vừa ngắm cảnh thoáng, vừa giảm ~85% xóc say xe.";
+            } elseif ($isSayXeQ) {
+                $notes[] = "• 🤢 **Chống say xe:** Chọn giường **Tầng 1 dãy giữa ({$seatsStr})** tại tâm trọng lực, giảm 98% rung lắc đèo dốc.";
+            } elseif ($isRiengTuQ) {
+                $notes[] = "• 😴 **Không gian riêng tư:** Chọn giường **Tầng 2 ({$seatsStr})** có rèm kéo kín 100% tách biệt hoàn toàn.";
             }
-            // 2. Say xe VÀ Thích ngắm cảnh / gần cửa sổ
-            elseif ($isSayXeQ && $isNgamCanhQ) {
-                $reply .= "👁️ **TƯ VẤN KHOA HỌC: SAY XE vs GHẾ GẦN CỬA SỔ ({$seatsStr}):**\n" .
-                    "• Vì bạn bị say xe nên ban đầu em khuyên mình nên ưu tiên chọn giường tầng 1 dãy giữa để triệt tiêu 98% rung lắc do nằm đúng tâm trọng lực của xe.\n" .
-                    "• Tuy nhiên, nếu bạn vẫn muốn chọn ghế gần cửa sổ để ngắm cảnh bên ngoài, em rất sẵn lòng đổi sang ghế gần cửa sổ cho bạn ngay ạ!\n" .
-                    "• **So sánh độ êm ái để bạn an tâm lựa chọn:**\n" .
-                    "  + **Ghế gần cửa sổ TẦNG 1 ({$seatsStr}):** Vừa sát cửa sổ ngắm trọn cảnh đẹp, vừa ở tầng thấp sát gầm xe nên ít bị lắc ngang, vẫn đỡ say xe rất tốt (giảm ~85% cảm giác nôn nao).\n" .
-                    "  + **Cảnh báo ghế cửa sổ TẦNG 2:** Ở tầng cao chịu lực ly tâm lắc ngang gấp 2.5 lần và mắt nhìn vật thể lướt nhanh ngang cửa sổ sẽ làm tiền đình xung đột gây say xe nặng hơn nhiều.\n" .
-                    "👉 Em đã đổi sang giường TẦNG 1 sát cửa sổ ({$seatsStr}) trên thẻ chuyến xe bên dưới cho mình rồi nhé!\n\n";
-            }
-            // 3. Say xe thuần túy
-            elseif ($isSayXeQ) {
-                $reply .= "🤢 **TƯ VẤN CHUYÊN BIỆT CHO NGƯỜI SAY XE / TIỀN ĐÌNH KÉM:**\n" .
-                    "Hệ thống AI đã tự động phát sáng và chọn vị trí vàng **giường {$seatsStr} (Tầng 1 - Dãy giữa)**. Đây là 'tâm trọng lực' của xe limousine 34 phòng, trang bị nệm bóng hơi triệt tiêu 98% chấn động đèo dốc, gần cửa gió điều hòa dịu nhẹ, giúp bạn ngủ một giấc êm ái tới nơi mà không hề nôn nao.\n\n";
-            }
-            // 4. Riêng tư thuần túy
-            elseif ($isRiengTuQ) {
-                $reply .= "😴 **TƯ VẤN KHÔNG GIAN RIÊNG TƯ & NGHỈ NGƠI:**\n" .
-                    "Em đã chọn giường **{$seatsStr} (Tầng 2 - Cạnh cửa sổ)**. Tầng 2 được trang bị rèm che riêng tư 100% chống tia UV và chống nhìn trộm, hoàn toàn tách biệt khỏi sàn xe và luồng người đi lại, kèm đèn đọc sách 3000K dịu mắt để bạn nghỉ ngơi thư thái suốt chuyến.\n\n";
-            }
-
-            // 5. Người già / Đau lưng / Khó leo trèo
             if ($isElderlyQ) {
-                $reply .= "👴 **THIẾT KẾ ĐẶC BIỆT CHO NGƯỜI CAO TUỔI / ĐAU CỘT SỐNG:**\n" .
-                    "• Tuyệt đối bố trí **Tầng 1 ngay sát cửa buồng lái ({$seatsStr})**: Khách chỉ cần bước 1 bước là vào giường, sàn phẳng hoàn toàn, không phải leo thang trơn trượt nguy hiểm.\n" .
-                    "• Hệ thống bóng hơi giảm xóc bảo vệ xương khớp và cột sống; Bác tài và Phụ xe sẽ trực tiếp hỗ trợ xách hành lý và dìu người lớn tuổi khi lên xuống các trạm dừng chân.\n\n";
+                $notes[] = "• 👴 **Người cao tuổi:** Bố trí Tầng 1 bước thấp sát cửa, không phải leo thang.";
             }
-
-            // 6. Gia đình có em bé sơ sinh / Trẻ nhỏ
             if ($isBabyQ) {
-                $reply .= "👶 **BẢO ĐẢM AN TOÀN CHO EM BÉ & TRẺ NHỎ:**\n" .
-                    "• AI chọn **giường Tầng 1 an toàn ({$seatsStr})**, loại bỏ hoàn toàn 100% nguy cơ trẻ lăn té ngã từ tầng cao.\n" .
-                    "• Cửa gió điều hòa tại khoang này có nắp xoay điều hướng lên trần, tránh thổi hơi lạnh trực tiếp vào thóp bé gây ho cảm; giường gần lối đi rộng giúp mẹ thuận tiện pha sữa và dỗ dành bé.\n\n";
+                $notes[] = "• 👶 **Em bé đi cùng:** Tầng 1 an toàn tuyệt đối chống rơi ngã, gió điều hòa dịu, tiện pha sữa chăm bé.";
             }
-
-            // 7. Người cao > 1m75 - 1m85 / Chân dài
-            if ($isTallQ) {
-                $reply .= "🦵 **THOẢI MÁI TỐI ĐA CHO HÀNH KHÁCH CAO > 1m75 (CHÂN DÀI):**\n" .
-                    "Các giường chuẩn thường bị giới hạn hộc để chân 1m75 gây gò bó mỏi khớp gối. AI đã ưu tiên chọn **giường vách thoáng [{$seatsStr}]** có chiều dài lọt lòng lên tới 185cm - 190cm, hộc để chân mở rộng giúp bạn duỗi thẳng hoàn toàn bàn chân thoải mái.\n\n";
-            }
-
-            // 8. Cần yên tĩnh / Khó ngủ / Nhạy cảm tiếng ồn
-            if ($isQuietQ) {
-                $reply .= "🌙 **KHOANG THƯƠNG GIA TĨNH LẶNG (CHO NGƯỜI KHÓ NGỦ):**\n" .
-                    "AI đã chọn **giường Tầng 2 khoang giữa ({$seatsStr})**: Cách xa tiếng còi xe và đèn pha đối diện phía trước buồng lái, cách xa tiếng máy gầm rú phía sau đuôi xe, rèm kéo kín cách ly ánh sáng, không có người đi qua lại, mang lại giấc ngủ sâu xuyên đêm.\n\n";
-            }
-
-            // 9. Ngắm cảnh / Panorama
-            if ($isNgamCanhQ && !$isSayXeQ) {
-                $reply .= "📸 **TẦM NHÌN PANORAMA TOÀN CẢNH (DÀNH CHO TÍN ĐỒ DU LỊCH):**\n" .
-                    "Giường **{$seatsStr} (Tầng 2 cạnh cửa sổ lớn)** mang lại tầm nhìn trên cao 180 độ không bị dải phân cách chắn tầm mắt, ngắm trọn vẹn cảnh sắc đèo Hải Vân, vịnh Lăng Cô và bờ biển miền Trung tuyệt đẹp!\n\n";
-            }
-
-            // 10. Phụ nữ mang thai / Người ốm
             if ($isPregnantQ) {
-                $reply .= "🤰 **CHĂM SÓC ĐẶC BIỆT DÀNH CHO THAI PHỤ & NGƯỜI BỆNH:**\n" .
-                    "AI khóa ngay **giường Tầng 1 trọng tâm ({$seatsStr})**: Giảm 99% phản lực dằn xóc từ mặt đường, giữ cơ thể thai phụ luôn ở trạng thái cân bằng tĩnh, ngay cạnh lối thoát hiểm và tủ thuốc y tế dự phòng.\n\n";
+                $notes[] = "• 🤰 **Thai phụ:** Tầng 1 trọng tâm xe êm ái nhất, gần cửa tiện dừng nghỉ.";
             }
-
-            // 11. Mang nhiều hành lý / Đồ giá trị
+            if ($isTallQ) {
+                $notes[] = "• 🦵 **Người cao >1m75:** Khoang dài thoáng chân 185–190cm.";
+            }
+            if ($isQuietQ || $isBusinessQ) {
+                $notes[] = "• 🌙 **Yên tĩnh / Công tác:** Đèn đọc sách dịu mắt, sạc nhanh Type-C 20W, Wifi 5G suốt tuyến.";
+            }
             if ($isLuggageQ) {
-                $reply .= "🧳 **TIỆN LỢI CHO HÀNH LÝ & ĐỒ ĐẮT TIỀN:**\n" .
-                    "Giường **Tầng 1 ({$seatsStr})** có hộc để đồ cá nhân sâu ngay dưới chân, giúp bạn để balo laptop, máy ảnh trong tầm mắt và an toàn tuyệt đối mà không sợ cồng kềnh rơi rớt khi leo trèo.\n\n";
+                $notes[] = "• 🧳 **Hành lý:** Tầng 1 có hộc đồ dưới chân, không cần xách nặng leo thang.";
             }
-
-            // 12. Đi công tác / Làm việc ban đêm
-            if ($isBusinessQ) {
-                $reply .= "💼 **TIỆN NGHI DOANH NHÂN & LÀM VIỆC TẠI CHỖ:**\n" .
-                    "Giường **Tầng 2 ({$seatsStr})** có rèm che kín giúp bạn bật đèn đọc sách làm việc đêm mà không làm chói mắt cabin; trang bị cổng sạc nhanh Type-C 20W và Wifi 5G xuyên suốt hành trình.\n\n";
-            }
-
-            // 13. Sắp xếp cặp đôi / Đi 2 người / Nhóm bạn
             if ($hasPassengerCountQ) {
-                $reply .= "👩‍❤️‍👨 **SẮP XẾP CHỖ NGỒI THÔNG MINH CHO NHIỀU NGƯỜI:**\n" .
-                    "• **Ưu tiên số 1:** AI quét sơ đồ thực tế trong database để chọn cặp giường liền kề cùng tầng còn trống đẹp nhất **[{$seatsStr}]** để các bạn nằm cạnh nhau, thuận tiện trò chuyện và chăm sóc nhau suốt chặng đường.\n" .
-                    "• **Quy tắc dự phòng thông minh:** Nếu chuyến xe đã kín các cặp sát vách, AI sẽ tự động ghép 2 giường đối diện nhau qua lối đi hoặc cùng một trục buồng để các bạn vẫn ở cạnh nhau mà không bị tách rời.\n\n";
+                $notes[] = "• 👥 **Xếp chỗ theo đoàn:** Đã gom cụm giường **[{$seatsStr}]** liền kề cạnh nhau trên sơ đồ.";
             }
 
-            $reply .= "🎁 **TIỆN NGHI MIỄN PHÍ TRÊN TỪNG GIƯỜNG:**\n" .
-                "• Mỗi vị trí đều được tặng 1 chai nước suối tinh khiết, khăn lạnh tiệt trùng.\n" .
-                "• Ổ cắm sạc điện thoại Type-C PD & USB 20W sạc nhanh, TV LED giải trí, chăn đắp kháng khuẩn.\n\n" .
-                "👉 Bạn bấm trực tiếp vào mã ghế [{$seatsStr}] màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' trên thẻ chuyến xe bên dưới để giữ chỗ và nhận mã VietQR cọc 30% ngay nhé! 😊";
+            $adviceBody = implode("\n", array_slice($notes, 0, 4));
+            $reply = "Dạ em đã chọn sẵn vị trí tối ưu **[{$seatsStr}]** trên chuyến **{$firstTrip['route_name']}** ({$firstTrip['time_str']} ngày {$firstTrip['date_str']}):\n\n"
+                . $adviceBody . "\n\n"
+                . "👉 Bạn bấm trực tiếp vào ghế **[{$seatsStr}]** hoặc nút **'⚡ Tự Động Chọn Ghế Này Ngay'** bên dưới để giữ chỗ cọc 30% nhé! 😊";
 
             return [
                 'reply' => $reply,
                 'suggestions' => [
-                    "Đặt chuyến {$firstTrip['time_str']} đi {$destName}",
+                    "Chốt ghế {$seatsStr} cho tôi",
                     "Chính sách cọc 30%",
-                    "Xem tiện nghi xe",
-                    "Đổi chuyến giờ khác"
+                    "Đổi chuyến giờ khác",
+                    "Hotline 1900 6067"
                 ],
                 'trips' => $matchingTrips,
                 'source' => 'ai-seat-matcher'
@@ -1575,7 +1670,7 @@ class AiAssistantController extends Controller
                     "Hệ thống Quản trị chỉ dành riêng cho Ban quản lý và nhân sự kỹ thuật được ủy quyền của Nhà xe Kiến Trúc nhằm đảm bảo an toàn và bảo mật dữ liệu hành trình.\n\n" .
                     "• Nếu bạn là **Khách hàng**: Bạn vui lòng bấm nút **'Đăng Nhập'** ở góc trên thanh menu để đăng nhập tài khoản thành viên thông thường, quản lý vé đã đặt và tích lũy điểm thưởng nhé.\n" .
                     "• Nếu bạn là **Nhân sự nội bộ của Nhà xe**: Vui lòng liên hệ quản trị viên hệ thống hoặc sử dụng tài khoản nghiệp vụ đã được cấp theo đúng quy định nội bộ ạ!",
-                'suggestions' => ['Đăng nhập tài khoản khách', 'Đà Nẵng đi Huế', 'Chính sách cọc 30%', 'Mã giảm giá PRO30']
+                'suggestions' => ['Đăng nhập tài khoản khách', 'Đà Nẵng đi Huế', 'Chính sách cọc 30%', 'Ưu đãi SV SINHVIEN30']
             ];
         }
 
@@ -1679,7 +1774,7 @@ class AiAssistantController extends Controller
         if (preg_match('/(cảm ơn|cam on|thank|thanks|tks|tuyệt vời|tốt quá|ok em|dạ cảm ơn|oke)/u', $lower)) {
             return [
                 'reply' => "Dạ không có chi ạ! Rất vui được hỗ trợ bạn. Chúc bạn có một hành trình thật vui vẻ, an toàn và thoải mái cùng Nhà xe Kiến Trúc Đà Nẵng nhé! ❤️\n\nNếu cần thêm thông tin gì khác, bạn cứ nhắn cho em bất cứ lúc nào nha!",
-                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Quản lý vé của tôi', 'Hotline 1900 6868']
+                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Quản lý vé của tôi', 'Hotline 1900 6067']
             ];
         }
 
@@ -1694,8 +1789,8 @@ class AiAssistantController extends Controller
         // ==================== 8. GIỚI THIỆU NHÀ XE & TRỢ LÝ ====================
         if (preg_match('/(bạn là ai|ban la ai|bạn tên gì|ai tạo ra bạn|nhà xe kiến trúc là gì|giới thiệu về nhà xe)/u', $lower)) {
             return [
-                'reply' => "Dạ em là **Trợ lý Trực Tuyến Thông Minh của Nhà xe Kiến Trúc Đà Nẵng**! 🚌\n\nEm được thiết kế để hỗ trợ bạn hoàn toàn tự động 24/7:\n• Tra cứu lịch trình, giờ chạy và giá vé mọi tuyến đường.\n• Hướng dẫn đặt vé giữ chỗ 100% chỉ với **cọc 30%** linh hoạt.\n• Áp dụng mã ưu đãi Sinh viên giảm 30% (`PRO30`).\n• Hỗ trợ quy trình hủy vé hoàn tiền tự động và quản lý hóa đơn vé điện tử PDF.\n\nNhà xe Kiến Trúc luôn đặt tiêu chí: **Đúng Giờ - Văn Minh - Đẳng Cấp Limousine** lên hàng đầu!",
-                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Mã giảm giá PRO30']
+                'reply' => "Dạ em là **Trợ lý Trực Tuyến Thông Minh của Nhà xe Kiến Trúc Đà Nẵng**! 🚌\n\nEm được thiết kế để hỗ trợ bạn hoàn toàn tự động 24/7:\n• Tra cứu lịch trình, giờ chạy và giá vé mọi tuyến đường.\n• Hướng dẫn đặt vé giữ chỗ 100% chỉ với **cọc 30%** linh hoạt.\n• Áp dụng mã ưu đãi Sinh viên giảm 30% (`SINHVIEN30`).\n• Hỗ trợ quy trình hủy vé hoàn tiền tự động và quản lý hóa đơn vé điện tử PDF.\n\nNhà xe Kiến Trúc luôn đặt tiêu chí: **Đúng Giờ - Văn Minh - Đẳng Cấp Limousine** lên hàng đầu!",
+                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Ưu đãi SV SINHVIEN30']
             ];
         }
 
@@ -1704,13 +1799,13 @@ class AiAssistantController extends Controller
             return [
                 'reply' => "🚌 **DANH SÁCH CÁC TUYẾN XE & BẢNG GIÁ NIÊM YẾT NHÀ XE KIẾN TRÚC:**\n\n" .
                     "Toàn bộ giá vé đã bao gồm bảo hiểm hành khách, nước uống, khăn lạnh và tiện ích Limousine cao cấp:\n\n" .
-                    "1. 🛣️ **Đà Nẵng ⇄ Thừa Thiên Huế:** **150.000đ/vé** (Cọc 30% chỉ: **45.000đ** | SV mã `PRO30`: **105.000đ**)\n" .
-                    "2. 🛣️ **Đà Nẵng ⇄ Quảng Trị (Đông Hà):** **200.000đ/vé** (Cọc 30% chỉ: **60.000đ** | SV mã `PRO30`: **140.000đ**)\n" .
-                    "3. 🛣️ **Đà Nẵng ⇄ Quảng Bình (Đồng Hới):** **280.000đ/vé** (Cọc 30% chỉ: **84.000đ** | SV mã `PRO30`: **196.000đ**)\n" .
-                    "4. 🛣️ **Đà Nẵng ⇄ Quy Nhơn (Bình Định):** **360.000đ/vé** (Cọc 30% chỉ: **108.000đ** | SV mã `PRO30`: **252.000đ**)\n" .
-                    "5. 🛣️ **Đà Nẵng ⇄ Buôn Ma Thuột (Đắk Lắk):** **420.000đ/vé** (Cọc 30% chỉ: **126.000đ** | SV mã `PRO30`: **294.000đ**)\n\n" .
+                    "1. 🛣️ **Đà Nẵng ⇄ Thừa Thiên Huế:** **150.000đ/vé** (Cọc 30% chỉ: **45.000đ** | SV mã `SINHVIEN30`: **105.000đ**)\n" .
+                    "2. 🛣️ **Đà Nẵng ⇄ Quảng Trị (Đông Hà):** **200.000đ/vé** (Cọc 30% chỉ: **60.000đ** | SV mã `SINHVIEN30`: **140.000đ**)\n" .
+                    "3. 🛣️ **Đà Nẵng ⇄ Quảng Bình (Đồng Hới):** **280.000đ/vé** (Cọc 30% chỉ: **84.000đ** | SV mã `SINHVIEN30`: **196.000đ**)\n" .
+                    "4. 🛣️ **Đà Nẵng ⇄ Quy Nhơn (Bình Định):** **360.000đ/vé** (Cọc 30% chỉ: **108.000đ** | SV mã `SINHVIEN30`: **252.000đ**)\n" .
+                    "5. 🛣️ **Đà Nẵng ⇄ Buôn Ma Thuột (Đắk Lắk):** **420.000đ/vé** (Cọc 30% chỉ: **126.000đ** | SV mã `SINHVIEN30`: **294.000đ**)\n\n" .
                     "💡 **Điểm đặc biệt:** Quý khách chỉ cần **cọc trước 30%**, số tiền 70% còn lại gửi bác tài khi lên xe rất tiện lợi!",
-                'suggestions' => ['Đặt vé đi Huế', 'Đặt vé đi Quy Nhơn', 'Chính sách cọc 30%', 'Mã giảm giá PRO30']
+                'suggestions' => ['Đặt vé đi Huế', 'Đặt vé đi Quy Nhơn', 'Chính sách cọc 30%', 'Ưu đãi SV SINHVIEN30']
             ];
         }
 
@@ -1733,7 +1828,7 @@ class AiAssistantController extends Controller
             return [
                 'reply' => "Dạ **không được** bạn nhé! 🚫\n\nQuy chế của Nhà xe Kiến Trúc quy định rất nghiêm ngặt về chương trình ưu đãi học sinh - sinh viên nhằm đảm bảo tính công bằng:\n\n" .
                     "1. 👤 **Tài khoản chính chủ:** Tài khoản sinh viên được liên kết với số điện thoại và thông tin cá nhân của chính bạn sinh viên đó.\n" .
-                    "2. 🪪 **Bắt buộc đối soát thực tế khi lên xe:** Dù bạn có đăng nhập được tài khoản hay áp mã `PRO30` / `SINHVIEN`, khi lên xe Bác tài và Phụ xe **bắt buộc kiểm tra Thẻ sinh viên chính chủ còn hạn** (hoặc ứng dụng VNeID xác thực thông tin học sinh - sinh viên).\n" .
+                    "2. 🪪 **Bắt buộc đối soát thực tế khi lên xe:** Dù bạn có đăng nhập được tài khoản hay áp mã `SINHVIEN30` / `SINHVIEN`, khi lên xe Bác tài và Phụ xe **bắt buộc kiểm tra Thẻ sinh viên chính chủ còn hạn** (hoặc ứng dụng VNeID xác thực thông tin học sinh - sinh viên).\n" .
                     "3. ⚠️ **Xử lý vi phạm:** Nếu không xuất trình được thẻ sinh viên chính chủ trùng khớp, nhà xe sẽ hủy ưu đãi và yêu cầu phụ thu 100% phần chênh lệch giá vé gốc.\n\n" .
                     "👉 **Gợi ý:** Bạn hoàn toàn có thể đăng ký một **tài khoản thành viên thông thường** (hoàn toàn miễn phí) để được tích điểm thưởng loyalty, đổi vé miễn phí và nhận các chương trình khuyến mãi định kỳ của nhà xe nhé!",
                 'suggestions' => ['Đăng ký tài khoản thường', 'Bảng giá vé các tuyến', 'Chính sách cọc 30%', 'Đà Nẵng đi Huế']
@@ -1759,22 +1854,22 @@ class AiAssistantController extends Controller
                 'reply' => "Dạ quy định vận chuyển thú cưng tại Nhà xe Kiến Trúc như sau ạ: 🐾\n\n" .
                     "• 🚫 **Trên khoang giường nằm:** Hoàn toàn **KHÔNG ĐƯỢC** mang chó, mèo hoặc bất kỳ vật nuôi nào lên khoang hành khách (nhằm đảm bảo không gian yên tĩnh, vệ sinh và phòng tránh dị ứng lông thú cho các hành khách khác).\n" .
                     "• 📦 **Dưới khoang hành lý chuyên dụng:** Nhà xe chỉ nhận chở thú cưng nhỏ được **nhốt an toàn trong lồng kín, có khay vệ sinh và lỗ thông gió**, kèm giấy chứng nhận tiêm phòng dại còn hiệu lực.\n\n" .
-                    "Quý khách vui lòng liên hệ trước qua hotline **1900 8886** khi đặt vé để nhà xe bố trí vị trí khoang hầm thông thoáng nhất cho bé cưng nhé!",
-                'suggestions' => ['Hotline 1900 8886', 'Quy định hành lý 20kg', 'Đà Nẵng đi Huế', 'Chính sách cọc 30%']
+                    "Quý khách vui lòng liên hệ trước qua hotline **1900 6067** khi đặt vé để nhà xe bố trí vị trí khoang hầm thông thoáng nhất cho bé cưng nhé!",
+                'suggestions' => ['Hotline 1900 6067', 'Quy định hành lý 20kg', 'Đà Nẵng đi Huế', 'Chính sách cọc 30%']
             ];
         }
 
         // ==================== 11.3. QUÊN ĐỒ, THẤT LẠC HÀNH LÝ TRÊN XE ====================
         if (preg_match('/(quên đồ|để quên|rơi đồ|mất đồ|thất lạc|bỏ quên|quên điện thoại|quên ví|quên balo|quên hành lý|rơi ví|rơi điện thoại)/u', $lower)) {
             return [
-                'reply' => "Dạ nếu bạn vừa để quên đồ đạc hoặc hành lý trên xe, bạn hãy **bình tĩnh và gọi ngay hotline khẩn cấp: 1900 8886** (hoặc số điện thoại của Bác tài ghi trên vé/tin nhắn) nhé! 📞\n\n" .
+                'reply' => "Dạ nếu bạn vừa để quên đồ đạc hoặc hành lý trên xe, bạn hãy **bình tĩnh và gọi ngay hotline khẩn cấp: 1900 6067** (hoặc số điện thoại của Bác tài ghi trên vé/tin nhắn) nhé! 📞\n\n" .
                     "Bạn vui lòng cung cấp nhanh các thông tin sau:\n" .
                     "1. 🎫 **Mã vé (#KT-...)** hoặc Số điện thoại đặt vé.\n" .
                     "2. 🚌 **Tuyến xe và giờ khởi hành** bạn vừa đi.\n" .
                     "3. 💺 **Số giường và vị trí** bạn nghi ngờ để quên đồ.\n" .
                     "4. 📦 **Đặc điểm nhận dạng món đồ** (màu sắc, loại đồ, túi xách...).\n\n" .
                     "Bác tài và Phụ xe sẽ kiểm tra ngay lập tức tại vị trí giường nằm và bảo quản cẩn thận để gửi lại bạn tại Văn phòng bến xe gần nhất ạ!",
-                'suggestions' => ['Hotline 1900 8886', 'Xem vé của tôi', 'Văn phòng nhà xe', 'Chính sách cọc 30%']
+                'suggestions' => ['Hotline 1900 6067', 'Xem vé của tôi', 'Văn phòng nhà xe', 'Chính sách cọc 30%']
             ];
         }
 
@@ -1797,7 +1892,7 @@ class AiAssistantController extends Controller
                     "• 📍 **Phạm vi đón trả tại Đà Nẵng:** Các quận Hải Châu, Thanh Khê, Cẩm Lệ, Sơn Trà, Ngũ Hành Sơn, Liên Chiểu (trong bán kính 7km tính từ bến xe và văn phòng). Bác tài xe trung chuyển sẽ gọi cho bạn trước 30 - 45 phút giờ xe chạy.\n" .
                     "• 🛣️ **Đón trả dọc đường Quốc lộ 1A:** Xe có đón/trả tại các điểm dừng cố định trên trục QL1A (như Ngã ba Huế, Trạm thu phí, các nút giao lớn) nếu bạn ghi chú điểm hẹn trước khi đặt vé.\n" .
                     "• 🏁 **Tại tỉnh đến (Huế, Quảng Trị, Quảng Bình, Quy Nhơn, Buôn Ma Thuột):** Xe trả khách tại Bến xe trung tâm tỉnh và dọc theo tuyến đường chính vào thành phố ạ!",
-                'suggestions' => ['Hotline 1900 8886', 'Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%']
+                'suggestions' => ['Hotline 1900 6067', 'Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%']
             ];
         }
 
@@ -1844,8 +1939,8 @@ class AiAssistantController extends Controller
                     "• 💳 **Phương thức hoàn tiền:** Tiền hoàn sẽ được chuyển khoản trực tiếp về số tài khoản ngân hàng bạn đã cung cấp khi gửi yêu cầu hủy vé.\n" .
                     "• ⏳ **Thời gian nhận tiền:** Trong vòng **24h - 48h làm việc** (hệ thống kế toán sẽ kiểm tra đối soát và giải ngân tự động).\n" .
                     "• 📄 **Hóa đơn hoàn tiền:** Bạn sẽ nhận được file Hóa đơn hoàn tiền PDF có mã tham chiếu để tiện kiểm tra với ngân hàng.\n\n" .
-                    "Nếu sau 48h bạn chưa nhận được tiền hoàn, bạn có thể gọi hotline **1900 8886** để kế toán hỗ trợ kiểm tra lệnh chuyển tiền ngay lập tức nhé!",
-                'suggestions' => ['Vào Quản Lý Vé', 'Hotline 1900 8886', 'Chính sách cọc 30%', 'Đà Nẵng đi Huế']
+                    "Nếu sau 48h bạn chưa nhận được tiền hoàn, bạn có thể gọi hotline **1900 6067** để kế toán hỗ trợ kiểm tra lệnh chuyển tiền ngay lập tức nhé!",
+                'suggestions' => ['Vào Quản Lý Vé', 'Hotline 1900 6067', 'Chính sách cọc 30%', 'Đà Nẵng đi Huế']
             ];
         }
 
@@ -1878,11 +1973,11 @@ class AiAssistantController extends Controller
             ];
         }
 
-        // ==================== 12.1. ƯU ĐÃI SINH VIÊN (KHI KHÁCH HỎI CỤ THỂ VỀ SINH VIÊN / PRO30) ====================
+        // ==================== 12.1. ƯU ĐÃI SINH VIÊN (KHI KHÁCH HỎI CỤ THỂ VỀ SINH VIÊN / SINHVIEN30) ====================
         if (preg_match('/(sinh viên|học sinh|sinh vien|hoc sinh|pro30|sinhvien|giảm 30%|giam 30%)/ui', $lower)) {
             return [
-                'reply' => "🎓 **Ưu đãi Học sinh - Sinh viên giảm 30% (`PRO30`):**\n\n" .
-                    "Nhà xe Kiến Trúc giảm trực tiếp 30% cho sinh viên/học sinh trên mọi tuyến xe (Huế chỉ 105k, Quảng Trị chỉ 140k, Quy Nhơn chỉ 252k). Bạn nhập mã `PRO30` khi xác nhận đặt vé và xuất trình thẻ SV khi lên xe nhé!",
+                'reply' => "🎓 **Ưu đãi Học sinh - Sinh viên giảm 30% (`SINHVIEN30`):**\n\n" .
+                    "Nhà xe Kiến Trúc giảm trực tiếp 30% cho sinh viên/học sinh trên mọi tuyến xe (Huế chỉ 105k, Quảng Trị chỉ 140k, Quy Nhơn chỉ 252k). Bạn nhập mã `SINHVIEN30` (hoặc `SINHVIEN0DONG` vé 0đ lần đầu nếu đủ điều kiện) khi xác nhận đặt vé và xuất trình thẻ SV / email `.edu.vn` khi lên xe nhé!",
                 'suggestions' => ['Tôi muốn đặt xe', 'Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Chính sách cọc 30%']
             ];
         }
@@ -1895,9 +1990,9 @@ class AiAssistantController extends Controller
                 return [
                     'reply' => "Dạ em chào bạn **{$user->name}**! Hiện tài khoản của bạn đang ở hạng **{$tierStr}** ({$pts} điểm tích lũy).\n\n" .
                         "Hôm nay nhà xe đang có các ưu đãi dành cho bạn:\n" .
-                        "• 🎁 **Mã `CHAOBAN`**: Giảm 20.000đ khi đặt vé.\n" .
+                        "• 🎁 **Mã `CHAOBAOMOI`**: Giảm giá dành cho thành viên mới khi đặt vé.\n" .
                         "• 💎 **Tích điểm hoàn tiền 5%**: Mỗi chuyến đi đều được tự động cộng 5% điểm thưởng đổi vé miễn phí.\n" .
-                        "• 🎓 *(Nếu bạn có thẻ Học sinh/Sinh viên, bạn có thể áp dụng mã **`PRO30`** để được giảm 30% giá vé nhé!).*\n\n" .
+                        "• 🎓 *(Nếu bạn có thẻ Học sinh/Sinh viên, bạn có thể áp dụng mã **`SINHVIEN30`** để được giảm 30% hoặc **`SINHVIEN0DONG`** vé 0đ lần đầu nhé!).*\n\n" .
                         "Bạn đang muốn đặt chuyến xe đi đâu để em hỗ trợ áp mã giảm giá ngay ạ? 😊",
                     'suggestions' => ['Tôi muốn đặt xe', 'Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Xem điểm tích lũy']
                 ];
@@ -1905,9 +2000,9 @@ class AiAssistantController extends Controller
 
             return [
                 'reply' => "Dạ hôm nay Nhà xe Kiến Trúc đang có các mã ưu đãi hấp dẫn dành cho bạn ạ:\n\n" .
-                    "• 🎁 **Mã `CHAOBAN`**: Giảm ngay 20.000đ khi đặt vé.\n" .
+                    "• 🎁 **Mã `CHAOBAOMOI`**: Ưu đãi dành cho thành viên mới khi đặt vé.\n" .
                     "• 💳 **Tích điểm hoàn tiền 5%**: Đăng ký/Đăng nhập thành viên để được tích lũy 5% mỗi chuyến đi đổi vé miễn phí.\n" .
-                    "• 🎓 *(Nếu bạn là Học sinh - Sinh viên, bạn có thể dùng thêm mã **`PRO30`** để được giảm ngay 30% nhé!).*\n\n" .
+                    "• 🎓 *(Nếu bạn là Học sinh - Sinh viên, bạn có thể dùng thêm mã **`SINHVIEN30`** để được giảm ngay 30% nhé!).*\n\n" .
                     "Bạn đang cần đặt chuyến xe đi đâu để em áp mã ưu đãi và giữ chỗ ngay cho bạn ạ? 😊",
                 'suggestions' => ['Tôi muốn đặt xe', 'Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Chính sách cọc 30%']
             ];
@@ -1991,7 +2086,7 @@ class AiAssistantController extends Controller
                     "  - **Quảng Bình:** Bến xe Đồng Hới / Trạm ngã ba Lệ Thủy.\n" .
                     "  - **Quy Nhơn:** Bến xe Trung tâm Quy Nhơn.\n" .
                     "  - **Đắk Lắk:** Bến xe Liên tỉnh Buôn Ma Thuột.",
-                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Hotline 1900 6868', 'Chính sách cọc 30%']
+                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Hotline 1900 6067', 'Chính sách cọc 30%']
             ];
         }
 
@@ -2018,7 +2113,7 @@ class AiAssistantController extends Controller
                     "2. 💺 **Bước 2 - Chọn chỗ trên sơ đồ 2 tầng:** Bấm **'Chọn Chuyến'** để xem sơ đồ xe trực quan. Quý khách có thể tự do bấm chọn giường tầng 1 (A1 - A6: êm ái, thích hợp người lớn tuổi hoặc say xe) hoặc tầng 2 (B1 - B6: thoáng mát, ngắm cảnh đẹp).\n" .
                     "3. 💳 **Bước 3 - Thanh toán cọc 30%:** Nhập Họ tên, Số điện thoại và quét mã VietQR tự động. Bạn chỉ cần cọc trước **30% giá vé** là vị trí giường đã được khóa 100%!\n\n" .
                     "Vé điện tử kèm mã QR Check-in sẽ được hiển thị ngay tức thì và tự động tải file hóa đơn PDF về máy.",
-                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Mã giảm giá PRO30']
+                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Ưu đãi SV SINHVIEN30']
             ];
         }
 
@@ -2026,12 +2121,12 @@ class AiAssistantController extends Controller
         if (preg_match('/(hotline|tổng đài|số điện thoại|sdt|liên hệ|gặp nhân viên|tư vấn viên|quên đồ|thất lạc|khiếu nại)/u', $lower)) {
             return [
                 'reply' => "📞 **THÔNG TIN LIÊN HỆ & TỔNG ĐÀI HỖ TRỢ 24/7:**\n\n" .
-                    "• **Tổng đài đặt vé & hỗ trợ hành khách:** **1900 6868** hoặc **0905.123.456**\n" .
-                    "• **Hỗ trợ tìm hành lý / Quên đồ trên xe:** Quý khách gọi ngay hotline **0905.123.456**, đọc mã vé hoặc biển số xe để nhân viên liên hệ tài xế kiểm tra khoang xe ngay lập tức.\n" .
+                    "• **Tổng đài đặt vé & hỗ trợ hành khách:** **1900 6067**\n" .
+                    "• **Hỗ trợ tìm hành lý / Quên đồ trên xe:** Quý khách gọi ngay hotline **1900 6067**, đọc mã vé hoặc biển số xe để nhân viên liên hệ tài xế kiểm tra khoang xe ngay lập tức.\n" .
                     "• **Văn phòng chính:** 566 Núi Thành, P. Hòa Cường Nam, Q. Hải Châu, TP. Đà Nẵng\n" .
                     "• **Email hỗ trợ:** support@nhaxekientruc.vn\n\n" .
                     "Đội ngũ nhân viên và các bác tài luôn sẵn sàng phục vụ quý khách chu đáo nhất!",
-                'suggestions' => ['Đà Nẵng đi Huế', 'Chính sách cọc 30%', 'Mã giảm giá PRO30', 'Hướng dẫn đặt vé']
+                'suggestions' => ['Đà Nẵng đi Huế', 'Chính sách cọc 30%', 'Ưu đãi SV SINHVIEN30', 'Hướng dẫn đặt vé']
             ];
         }
 
@@ -2043,7 +2138,7 @@ class AiAssistantController extends Controller
                     "• Tuyệt đối **không phóng nhanh vượt ẩu, không bắt khách dọc đường, không chở quá số người quy định**.\n" .
                     "• Thái độ phục vụ lịch sự, thân thiện, chu đáo, hỗ trợ bốc xếp hành lý tận tình cho hành khách.\n" .
                     "• Xe được kiểm tra kỹ thuật định kỳ trước mỗi chuyến xuất bến để đảm bảo an toàn tuyệt đối.",
-                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Hotline 1900 6868']
+                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Hotline 1900 6067']
             ];
         }
 
@@ -2056,7 +2151,7 @@ class AiAssistantController extends Controller
                 'reply' => "Dạ{$greetingUser}, về giá vé và chi phí di chuyển tại Nhà xe Kiến Trúc Đà Nẵng:\n\n" .
                     "• Giá vé các tuyến dao động từ **150.000đ - 420.000đ** tùy theo chặng đường.\n" .
                     "• Bạn chỉ cần thanh toán **đặt cọc 30%** (chỉ từ 45.000đ) để giữ chỗ chắc chắn 100%.\n" .
-                    "• Sinh viên được giảm **30%** khi áp mã `PRO30`.\n\n" .
+                    "• Sinh viên được giảm **30%** khi áp mã `SINHVIEN30`.\n\n" .
                     "Bạn đang cần kiểm tra giá vé cho chặng đường cụ thể nào ạ?",
                 'suggestions' => ['Đà Nẵng đi Huế (150k)', 'Đà Nẵng đi Quảng Trị (200k)', 'Đà Nẵng đi Quy Nhơn (360k)', 'Chính sách cọc 30%']
             ];
@@ -2102,7 +2197,17 @@ class AiAssistantController extends Controller
             ],
         ];
 
-        // Tuyến ngoại mạng (chưa khai thác)
+        // Hỗ trợ các điểm dừng dọc QL1A thuộc phạm vi tuyến Quy Nhơn / Buôn Ma Thuột (Quảng Ngãi)
+        if (str_contains($lower, 'quảng ngãi') || str_contains($lower, 'quang ngai')) {
+            return [
+                'reply' => "Dạ tuyến **Đà Nẵng ⇄ Quy Nhơn** và **Đà Nẵng ⇄ Buôn Ma Thuột** chạy dọc trục Quốc lộ 1A có đi qua địa phận **Quảng Ngãi** ạ! 🚌\n\n"
+                    . "• Nhà xe nhận đón/trả khách tại các điểm cố định dọc Quốc lộ 1A (khu vực Ngã ba Trà Bồng, TP. Quảng Ngãi, Đức Phổ) nếu quý khách đặt vé tuyến Đà Nẵng ⇄ Quy Nhơn và ghi chú điểm đón/trả.\n"
+                    . "• Bạn vui lòng chọn tuyến **Đà Nẵng ⇄ Quy Nhơn** hoặc gọi tổng đài **1900 6067** để được xếp điểm dừng chính xác nhé!",
+                'suggestions' => ['Đà Nẵng đi Quy Nhơn', 'Hotline 1900 6067', 'Chính sách cọc 30%'],
+            ];
+        }
+
+        // Tuyến ngoại mạng thực sự (chưa khai thác)
         $unsupportedExternal = [
             'hà nội' => 'Hà Nội',
             'ha noi' => 'Hà Nội',
@@ -2121,8 +2226,7 @@ class AiAssistantController extends Controller
             'vũng tàu' => 'Vũng Tàu',
             'nghệ an' => 'Nghệ An',
             'thanh hóa' => 'Thanh Hóa',
-            'quảng ngãi' => 'Quảng Ngãi',
-            'phú yên' => 'Phú Yên'
+            'phú yên' => 'Phú Yên',
         ];
 
         // 1. Kiểm tra nếu có hỏi đến các tỉnh ngoài mạng lưới
@@ -2137,7 +2241,7 @@ class AiAssistantController extends Controller
                         "4. 🛣️ **Đà Nẵng ⇄ Quy Nhơn (Bình Định):** 360.000đ (~6 tiếng)\n" .
                         "5. 🛣️ **Đà Nẵng ⇄ Buôn Ma Thuột (Đắk Lắk):** 420.000đ (~10 tiếng)\n\n" .
                         "Bạn có muốn tham khảo lịch trình và giá vé của một trong các tuyến trên không ạ?",
-                    'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Mã giảm giá PRO30']
+                    'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Ưu đãi SV SINHVIEN30']
                 ];
             }
         }
@@ -2221,85 +2325,73 @@ class AiAssistantController extends Controller
     }
 
     /**
-     * Tạo thông tin chi tiết đầy đủ cho một tuyến xe trực tiếp kết nối với Đà Nẵng.
+     * Tạo thông tin chi tiết đầy đủ cho một tuyến xe kết nối với Đà Nẵng (đọc giá & giờ chạy THỰC TẾ từ DB trips).
      */
     private function buildDirectRouteDetail(string $code, string $displayDirection): array
     {
-        $info = match ($code) {
-            'hue' => [
-                'name' => 'Thừa Thiên Huế',
-                'distance' => '100km',
-                'time' => 'Khoảng 2 giờ (qua hầm đường bộ Hải Vân)',
-                'hours' => '06:00, 06:30, 08:00, 08:30, 09:30, 11:00, 14:00, 14:30',
-                'price' => '150.000đ',
-                'deposit' => '45.000đ (30%)',
-                'student_price' => '105.000đ',
-                'bus' => 'Thaco Mobihome VIP & Limousine 22 Phòng Cung Điện'
-            ],
-            'quang_tri' => [
-                'name' => 'Quảng Trị (Đông Hà)',
-                'distance' => '165km',
-                'time' => 'Khoảng 3.5 giờ',
-                'hours' => '07:00, 07:15, 08:30, 09:00, 11:00, 15:30, 18:00, 20:00',
-                'price' => '200.000đ',
-                'deposit' => '60.000đ (30%)',
-                'student_price' => '140.000đ',
-                'bus' => 'Tracomeco Limousine 22 Phòng Cung Điện VIP'
-            ],
-            'quang_binh' => [
-                'name' => 'Quảng Bình (Đồng Hới)',
-                'distance' => '270km',
-                'time' => 'Khoảng 5 giờ',
-                'hours' => '06:00, 06:30, 07:00, 07:30, 08:00, 08:30, 19:30, 20:00',
-                'price' => '280.000đ',
-                'deposit' => '84.000đ (30%)',
-                'student_price' => '196.000đ',
-                'bus' => 'Limousine 34 Phòng Nằm VIP & Mobihome'
-            ],
-            'quy_nhon' => [
-                'name' => 'Quy Nhơn (Bình Định)',
-                'distance' => '315km',
-                'time' => 'Khoảng 6 giờ',
-                'hours' => '06:00, 07:30, 08:00, 09:30 (Sáng) & 15:30, 18:00, 20:00, 22:45 (Xe đêm)',
-                'price' => '360.000đ',
-                'deposit' => '108.000đ (30%)',
-                'student_price' => '252.000đ',
-                'bus' => 'Limousine VIP 22 Phòng Cung Điện & Giường nằm êm ái'
-            ],
-            'dak_lak' => [
-                'name' => 'Buôn Ma Thuột (Đắk Lắk)',
-                'distance' => '480km',
-                'time' => 'Khoảng 10 giờ (xe chạy đêm êm ái)',
-                'hours' => '06:00, 07:30, 08:00, 08:30 (Sáng) & 19:00, 20:00, 20:30, 23:30 (Xe đêm VIP)',
-                'price' => '420.000đ',
-                'deposit' => '126.000đ (30%)',
-                'student_price' => '294.000đ',
-                'bus' => 'Mobihome VIP 34 Phòng & Limousine Hạng Thương Gia'
-            ],
-            default => null
+        $meta = match ($code) {
+            'hue'        => ['name' => 'Thừa Thiên Huế',          'keyword' => 'Huế',           'fallback_price' => 150000, 'bus' => 'Thaco Mobihome VIP & Limousine 22 Phòng'],
+            'quang_tri'  => ['name' => 'Quảng Trị (Đông Hà)',     'keyword' => 'Quảng Trị',     'fallback_price' => 200000, 'bus' => 'Tracomeco Limousine 22 Phòng Cung Điện VIP'],
+            'quang_binh' => ['name' => 'Quảng Bình (Đồng Hới)',   'keyword' => 'Quảng Bình',    'fallback_price' => 280000, 'bus' => 'Limousine 34 Phòng Nằm VIP & Mobihome'],
+            'quy_nhon'   => ['name' => 'Quy Nhơn (Bình Định)',    'keyword' => 'Quy Nhơn',      'fallback_price' => 360000, 'bus' => 'Limousine VIP 22 Phòng Cung Điện'],
+            'dak_lak'    => ['name' => 'Buôn Ma Thuột (Đắk Lắk)', 'keyword' => 'Buôn Ma Thuột', 'fallback_price' => 420000, 'bus' => 'Mobihome VIP 34 Phòng & Limousine Thương Gia'],
+            default      => null,
         };
 
-        if (!$info) {
+        if (!$meta) {
             return [
                 'reply' => "Dạ bạn có thể tra cứu lịch trình các chuyến xe trực tiếp tại thanh tìm kiếm trên trang chủ nhé!",
                 'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%']
             ];
         }
 
+        $isReverse = !str_starts_with($displayDirection, 'Đà Nẵng');
+        $route = Route::where(function ($q) use ($meta, $isReverse) {
+            if ($isReverse) {
+                $q->where('origin', 'like', "%{$meta['keyword']}%")->where('destination', 'like', '%Đà Nẵng%');
+            } else {
+                $q->where('origin', 'like', '%Đà Nẵng%')->where('destination', 'like', "%{$meta['keyword']}%");
+            }
+        })->first();
+
+        $liveTrips = $route
+            ? Trip::where('route_id', $route->id)
+                ->whereDate('departure_time', '>=', Carbon::today('Asia/Ho_Chi_Minh'))
+                ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING'])
+                ->orderBy('departure_time', 'asc')
+                ->take(12)
+                ->get()
+            : collect();
+
+        $hoursList = $liveTrips->isNotEmpty()
+            ? $liveTrips->map(fn($t) => Carbon::parse($t->departure_time)->format('H:i'))->unique()->values()->implode(', ')
+            : 'Đang cập nhật lịch xuất bến hôm nay';
+
+        $f1Price = $liveTrips->isNotEmpty()
+            ? (float) ($liveTrips->min('floor1_price') ?: $liveTrips->min('base_price') ?: $meta['fallback_price'])
+            : (float) $meta['fallback_price'];
+        $f2Price = $liveTrips->isNotEmpty()
+            ? (float) ($liveTrips->min('floor2_price') ?: max(50000, $f1Price - 10000))
+            : max(50000, $f1Price - 10000);
+
+        $depositF1 = number_format(round($f1Price * 0.3), 0, ',', '.') . 'đ';
+        $studentF1 = number_format(round($f1Price * 0.7), 0, ',', '.') . 'đ';
+        $distance = $route?->distance_km ? "{$route->distance_km}km" : 'Liên tỉnh';
+        $duration = $route?->estimated_hours ? "Khoảng {$route->estimated_hours} giờ" : 'Theo lộ trình';
+
         return [
-            'reply' => "🚌 **THÔNG TIN CHI TIẾT TUYẾN {$displayDirection}:**\n\n" .
-                "• **Cự ly di chuyển:** {$info['distance']} ({$info['time']})\n" .
-                "• **Các khung giờ xuất bến:** **{$info['hours']}**\n" .
-                "• **Giá vé niêm yết:** **{$info['price']}/vé**\n" .
-                "• **Đặt cọc giữ chỗ 30%:** Chỉ **{$info['deposit']}** (khóa giường 100%, 70% còn lại thanh toán khi lên xe)\n" .
-                "• **Ưu đãi Sinh viên (-30% mã `PRO30`):** Chỉ còn **{$info['student_price']}**\n" .
-                "• **Dòng xe & Tiện ích:** {$info['bus']} (Wifi 5G, cổng sạc Type-C, ghế massage, chăn gối khử khuẩn, nước suối miễn phí)\n\n" .
-                "👉 Quý khách có thể bấm nút **'Tìm kiếm xe'** trên trang chủ để xem sơ đồ 2 tầng và chọn vị trí giường nằm yêu thích nhé!",
+            'reply' => "🚌 **THÔNG TIN TUYẾN {$displayDirection} (DỮ LIỆU TRỰC TIẾP):**\n\n" .
+                "• **Cự ly & Thời gian:** {$distance} ({$duration})\n" .
+                "• **Giờ xuất bến đang mở bán:** **{$hoursList}**\n" .
+                "• **Giá vé niêm yết:** Tầng 1: **" . number_format($f1Price, 0, ',', '.') . "đ** • Tầng 2: **" . number_format($f2Price, 0, ',', '.') . "đ**\n" .
+                "• **Đặt cọc giữ chỗ 30%:** Chỉ từ **{$depositF1}** (70% còn lại thanh toán khi lên xe)\n" .
+                "• **Ưu đãi Sinh viên (-30% mã `SINHVIEN30`):** Chỉ còn **{$studentF1}**\n" .
+                "• **Dòng xe:** {$meta['bus']} (Wifi 5G, sạc Type-C, nước suối & khăn lạnh miễn phí).",
             'suggestions' => [
-                "Đặt vé {$info['name']}",
+                "Đặt vé {$meta['name']}",
                 'Chính sách cọc 30%',
-                'Mã giảm giá PRO30',
-                'Xem tuyến khác'
+                'Ưu đãi sinh viên SINHVIEN30',
+                'Hotline 1900 6067'
             ]
         ];
     }
@@ -2395,26 +2487,23 @@ class AiAssistantController extends Controller
     }
 
     /**
-     * Gọi Gemini API nếu có cấu hình Google API Studio Key hợp lệ
-     * Hỗ trợ đa lượt đàm thoại (multi-turn context), tự động dự phòng đa model (gemini-3.1-flash-lite, gemini-3-flash-preview)
+     * Gọi Gemini API nếu có cấu hình Google API Studio Key hợp lệ.
+     * Hỗ trợ Function Calling (Tools), đa lượt đàm thoại (-24 turns), tri thức nhà xe & dự phòng đa model chuẩn Google API.
      */
     private function callGeminiApi(string $message, $user, array $context, string $apiKey, array $matchingTrips = [], array $history = [], array $memory = []): ?array
     {
         try {
+            $knowledge = config('bus_knowledge', []);
+            $hotline = $knowledge['brand']['hotline'] ?? '1900 6067';
+
             $userDesc = $user
-                ? "Khách hàng tên {$user->name}, SĐT {$user->phone}, hạng {$user->loyalty_tier}, tích lũy {$user->loyalty_points} điểm."
+                ? "Khách hàng đã đăng nhập: {$user->name}, SĐT: " . ($user->phone ?: 'chưa có') . ", Email: {$user->email}, SV: " . (!empty($user->is_student) ? 'Có (ưu đãi SINHVIEN30 giảm 30%)' : 'Không') . ", hạng {$user->loyalty_tier}, {$user->loyalty_points} điểm."
                 : "Khách hàng là khách vãng lai chưa đăng nhập.";
 
-            $now = Carbon::now();
-            $tomorrow = Carbon::tomorrow();
-            $thuVN = match ($now->dayOfWeek) {
-                0 => 'Chủ Nhật', 1 => 'Thứ Hai', 2 => 'Thứ Ba', 3 => 'Thứ Tư', 4 => 'Thứ Năm', 5 => 'Thứ Sáu', 6 => 'Thứ Bảy', default => 'Hôm nay'
-            };
-            $thuMaiVN = match ($tomorrow->dayOfWeek) {
-                0 => 'Chủ Nhật', 1 => 'Thứ Hai', 2 => 'Thứ Ba', 3 => 'Thứ Tư', 4 => 'Thứ Năm', 5 => 'Thứ Sáu', 6 => 'Thứ Bảy', default => 'Ngày mai'
-            };
-
-            $timeContext = "THỜI GIAN THỰC TẾ: Hôm nay là {$thuVN}, ngày " . $now->format('d/m/Y') . " (giờ Việt Nam). Ngày mai là {$thuMaiVN}, ngày " . $tomorrow->format('d/m/Y') . ".";
+            $now = Carbon::now('Asia/Ho_Chi_Minh');
+            $tomorrow = $now->copy()->addDay();
+            $thuMap = [0 => 'Chủ Nhật', 1 => 'Thứ Hai', 2 => 'Thứ Ba', 3 => 'Thứ Tư', 4 => 'Thứ Năm', 5 => 'Thứ Sáu', 6 => 'Thứ Bảy'];
+            $timeContext = "Hôm nay là {$thuMap[$now->dayOfWeek]} ngày {$now->format('d/m/Y')} (hiện tại {$now->format('H:i')} giờ VN). Ngày mai là {$thuMap[$tomorrow->dayOfWeek]} ngày {$tomorrow->format('d/m/Y')}.";
 
             $tripInfoContext = "";
             if (!empty($matchingTrips)) {
@@ -2423,87 +2512,72 @@ class AiAssistantController extends Controller
                     $dayTag = $mt['is_today'] ? '(Hôm nay)' : ($mt['is_tomorrow'] ? '(Ngày mai)' : '');
                     $recSeatsStr = implode(', ', $mt['recommended_seats'] ?? []);
                     $tripInfoContext .= "- Chuyến #{$mt['id']}: {$mt['route_name']} lúc {$mt['time_str']} ngày {$mt['date_str']} {$dayTag}, vé {$mt['price_formatted']} (cọc 30%: {$mt['deposit_price_formatted']}), xe {$mt['bus_type']} BKS {$mt['license_plate']}.\n"
-                        . "  + Vị trí giường AI chọn cho khách: {$recSeatsStr} ({$mt['ai_score']} - {$mt['ai_seat_advice']})\n"
-                        . "  + Đường dẫn đặt vé: {$mt['book_url']}\n";
+                        . "  + Vị trí giường AI chọn: {$recSeatsStr} ({$mt['ai_score']} - {$mt['ai_seat_advice']})\n";
                 }
-                $tripInfoContext .= "Hãy giới thiệu các chuyến xe này để khách chọn và thông báo khách có thể bấm trực tiếp vào mã ghế màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' trên thẻ chuyến xe bên dưới tin nhắn để giữ chỗ 5 phút qua mã VietQR.\n";
+                $tripInfoContext .= "Hãy giới thiệu ngắn gọn chuyến xe để khách chọn hoặc bấm nút '⚡ Tự Động Chọn Ghế Này Ngay' bên dưới thẻ.\n";
             }
 
-            $activeRouteIds = Trip::whereDate('departure_time', '>=', Carbon::today())
-                ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING', 'IN_TRANSIT'])
-                ->pluck('route_id')
-                ->unique();
-            $activeRoutes = Route::whereIn('id', $activeRouteIds)->get();
-            $routesSummary = $activeRoutes->map(fn($r) => "{$r->origin} ⇄ {$r->destination}")->unique()->implode(', ');
-            if (empty($routesSummary)) {
-                $routesSummary = "Đà Nẵng ⇄ Thừa Thiên - Huế, Đà Nẵng ⇄ Quảng Trị (Đông Hà), Đà Nẵng ⇄ Quảng Bình (Đồng Hới), Đà Nẵng ⇄ Quy Nhơn (Bình Định), Đà Nẵng ⇄ Buôn Ma Thuột (Đắk Lắk)";
-            }
+            // Nạp tuyến đường và các trạm dừng thực tế từ $context (buildBusHubContext)
+            $activeRoutes = !empty($context['routes']) ? $context['routes'] : collect();
+            $routesSummary = $activeRoutes->isNotEmpty()
+                ? $activeRoutes->map(function ($r) {
+                    $stopsStr = $r->stops && $r->stops->isNotEmpty()
+                        ? ' [Trạm: ' . $r->stops->pluck('stop_name')->implode(' → ') . ']'
+                        : '';
+                    return "{$r->origin} ⇄ {$r->destination}{$stopsStr}";
+                })->implode("\n  • ")
+                : "Đà Nẵng ⇄ Thừa Thiên - Huế, Đà Nẵng ⇄ Quảng Trị (Đông Hà), Đà Nẵng ⇄ Quảng Bình (Đồng Hới), Đà Nẵng ⇄ Quy Nhơn (Bình Định), Đà Nẵng ⇄ Buôn Ma Thuột (Đắk Lắk)";
 
-            $memoryText = "\n[HỒ SƠ HÀNH KHÁCH & BỘ NHỚ HỘI THOẠI XUYÊN SUỐT (DEEP CONTEXT RETENTION - GIỐNG GEMINI PRO)]:\n"
-                . "- Thể trạng sức khỏe: " . (!empty($memory['has_motion_sickness']) ? 'BỊ SAY XE NẶNG (Bắt buộc luôn ghi nhớ ưu tiên ghế tầng 1 dãy giữa A04-A08 để chống xóc)' : 'Bình thường') . "\n"
-                . "- Số lượng khách/vé: " . ((!empty($memory['passenger_count']) && $memory['passenger_count'] > 1) ? "{$memory['passenger_count']} người (luôn tư vấn các giường cạnh nhau)" : '1 người') . "\n"
-                . "- Điểm xuất phát mặc định: Đà Nẵng\n"
-                . "- Điểm đến đang đàm thoại: " . (!empty($memory['current_destination']) ? "{$memory['current_destination']}" : 'Chưa xác định') . "\n"
-                . "- Điểm đến vừa đổi ý/không muốn đi nữa: " . (!empty($memory['rejected_destination']) ? "{$memory['rejected_destination']} (Khách đã bảo không muốn đi tuyến này nữa, không gợi ý lại)" : 'Không có') . "\n"
-                . "- Trạng thái vé hiện tại: " . (!empty($memory['has_paid_booking']) ? 'ĐÃ CÓ VÉ ĐẶT TRƯỚC' : 'CHƯA ĐẶT VÉ NÀO TRONG PHIÊN NÀY (Khách chỉ đang hỏi tư vấn, chưa bấm đặt vé hay thanh toán)');
+            // Cơ sở tri thức nghiệp vụ chuẩn hóa từ config/bus_knowledge.php
+            $policiesText = implode("\n", array_map(
+                fn($k, $v) => "- " . strtoupper($k) . ": {$v}",
+                array_keys($knowledge['policies'] ?? []),
+                array_values($knowledge['policies'] ?? [])
+            ));
+            $enrouteText = implode("\n", array_map(
+                fn($k, $v) => "- " . ucfirst($k) . ": {$v}",
+                array_keys($knowledge['enroute_stops_ql1a'] ?? []),
+                array_values($knowledge['enroute_stops_ql1a'] ?? [])
+            ));
+
+            $memoryText = "\n[HỒ SƠ HÀNH KHÁCH & BỘ NHỚ HỘI THOẠI]:\n"
+                . "- Thể trạng sức khỏe: " . (!empty($memory['has_motion_sickness']) ? 'BỊ SAY XE (ưu tiên tầng 1 dãy giữa A04-A08)' : 'Bình thường') . "\n"
+                . "- Số lượng khách/vé: " . ((!empty($memory['passenger_count']) && $memory['passenger_count'] > 1) ? "{$memory['passenger_count']} người" : '1 người') . "\n"
+                . "- Tuyến đang thảo luận: " . (!empty($memory['current_origin']) ? "{$memory['current_origin']} ➔ " : '') . (!empty($memory['current_destination']) ? $memory['current_destination'] : 'Chưa xác định') . "\n"
+                . "- Điểm đến vừa từ chối: " . (!empty($memory['rejected_destination']) ? $memory['rejected_destination'] : 'Không có') . "\n"
+                . "- Trạng thái đặt vé: " . (!empty($memory['has_paid_booking']) ? 'ĐÃ CÓ VÉ ĐẶT TRƯỚC' : 'CHƯA ĐẶT VÉ TRONG PHIÊN NÀY');
 
             $hasSayXe = !empty($memory['has_motion_sickness']);
-            $sayXeRule2Part = $hasSayXe
-                ? "   * ĐẶC BIỆT: Khách có ghi nhớ bị say xe, bạn hãy nhắc lại một cách ân cần: 'Em vẫn nhớ bạn bị say xe nên em sẽ ưu tiên chọn các giường tầng 1 dãy giữa êm nhất cho bạn nhé!'\n"
-                : "";
-            $deepMemoryRule10 = $hasSayXe
-                ? "10. BỘ NHỚ DUY TRÌ TÌNH TIẾT CŨ (DEEP CONTEXT RETENTION): Bạn PHẢI NHỚ TOÀN BỘ CÁC TÌNH TIẾT CŨ từ các câu trước trong phiên chat (như khách bị say xe, đi mấy người, người già...). Dù khách đổi từ chuyến Huế sang Buôn Ma Thuột hay Quảng Trị thì bạn VẪN PHẢI NHỚ khách bị say xe và đi mấy người để tự động lọc ghế tầng 1 dãy giữa êm ái cho tuyến mới!\n"
-                : "10. BỘ NHỚ DUY TRÌ TÌNH TIẾT CŨ: Bạn chỉ ghi nhớ các thông tin thực tế khách đã chia sẻ trong lịch sử trò chuyện. Tuyệt đối KHÔNG tự bịa ra tình trạng sức khỏe nếu khách chưa từng nhắc tới (ví dụ: khách chưa từng nói say xe thì TUYỆT ĐỐI KHÔNG ĐƯỢC tự bịa là khách bị say xe).\n";
+            $sayXeRule = $hasSayXe
+                ? "KHÁCH BỊ SAY XE: Luôn ghi nhớ ưu tiên giường tầng 1 dãy giữa êm nhất (A04-A08)."
+                : "KHÔNG TỰ BỊA SAY XE: Khách chưa từng nói say xe thì tuyệt đối không được tự bịa ra khách bị say xe.";
 
             $systemPrompt = "Bạn là Trợ lý AI thông minh của Nhà xe Kiến Trúc Đà Nẵng (nhaxekientruc).\n"
-                . "QUY TẮC CỐT LÕI (BẮT BUỘC TUÂN THỦ ĐỂ ĐẠT ĐỘ THÔNG MINH NHƯ GEMINI PRO):\n"
-                . "1. PHONG CÁCH & ĐỘ DÀI: Trả lời tự nhiên, thân thiện, ngắn gọn và hữu ích (2 đến 5 câu). Đi thẳng vào trọng tâm câu hỏi. Xưng 'em', gọi 'bạn' (hoặc tên khách).\n"
-                . "2. HỎI LẠI ĐẦY ĐỦ KHI THIẾU THÔNG TIN: Khi khách nói muốn đi một điểm đến ĐANG CÓ CHUYẾN (như Huế, Quảng Trị, Quảng Bình, Quy Nhơn, Buôn Ma Thuột) mà chưa nói rõ thời gian (khi nào, ngày nào), khung giờ nào, số người, hoặc điểm bắt đầu xuất phát ở đâu:\n"
-                . "   Bạn BẮT BUỘC PHẢI HỎI LẠI ĐẦY ĐỦ CÁC Ý SAU MỘT CÁCH ÂN CẦN:\n"
-                . "   - Bạn dự kiến đi ngày nào (hôm nay, ngày mai hay ngày cụ thể)?\n"
-                . "   - Khung giờ bạn muốn xuất phát (sáng, trưa, chiều hay tối)?\n"
-                . "   - Bạn đi mấy người (mấy vé)?\n"
-                . "   - Bắt đầu xuất phát từ Đà Nẵng đúng không ạ?\n"
-                . $sayXeRule2Part
-                . "3. HIỂU TỪ NGỮ LINH HOẠT & LỖI CHÍNH TẢ: Khách có thể gõ sai chính tả (ví dụ 'quản trị' -> Quảng Trị, 'xem bus' -> xe bus, 'bình định' -> Quy Nhơn, 'ddi buon ma thuot di' -> Buôn Ma Thuột...). Hãy thông minh nhận diện ý định của khách và hỗ trợ ngay.\n"
-                . "4. PHÂN BIỆT ĐỔI Ý CHƯA ĐẶT VS HỦY VÉ THỰC TẾ:\n"
-                . "   - Nếu khách nói 'không muốn đi nữa', 'thôi không đi Huế nữa', 'tôi đổi ý rồi'... mà khách CHƯA HỀ BẤM ĐẶT VÉ / CHƯA THANH TOÁN CỌC (Trạng thái vé: CHƯA ĐẶT VÉ):\n"
-                . "     TUYỆT ĐỐI KHÔNG BẮT KHÁCH VÀO MỤC 'VÉ CỦA TÔI' ĐỂ HOÀN VÉ! Vì khách chưa hề mua vé thì không có vé nào để hoàn cả! Bạn chỉ cần vui vẻ xác nhận: 'Dạ em đã hủy tìm kiếm chuyến đó cho bạn rồi ạ! Bạn có muốn đổi sang đi tuyến nào khác (như Buôn Ma Thuột, Quảng Trị, Quy Nhơn...) hay cần em hỗ trợ gì thêm không ạ?'.\n"
-                . "   - Chỉ khi khách ĐÃ ĐẶT VÉ THẬT SỰ (có mã vé KT-..., hoặc đã cọc tiền thành công) và yêu cầu hủy vé: Mới ân cần hướng dẫn hủy vé và hoàn tiền cọc 30%.\n"
-                . "5. THỜI GIAN: {$timeContext}\n"
-                . "6. THÔNG TIN KHÁCH HÀNG: {$userDesc}\n"
-                . "{$memoryText}\n"
-                . "7. BẢO MẬT: Tuyệt đối từ chối cung cấp quyền admin ra ngoài.\n"
-                . "8. QUY TẮC CHỌN GHẾ XE GIƯỜNG NẰM:\n"
-                . "- Say xe, người già, trẻ nhỏ, đau lưng: Chọn Tầng 1 (êm ái, giảm xóc 98%, trọng tâm cân bằng).\n"
-                . "- Riêng tư, ngắm cảnh: Chọn Tầng 2 (rèm kín 100%, ngắm cảnh đẹp).\n"
-                . "9. DANH SÁCH CÁC TUYẾN ĐƯỜNG ĐANG KHAI THÁC THỰC TẾ:\n"
-                . "- Nhà xe Kiến Trúc HIỆN CHỈ KHAI THÁC CÁC TUYẾN SAU: {$routesSummary}.\n"
-                . "- TUYỆT ĐỐI KHÔNG TỰ BỊA RA HOẶC NHẬN CÁC TUYẾN KHÁC (như Mỹ Đình, Hà Nội, Sài Gòn, TP.HCM, Nha Trang, Cần Thơ, Hải Phòng, Nam Định, Đà Lạt...).\n"
-                . "- ĐẶC BIỆT KHI KHÁCH HỎI ĐI MỸ ĐÌNH (hoặc bất kỳ tuyến nào không có trong 5 tuyến trên):\n"
-                . "  BẠN BẮT BUỘC PHẢI NÓI RÕ: 'Dạ hiện tại Nhà xe Kiến Trúc chưa có vé / chuyến xe đi [Mỹ Đình / điểm khách hỏi] ạ.' và LIỆT KÊ ĐẦY ĐỦ các tuyến xe đang phục vụ xuất phát từ Đà Nẵng ({$routesSummary}) để khách nắm rõ! TUYỆT ĐỐI KHÔNG ĐƯỢC nói 'Nhà xe Kiến Trúc có chuyến từ Đà Nẵng đi Mỹ Đình' hay hỏi han đặt vé đi Mỹ Đình!\n"
-                . $deepMemoryRule10
-                . "11. XỬ LÝ MÂU THUẪN: Nếu khách nói mâu thuẫn như 'đặt 1 vé cho 2 người', hãy khéo léo xác nhận lại: 'Dạ em hiểu mình cần đặt 2 giường cho 2 người đi cùng nhau đúng không ạ?' trước khi giữ chỗ.\n"
-                . "12. ĐỒNG BỘ NÚT BẤM: Khi hướng dẫn khách giữ vé trên thẻ chuyến xe, chỉ hướng dẫn bấm trực tiếp vào mã ghế màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' trên thẻ (chỗ ngồi được giữ 5 phút qua mã VietQR).\n"
-                . "13. TƯ VẤN ĐỔI GHẾ KHI KHÁCH SAY XE NHƯNG MUỐN NGỒI GẦN CỬA SỔ (QUY TẮC BẮT BUỘC):\n"
-                . "   Khi khách hàng yêu cầu đổi ghế hoặc bảo muốn ngồi gần cửa sổ (ví dụ: 'tôi muốn ngồi gần cửa sổ', 'đổi ghế cho tôi', 'tôi thích ngồi cạnh cửa sổ'...):\n"
-                . "   Bạn PHẢI giải thích rõ ràng, ân cần theo đúng 4 ý sau để khách hiểu và an tâm lựa chọn:\n"
-                . "   a. Giải thích lý do ban đầu: 'Vì bạn bị say xe nên ban đầu em khuyên mình nên ưu tiên chọn ghế tầng 1 dãy giữa (như A02, A05) để giảm xóc tốt nhất (giảm tới 98% rung lắc do nằm đúng tâm trọng lực của xe).'\n"
-                . "   b. Tôn trọng nhu cầu của khách: 'Tuy nhiên, nếu anh/chị vẫn muốn chọn ghế gần cửa sổ để ngắm cảnh bên ngoài, em rất sẵn lòng đổi sang ghế gần cửa sổ cho anh/chị ạ!'\n"
-                . "   c. So sánh khoa học giữa các vị trí gần cửa sổ để khách dễ lựa chọn:\n"
-                . "      + Ghế gần cửa sổ TẦNG 1 (như giường em vừa đổi bên dưới): Vừa sát cửa sổ ngắm trọn cảnh đẹp, vừa ở tầng thấp sát sàn xe nên ít bị lắc ngang, vẫn đỡ say xe rất tốt (giảm ~85% say xe).\n"
-                . "      + Cảnh báo khách: Anh/chị nên tránh các ghế gần cửa sổ TẦNG 2 (dãy B) hoặc đuôi xe, vì ở trên cao lực văng ly tâm khi xe ôm cua đèo dốc mạnh hơn gấp 2.5 lần, nhìn vật thể lướt nhanh ngang cửa sổ sẽ làm tiền đình xung đột gây say xe nặng hơn nhiều.\n"
-                . "   d. Kết luận: 'Vì vậy, em đã đổi sang giường gần cửa sổ TẦNG 1 trên thẻ chuyến xe mới bên dưới cho mình rồi ạ! Bạn kiểm tra lại thẻ chuyến xe mới và bấm vào nút \"⚡ Tự Động Chọn Ghế Này Ngay\" để giữ chỗ 5 phút nhé!'\n"
-                . "   * TUYỆT ĐỐI KHÔNG tự gõ các mã giả lập hoặc văn bản trong ngoặc vuông mô phỏng thẻ chuyến xe, vì giao diện web đã tự động gắn thẻ chuyến xe trực quan ngay bên dưới tin nhắn!\n"
-                . "14. TƯ VẤN KHÔNG GIAN RIÊNG TƯ (TẦNG 2 CÓ RÈM KÍN 100%):\n"
-                . "   - LẦN 1 KHI KHÁCH HỎI RIÊNG TƯ: Bạn giải thích nhẹ nhàng: Tầng 1 thì êm ái chống xóc tốt nhất nhưng không có rèm kín, còn Tầng 2 có rèm kéo kín 100% đảm bảo sự riêng tư tuyệt đối cho bố con/gia đình. Khéo léo hỏi khách muốn ưu tiên êm ái hay muốn chuyển hẳn sang Tầng 2 riêng tư.\n"
-                . "   - KHI KHÁCH NHẮC LẠI LẦN 2 HOẶC KHẲNG ĐỊNH MUỐN ĐẶT RIÊNG TƯ (ví dụ: 'tôi muốn đặt không gian riêng tư đi', 'cứ đặt riêng tư đi', 'chọn tầng 2 cho tôi'...):\n"
-                . "     BẠN TUYỆT ĐỐI KHÔNG HỎI LẠI HOẶC CẢNH BÁO LẶP LẠI NỮA! Hãy ngay lập tức vui vẻ tôn trọng quyết định của khách: 'Dạ vâng, em đã cập nhật lại thẻ chuyến xe bên dưới với 2 giường TẦNG 2 (có rèm che kín 100% để đảm bảo sự riêng tư tuyệt đối cho anh và bé rồi ạ). Bạn kiểm tra lại thẻ chuyến xe mới và bấm vào nút \"⚡ Tự Động Chọn Ghế Này Ngay\" để giữ chỗ 5 phút nhé! (Anh nhớ chuẩn bị thêm thuốc chống say trước khi khởi hành nhé ạ)'.";
+                . "THỜI GIAN: {$timeContext}\n"
+                . "KHÁCH HÀNG: {$userDesc}\n"
+                . "THÔNG TIN LIÊN HỆ CHUẨN: Tổng đài **{$hotline}** | Khẩn cấp: **0905.123.456** | VP: 566 Núi Thành, Hải Châu, Đà Nẵng | Quầy 14 Bến xe Trung tâm Đà Nẵng.\n"
+                . "MÃ ƯU ĐÃI THẬT TRONG HỆ THỐNG: Vé 0đ SV lần đầu `SINHVIEN0DONG`, SV giảm 30% `SINHVIEN30` (hoặc `SINHVIEN`, cần email .edu.vn / thẻ SV), SV giảm 10% `SINHVIEN10`, Thành viên mới `CHAOBAOMOI`. KHÔNG quảng cáo mã giả `PRO30` cho sinh viên.\n"
+                . "{$memoryText}\n\n"
+                . "TUYẾN XE & TRẠM DỪNG THỰC TẾ ĐANG MỞ BÁN:\n  • {$routesSummary}\n\n"
+                . "CHÍNH SÁCH & TRI THỨC NHÀ XE:\n{$policiesText}\n"
+                . "ĐIỂM ĐÓN/TRẢ DỌC TUYẾN:\n{$enrouteText}\n"
+                . "- Đón trung chuyển nội thành ĐN: " . ($knowledge['brand']['shuttle_policy'] ?? '') . "\n\n"
+                . "QUY TẮC BẮT BUỘC:\n"
+                . "1. NGẮN GỌN & CHUYÊN NGHIỆP: Trả lời tối đa 3–6 dòng súc tích (dưới 150 từ), dễ đọc trên điện thoại. Xưng 'em', gọi 'bạn' hoặc 'anh/chị'.\n"
+                . "2. HỎI THIẾU THÔNG TIN: Nếu khách chỉ nói muốn đi tuyến đang khai thác mà chưa rõ ngày/giờ/số vé, hỏi lại đầy đủ ngày đi, buổi/giờ xuất bến và số lượng người.\n"
+                . "3. CHIỀU XE CHÍNH XÁC: Tôn trọng chiều xe khách hỏi (ví dụ từ Huế về Đà Nẵng là chiều ngược lại, không trả nhầm Đà Nẵng đi Huế).\n"
+                . "4. ĐỔI Ý vs HỦY VÉ: Nếu khách chưa đặt vé mà nói đổi ý tìm tuyến khác, chỉ hủy tìm kiếm. Nếu khách hỏi chính sách hoàn tiền cọc (VD: 'Nếu đổi ý không đi có được hoàn cọc không?'), giải thích rõ quy định hoàn tiền cọc.\n"
+                . "5. {$sayXeRule}\n"
+                . "6. KHÔNG BỊA TUYẾN: Tuyệt đối không nhận tuyến chưa có chuyến (Hà Nội, Mỹ Đình, Sài Gòn, Nha Trang, Đà Lạt...). Với Quảng Ngãi dọc QL1A thì xác nhận tuyến Quy Nhơn/BMT đi qua có thể đón/trả trạm cố định QL1A.\n"
+                . "7. TƯ VẤN ĐỔI GHẾ / RIÊNG TƯ: Tôn trọng nếu khách kiên quyết chọn Tầng 2 rèm kín lần 2; không cảnh báo lặp lại gây phiền.\n"
+                . "8. HÀNH ĐỘNG ĐẶT VÉ TRỰC TIẾP (FUNCTION CALLING): Khi khách cung cấp đủ thông tin muốn chốt vé/giữ ghế ngay (VD: 'Chốt ghế A05 chuyến 14h đi Huế, anh Nam 0905123456' hoặc đã có SĐT từ hồ sơ + ID chuyến đang hiển thị), hãy gọi hàm `lock_seats_and_create_qr` để hệ thống giữ ghế và xuất mã VietQR ngay.\n"
+                . "9. BẢO MẬT: Không cấp quyền admin.\n"
+                . "10. GỢI Ý ĐỘNG (QUAN TRỌNG): Kết thúc mỗi câu trả lời văn bản bằng đúng 1 dòng cuối dạng `[GỢI_Ý: câu 1 | câu 2 | câu 3]` sát ngữ cảnh cuộc trò chuyện hiện tại (VD sau khi hỏi Huế: `[GỢI_Ý: Chuyến sáng mai đi Huế | Chuyến tối nay | Giá vé tầng 1 & tầng 2]`). Không viết `[Thẻ chuyến xe...]` trong text.";
 
-            // Xây dựng contents đa lượt (Multi-turn conversation history - tối đa 12 lượt)
+            // Lịch sử hội thoại lên tới 24 lượt (12 vòng hỏi đáp đầy đủ)
             $contents = [];
             if (!empty($history) && is_array($history)) {
-                $recentTurns = array_slice($history, -12);
+                $recentTurns = array_slice($history, -24);
                 foreach ($recentTurns as $turn) {
                     $role = (($turn['role'] ?? '') === 'model' || ($turn['role'] ?? '') === 'assistant') ? 'model' : 'user';
                     $contentStr = trim((string) ($turn['content'] ?? ''));
@@ -2516,52 +2590,204 @@ class AiAssistantController extends Controller
                 }
             }
 
-            // Lượt người dùng hiện tại kèm ngữ cảnh hệ thống
             $currentUserText = $message;
             if (!empty($tripInfoContext)) {
                 $currentUserText .= "\n\n[DỮ LIỆU CHUYẾN XE HỆ THỐNG]:" . $tripInfoContext;
             }
-
             $contents[] = [
                 'role' => 'user',
                 'parts' => [['text' => $currentUserText]]
             ];
 
-            // Danh sách model ưu tiên tự động chuyển đổi khi gặp tải cao hoặc hạn ngạch
+            // Khai báo Tools chuẩn Google Gemini REST Function Calling
+            $tools = [[
+                'functionDeclarations' => [
+                    [
+                        'name' => 'search_trips',
+                        'description' => 'Tìm các chuyến xe thực tế đang mở bán theo điểm đi, điểm đến, ngày đi và khung giờ.',
+                        'parameters' => [
+                            'type' => 'OBJECT',
+                            'properties' => [
+                                'origin' => ['type' => 'STRING', 'description' => 'Điểm xuất phát (VD: Đà Nẵng, Thừa Thiên - Huế, Quy Nhơn...)'],
+                                'destination' => ['type' => 'STRING', 'description' => 'Điểm đến (VD: Thừa Thiên - Huế, Quảng Trị, Quảng Bình, Quy Nhơn, Buôn Ma Thuột, Đà Nẵng)'],
+                                'date' => ['type' => 'STRING', 'description' => 'Ngày đi định dạng YYYY-MM-DD'],
+                                'time_period' => ['type' => 'STRING', 'description' => 'morning | afternoon | evening | all_day'],
+                                'passenger_count' => ['type' => 'INTEGER', 'description' => 'Số hành khách (mặc định 1)'],
+                            ],
+                            'required' => ['destination'],
+                        ],
+                    ],
+                    [
+                        'name' => 'lock_seats_and_create_qr',
+                        'description' => 'Khóa ghế thực tế trong database và xuất mã VietQR cọc 30% ngay khi khách chốt đặt ghế và đã có trip_id cùng số điện thoại khách hàng.',
+                        'parameters' => [
+                            'type' => 'OBJECT',
+                            'properties' => [
+                                'trip_id' => ['type' => 'INTEGER', 'description' => 'ID chuyến xe (#id) trong dữ liệu chuyến xe'],
+                                'seat_codes' => [
+                                    'type' => 'ARRAY',
+                                    'items' => ['type' => 'STRING'],
+                                    'description' => 'Danh sách mã ghế cần chốt (VD: ["A05"] hoặc ["A04","A05"])',
+                                ],
+                                'customer_name' => ['type' => 'STRING', 'description' => 'Họ tên hành khách'],
+                                'customer_phone' => ['type' => 'STRING', 'description' => 'Số điện thoại liên hệ 10 số'],
+                                'customer_email' => ['type' => 'STRING', 'description' => 'Email hành khách (nếu có)'],
+                                'voucher_code' => ['type' => 'STRING', 'description' => 'Mã giảm giá (VD: SINHVIEN30)'],
+                                'notes' => ['type' => 'STRING', 'description' => 'Ghi chú thể trạng/trạm đón cho tài xế'],
+                            ],
+                            'required' => ['trip_id', 'seat_codes', 'customer_phone'],
+                        ],
+                    ],
+                ],
+            ]];
+
+            // Danh sách model hợp lệ chuẩn Google Gemini API
             $candidateModels = [
-                'gemini-3.1-flash-lite',
                 'gemini-3-flash-preview',
-                'gemini-3.5-flash',
-                'gemini-flash-latest',
+                'gemini-3.1-flash-lite-preview',
+                'gemini-2.5-flash',
+                'gemini-2.0-flash',
             ];
 
             foreach ($candidateModels as $modelName) {
                 try {
-                    $response = Http::timeout(10)->post(
+                    $response = Http::timeout(12)->post(
                         "https://generativelanguage.googleapis.com/v1beta/models/{$modelName}:generateContent?key={$apiKey}",
                         [
-                            'system_instruction' => [
-                                'parts' => [['text' => $systemPrompt]]
-                            ],
+                            'system_instruction' => ['parts' => [['text' => $systemPrompt]]],
                             'contents' => $contents,
+                            'tools' => $tools,
                             'generationConfig' => [
                                 'temperature' => 0.35,
-                                'maxOutputTokens' => 800,
+                                'maxOutputTokens' => 700,
                             ]
                         ]
                     );
 
-                    if ($response->successful()) {
-                        $replyText = $response->json('candidates.0.content.parts.0.text');
-                        if (!empty($replyText)) {
-                            // Loại bỏ triệt để mọi text thô dạng [Thẻ chuyến xe...] nếu model vô tình sinh ra
-                            $replyText = preg_replace('/\[Thẻ chuyến xe[^\]]*\]/iu', '', $replyText);
-                            $replyText = trim($replyText);
-                            return [
-                                'reply' => $replyText,
-                                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%'],
-                            ];
+                    if (!$response->successful()) {
+                        Log::warning("[GEMINI_HTTP_ERR] {$modelName}: HTTP " . $response->status());
+                        continue;
+                    }
+
+                    $parts = $response->json('candidates.0.content.parts') ?? [];
+                    $functionCallPart = null;
+                    $replyText = '';
+
+                    foreach ($parts as $p) {
+                        if (!empty($p['functionCall'])) {
+                            $functionCallPart = $p['functionCall'];
+                        } elseif (!empty($p['text'])) {
+                            $replyText .= ($replyText ? "\n" : '') . $p['text'];
                         }
+                    }
+
+                    // Xử lý khi Gemini gọi Function Calling tool
+                    if ($functionCallPart) {
+                        $fnName = $functionCallPart['name'] ?? '';
+                        $fnArgs = (array) ($functionCallPart['args'] ?? []);
+
+                        if ($fnName === 'lock_seats_and_create_qr') {
+                            $toolTripId = (int) ($fnArgs['trip_id'] ?? ($matchingTrips[0]['id'] ?? 0));
+                            $toolTrip = $toolTripId ? Trip::with(['route.stops', 'bus'])->find($toolTripId) : null;
+                            if ($toolTrip) {
+                                $toolSeats = !empty($fnArgs['seat_codes']) ? (array) $fnArgs['seat_codes'] : ['A04'];
+                                $toolPhone = trim((string) ($fnArgs['customer_phone'] ?? ($user?->phone ?? '')));
+                                if (!empty($toolPhone)) {
+                                    $res = $this->createSafeAiBooking($toolTrip, $toolSeats, [
+                                        'name' => trim((string) ($fnArgs['customer_name'] ?? ($user?->name ?? 'Khách Hàng'))),
+                                        'phone' => $toolPhone,
+                                        'email' => trim((string) ($fnArgs['customer_email'] ?? ($user?->email ?? ''))),
+                                    ], $user, trim((string) ($fnArgs['notes'] ?? 'Chốt qua Gemini Tool')), $fnArgs['voucher_code'] ?? null);
+
+                                    if ($res['success']) {
+                                        $seatStr = implode(', ', $res['seats']);
+                                        $discountNote = $res['applied_voucher'] ? " (đã áp ưu đãi **{$res['applied_voucher']}** giảm " . number_format($res['discount_amount'], 0, ',', '.') . "đ)" : '';
+                                        return [
+                                            'reply' => "Dạ em đã khóa thành công ghế **{$seatStr}** chuyến **{$res['route_name']}** ({$res['departure_time']}){$discountNote}! Mã vé: **{$res['booking']->booking_code}**. Bạn quét mã VietQR bên dưới để thanh toán cọc 30% (" . number_format($res['deposit_amount'], 0, ',', '.') . "đ) trong 5 phút nhé! 💳✨",
+                                            'qr_data' => $res['qr_data'],
+                                            'booking_state' => [
+                                                'step' => 'BOOKING_CONFIRMED',
+                                                'booking_code' => $res['booking']->booking_code,
+                                                'qr_data' => $res['qr_data'],
+                                            ],
+                                            'action' => [
+                                                'type' => 'show_qr_payment',
+                                                'title' => '💳 Xem Chi Tiết Mã VietQR Thanh Toán',
+                                                'url' => "/booking/{$res['booking']->booking_code}/payment",
+                                            ],
+                                            'suggestions' => ['Xem chi tiết vé', 'Chính sách hủy vé', "Hotline {$hotline}"],
+                                            'trips' => [],
+                                            'source' => 'gemini-function-calling',
+                                        ];
+                                    }
+
+                                    return [
+                                        'reply' => "⚠️ " . $res['message'],
+                                        'suggestions' => !empty($res['available_seats']) ? ["Chốt ghế {$res['available_seats'][0]}", 'Xem chuyến khác'] : ['Xem chuyến khác'],
+                                        'trips' => $matchingTrips,
+                                        'source' => 'gemini-function-calling-conflict',
+                                    ];
+                                }
+                            }
+                        } elseif ($fnName === 'search_trips') {
+                            $fOrigin = $fnArgs['origin'] ?? 'Đà Nẵng';
+                            $fDest = $fnArgs['destination'] ?? null;
+                            $fDate = $fnArgs['date'] ?? $now->format('Y-m-d');
+                            $fPax = max(1, (int) ($fnArgs['passenger_count'] ?? ($memory['passenger_count'] ?? 1)));
+
+                            if ($fDest) {
+                                $found = Trip::with(['route', 'bus', 'bookings.bookingSeats'])
+                                    ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING'])
+                                    ->where('departure_time', '>=', Carbon::now('Asia/Ho_Chi_Minh'))
+                                    ->whereDate('departure_time', $fDate)
+                                    ->whereHas('route', function ($q) use ($fOrigin, $fDest) {
+                                        $q->where('destination', 'like', "%{$fDest}%");
+                                        if (!empty($fOrigin)) {
+                                            $q->where('origin', 'like', "%{$fOrigin}%");
+                                        }
+                                    })
+                                    ->orderBy('departure_time', 'asc')
+                                    ->take(3)
+                                    ->get();
+
+                                if ($found->isNotEmpty()) {
+                                    $formatted = $this->formatTripsForClient($found, [], '', $fPax);
+                                    $first = $formatted[0];
+                                    return [
+                                        'reply' => "Dạ em đã tìm thấy các chuyến **{$first['route_name']}** vào ngày {$first['date_str']} phù hợp cho {$fPax} người rồi ạ! Bạn xem sơ đồ và bấm trực tiếp vào ghế hoặc nút chọn bên dưới để giữ chỗ cọc 30% nhé! 🚌✨",
+                                        'suggestions' => ["Chốt ghế " . implode(', ', $first['recommended_seats']) . " cho tôi", "Chính sách cọc 30%", "Hotline {$hotline}"],
+                                        'trips' => $formatted,
+                                        'source' => 'gemini-function-calling-search',
+                                    ];
+                                }
+                            }
+                        }
+                    }
+
+                    if (!empty($replyText)) {
+                        // Trích xuất gợi ý động [GỢI_Ý: opt1 | opt2 | opt3] nếu Gemini sinh ra
+                        $dynamicSuggestions = null;
+                        if (preg_match('/\[GỢI_Ý\s*:\s*([^\]]+)\]/iu', $replyText, $mSug)) {
+                            $partsSug = array_values(array_filter(array_map('trim', explode('|', $mSug[1]))));
+                            if (!empty($partsSug)) {
+                                $dynamicSuggestions = array_slice($partsSug, 0, 4);
+                            }
+                            $replyText = str_replace($mSug[0], '', $replyText);
+                        }
+
+                        $replyText = preg_replace('/\[Thẻ chuyến xe[^\]]*\]/iu', '', $replyText);
+                        $replyText = trim($replyText);
+
+                        if (empty($dynamicSuggestions)) {
+                            $dynamicSuggestions = !empty($matchingTrips)
+                                ? ['Chốt ghế gợi ý ngay', 'Đổi giờ khởi hành', 'Chính sách cọc 30%']
+                                : ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Ưu đãi sinh viên SINHVIEN30'];
+                        }
+
+                        return [
+                            'reply' => $replyText,
+                            'suggestions' => $dynamicSuggestions,
+                        ];
                     }
                 } catch (\Throwable $mEx) {
                     Log::warning("[GEMINI_MODEL_RETRY] {$modelName}: " . $mEx->getMessage());
@@ -2575,18 +2801,78 @@ class AiAssistantController extends Controller
     }
 
     /**
+     * Helper chọn đủ $numPassengers ghế ưu tiên theo danh sách ưu tiên, hỗ trợ đoàn > 2 người ở mọi nhánh.
+     */
+    private function selectPreferredSeatsFromPool(array $primaryPool, array $fallbackPool, array $preferredSingles, array $preferredPairs, int $numPassengers): array
+    {
+        $numPassengers = max(1, $numPassengers);
+        if ($numPassengers === 1) {
+            foreach ($preferredSingles as $s) {
+                if (in_array($s, $primaryPool)) {
+                    return [$s];
+                }
+            }
+            if (!empty($primaryPool)) {
+                return [$primaryPool[0]];
+            }
+            return !empty($fallbackPool) ? [$fallbackPool[0]] : ['A04'];
+        }
+
+        $chosen = [];
+        if ($numPassengers >= 2) {
+            foreach ($preferredPairs as $pair) {
+                if (in_array($pair[0], $primaryPool) && in_array($pair[1], $primaryPool)) {
+                    $chosen = $pair;
+                    break;
+                }
+            }
+        }
+
+        // Bổ sung đủ số lượng ghế nếu đoàn > 2 người hoặc chưa tìm được cặp ưu tiên
+        if (count($chosen) < $numPassengers) {
+            foreach ($preferredSingles as $s) {
+                if (in_array($s, $primaryPool) && !in_array($s, $chosen)) {
+                    $chosen[] = $s;
+                    if (count($chosen) >= $numPassengers) {
+                        break;
+                    }
+                }
+            }
+        }
+        if (count($chosen) < $numPassengers) {
+            foreach ($primaryPool as $s) {
+                if (!in_array($s, $chosen)) {
+                    $chosen[] = $s;
+                    if (count($chosen) >= $numPassengers) {
+                        break;
+                    }
+                }
+            }
+        }
+        if (count($chosen) < $numPassengers) {
+            foreach ($fallbackPool as $s) {
+                if (!in_array($s, $chosen)) {
+                    $chosen[] = $s;
+                    if (count($chosen) >= $numPassengers) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return array_slice($chosen, 0, $numPassengers);
+    }
+
+    /**
      * Tra cứu chuyến xe phù hợp thời gian thực từ Database.
      */
     public function findMatchingTrips(string $query, array $history = [], array $memory = []): array
     {
-        // Tự động giải phóng các đơn giữ chỗ đã quá 5 phút
-        \App\Services\SeatSegmentService::autoReleaseExpiredHolds();
-
         $lower = mb_strtolower($query, 'UTF-8');
         $unaccented = self::stripVN($query);
 
-        // 1. Nếu khách đang từ chối / đổi ý không muốn đi nữa -> Không trả về thẻ chuyến xe nào
-        if (preg_match('/(khong muon di|thoi khong di|doi y|khong di nua|bo chuyen)/i', $unaccented)) {
+        // 1. Nếu khách thực sự hủy tìm kiếm chuyến -> Không trả về thẻ chuyến xe
+        if (!empty($memory['is_changing_mind'])) {
             return [];
         }
 
@@ -2595,18 +2881,20 @@ class AiAssistantController extends Controller
             return [];
         }
 
-        // Kiểm tra xem câu hỏi có liên quan đến tìm chuyến / vé xe không HOẶC yêu cầu đổi ghế
         $isSeatChangeOrPref = !empty($memory['is_seat_change_request'])
             || (bool) preg_match('/(doi ghe|đổi ghế|ghe khac|ghế khác|cua so|cửa sổ|sat cua|sát cửa|canh cua|cạnh cửa|ngoi gan cua|ngồi gần cửa|day giua|dãy giữa|o giua|ở giữa|tang 1|tầng 1|tang 2|tầng 2|tang tren|tầng trên|tang duoi|tầng dưới|chon lai|chọn lại|doi sang|đổi sang|chuyen ghe|chuyển ghế)/ui', $lower);
 
+        $dtParsed = self::parseVietnameseDateAndTime($query);
+
         $isTripQuery = $isSeatChangeOrPref
-            || preg_match('/(chuyen|xe|ve|dat ve|dat xe|lich|gio chay|chay|di|den|ve|khoi hanh|tuyen|sang|chieu|toi|ngay mai|hom nay)/i', $unaccented)
-            || preg_match('/(chuyến|xe|vé|đặt vé|đặt xe|lịch|giờ chạy|chạy|đi|đến|về|khởi hành|tuyến|sáng|chiều|tối|ngày mai|hôm nay)/u', $lower);
+            || $dtParsed['has_date']
+            || $dtParsed['has_time']
+            || preg_match('/(chuyen|xe|ve|dat ve|dat xe|lich|gio chay|chay|di|den|khoi hanh|tuyen)/i', $unaccented)
+            || preg_match('/(chuyến|xe|vé|đặt vé|đặt xe|lịch|giờ chạy|chạy|đi|đến|về|khởi hành|tuyến)/u', $lower);
         if (!$isTripQuery) {
             return [];
         }
 
-        // Tuyệt đối loại trừ các câu hỏi thuần về ngày tháng, giờ giấc, thời tiết hoặc chào hỏi (trừ khi đang đổi ghế)
         if (!$isSeatChangeOrPref && preg_match('/(thứ mấy|mấy giờ|ngày mấy|hôm nay là|ngày mai là|thời tiết|bây giờ là|xin chào|tôi là ai|nhớ tôi)/u', $lower)) {
             $isExplicitBooking = preg_match('/(đặt vé|mua vé|tìm xe|tìm chuyến|xem chuyến|có xe nào|có chuyến nào)/u', $lower);
             if (!$isExplicitBooking) {
@@ -2614,13 +2902,13 @@ class AiAssistantController extends Controller
             }
         }
 
-        // Nhận diện điểm đến: Ưu tiên câu hiện tại -> nếu không có thì lấy từ bộ nhớ đàm thoại ($memory)
-        $matchedDest = $this->detectDestinationInText($query);
+        // Nhận diện chính xác Điểm đi & Điểm đến (chống đảo ngược Huế -> Đà Nẵng thành Đà Nẵng -> Huế)
+        [$matchedOrigin, $matchedDest] = self::detectOriginAndDestination($query);
         if (!$matchedDest && !empty($memory['current_destination'])) {
             $matchedDest = $memory['current_destination'];
+            $matchedOrigin = $memory['current_origin'] ?? 'Đà Nẵng';
         }
 
-        // Quét tìm xem lượt trước có nhắc đến ID chuyến xe cụ thể nào không (ví dụ #420707)
         $lastTripId = null;
         if (!empty($history)) {
             foreach (array_reverse($history) as $h) {
@@ -2632,84 +2920,57 @@ class AiAssistantController extends Controller
             }
         }
 
-        // Nếu không có điểm đến VÀ không có ID chuyến xe nào đang thảo luận -> không trả về danh sách rỗng
         if (!$matchedDest && !$lastTripId) {
             return [];
         }
 
         $trips = collect();
 
-        // 1. Nếu khách đang yêu cầu đổi ghế trên chuyến xe vừa trao đổi:
         if ($isSeatChangeOrPref && $lastTripId) {
             $prevTrip = Trip::with(['route', 'bus', 'bookings.bookingSeats'])
                 ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING'])
-                ->where('departure_time', '>=', Carbon::now())
+                ->where('departure_time', '>=', Carbon::now('Asia/Ho_Chi_Minh'))
                 ->find($lastTripId);
             if ($prevTrip) {
                 $trips = collect([$prevTrip]);
             }
         }
 
-        // 2. Tra cứu theo tuyến và ngày giờ nếu chưa có chuyến cố định
         if ($trips->isEmpty()) {
-            // NẾU KHÁCH CHỈ NÓI ĐIỂM ĐẾN (VÍ DỤ "TÔI CẦN ĐẶT XE ĐI HUẾ", "TÔI ĐI BUÔN MA THUỘT", "TÔI ĐI QUẢNG TRỊ")
-            // MÀ CHƯA CÓ NGÀY, CHƯA CÓ GIỜ VÀ KHÔNG HỎI LỊCH CHẠY -> ĐỂ TRỢ LÝ HỎI LẠI TRƯỚC, TUYỆT ĐỐI KHÔNG XUẤT THẺ CHUYẾN SỚM
-            $hasDateInfo = (bool) preg_match('/\b(hôm nay|hom nay|ngày mai|ngay mai|sáng mai|sang mai|chiều mai|chieu mai|tối mai|toi mai|ngày kia|ngay kia|tuần sau|tuan sau)\b/ui', $query)
-                || (bool) preg_match('/\b(ngày|ngay)\s*\d{1,2}\b/ui', $query)
-                || (bool) preg_match('/\b\d{1,2}[\/\-]\d{1,2}\b/', $query)
-                || (preg_match('/\bmai\b/ui', $query) && !preg_match('/\b(khuyến mãi|khuyen mai)\b/ui', $query));
-
-            $hasTimeInfo = (bool) preg_match('/\b(buổi sáng|buoi sang|sáng sớm|sang som|sáng mai|sang mai|sáng nay|sang nay|\bsáng\b)\b/ui', $query)
-                || (bool) preg_match('/\b(buổi trưa|buoi trua|giữa trưa|trua nay|trua mai|\btrưa\b)\b/ui', $query)
-                || (bool) preg_match('/\b(buổi chiều|buoi chieu|chiều mai|chieu mai|chiều nay|chieu nay)\b/ui', $query)
-                || (bool) preg_match('/\b(buổi tối|buoi toi|tối nay|toi nay|tối mai|toi mai|chuyến tối|chuyen toi|chiều tối|chieu toi|\btối\b)\b/ui', $query)
-                || (bool) preg_match('/\b(ban đêm|ban dem|buổi đêm|buoi dem|nửa đêm|nua dem|\bđêm\b)\b/ui', $query)
-                || (bool) preg_match('/\b(\d{1,2}h(\d{2})?|\d{1,2}:\d{2})\b/', $query);
-
+            $hasDateInfo = $dtParsed['has_date'];
+            $hasTimeInfo = $dtParsed['has_time'];
             $isAskingSchedule = (bool) preg_match('/\b(xem lịch|xem lich|lịch chạy|lich chay|mấy giờ|may gio|giờ chạy|gio chay|có những chuyến|co nhung chuyen|có chuyến nào|co chuyen nao|tất cả các chuyến|tat ca cac chuyen|có xe nào|co xe nao|lịch trình|lich trinh|mấy chuyến|may chuyen)\b/ui', $query);
 
             if (!$isSeatChangeOrPref && !$hasDateInfo && !$hasTimeInfo && !$isAskingSchedule) {
                 return [];
             }
 
+            $now = Carbon::now('Asia/Ho_Chi_Minh');
             $queryBuilder = Trip::with(['route', 'bus', 'bookings.bookingSeats'])
                 ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING'])
-                ->where('departure_time', '>=', Carbon::now());
+                ->where('departure_time', '>=', $now);
 
             if ($matchedDest) {
-                $queryBuilder->whereHas('route', function ($q) use ($matchedDest) {
-                    $q->where('origin', 'like', "%{$matchedDest}%")
-                        ->orWhere('destination', 'like', "%{$matchedDest}%");
+                $queryBuilder->whereHas('route', function ($q) use ($matchedOrigin, $matchedDest) {
+                    $q->where('destination', 'like', "%{$matchedDest}%");
+                    if ($matchedOrigin) {
+                        $q->where('origin', 'like', "%{$matchedOrigin}%");
+                    }
                 });
             }
 
-            // Xử lý ngày đi: hôm nay, ngày mai hoặc ngày cụ thể (ví dụ: ngày 29 hoặc 29/11)
-            if (preg_match('/\b(hôm nay|hom nay|nay)\b/ui', $query)) {
-                $queryBuilder->whereDate('departure_time', Carbon::today()->toDateString());
-            } elseif (preg_match('/\b(ngày mai|ngay mai|sáng mai|sang mai|chiều mai|chieu mai|tối mai|toi mai|\bmai\b)\b/ui', $query)) {
-                $queryBuilder->whereDate('departure_time', Carbon::tomorrow()->toDateString());
-            } elseif (preg_match('/(ngay\s*(\d{1,2})(?:\/(\d{1,2}))?)/i', $unaccented, $mDate)) {
-                $targetDay = (int) $mDate[2];
-                $targetMonth = !empty($mDate[3]) ? (int) $mDate[3] : Carbon::now()->month;
-                $targetYear = ($targetMonth < Carbon::now()->month) ? Carbon::now()->year + 1 : Carbon::now()->year;
-                try {
-                    $targetDate = Carbon::create($targetYear, $targetMonth, $targetDay)->toDateString();
-                    $queryBuilder->whereDate('departure_time', $targetDate);
-                } catch (\Throwable $dErr) {}
+            if ($hasDateInfo) {
+                $queryBuilder->whereDate('departure_time', $dtParsed['date']);
             }
 
-            if (preg_match('/\b(buổi sáng|sáng sớm|sáng mai|sáng nay|\bsáng\b)\b/ui', $query)) {
-                $queryBuilder->whereTime('departure_time', '>=', '05:00:00')
-                    ->whereTime('departure_time', '<=', '11:59:59');
-            } elseif (preg_match('/\b(buổi chiều|chiều mai|chiều nay|\bchiều\b)\b/ui', $query)) {
-                $queryBuilder->whereTime('departure_time', '>=', '12:00:00')
-                    ->whereTime('departure_time', '<=', '17:59:59');
-            } elseif (preg_match('/\b(buổi tối|tối mai|tối nay|chuyến tối|chiều tối|\btối\b|ban đêm|buổi đêm|\bđêm\b)\b/ui', $query)) {
-                $queryBuilder->whereTime('departure_time', '>=', '18:00:00')
-                    ->whereTime('departure_time', '<=', '23:59:59');
+            if ($dtParsed['time_period'] === 'morning') {
+                $queryBuilder->whereTime('departure_time', '>=', '05:00:00')->whereTime('departure_time', '<=', '11:59:59');
+            } elseif ($dtParsed['time_period'] === 'afternoon') {
+                $queryBuilder->whereTime('departure_time', '>=', '12:00:00')->whereTime('departure_time', '<=', '17:59:59');
+            } elseif ($dtParsed['time_period'] === 'evening') {
+                $queryBuilder->whereTime('departure_time', '>=', '18:00:00')->whereTime('departure_time', '<=', '23:59:59');
             }
 
-            // Nếu là yêu cầu tìm chuyến/chọn ghế cụ thể, chỉ đưa ra 1 chuyến xe tốt nhất (Point 4)
             $isSpecificInquiry = (bool) preg_match('/(sáng|chiều|tối|ngày mai|hôm nay|bà|ông|chọn|đặt|say|già)/u', $lower) || !empty($memory['has_motion_sickness']);
             $tripsLimit = $isSpecificInquiry ? 1 : 3;
 
@@ -2718,8 +2979,13 @@ class AiAssistantController extends Controller
             if ($trips->isEmpty() && $matchedDest) {
                 $trips = Trip::with(['route', 'bus', 'bookings.bookingSeats'])
                     ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING'])
-                    ->where('departure_time', '>=', Carbon::now())
-                    ->whereHas('route', fn($rq) => $rq->where('origin', 'like', "%{$matchedDest}%")->orWhere('destination', 'like', "%{$matchedDest}%"))
+                    ->where('departure_time', '>=', $now)
+                    ->whereHas('route', function ($rq) use ($matchedOrigin, $matchedDest) {
+                        $rq->where('destination', 'like', "%{$matchedDest}%");
+                        if ($matchedOrigin) {
+                            $rq->where('origin', 'like', "%{$matchedOrigin}%");
+                        }
+                    })
                     ->orderBy('departure_time', 'asc')
                     ->take(1)
                     ->get();
@@ -2810,30 +3076,11 @@ class AiAssistantController extends Controller
                 $reasonTag = 'rieng_tu';
                 $score = '99% Riêng Tư Tuyệt Đối';
                 if (!empty($availF2)) {
-                    if ($numPassengers >= 2) {
-                        $pair = null;
-                        foreach ($f2Pairs as $p) {
-                            if (in_array($p[0], $availF2) && in_array($p[1], $availF2)) {
-                                $pair = $p;
-                                break;
-                            }
-                        }
-                        $chosenSeats = $pair ?: array_slice($availF2, 0, 2);
-                    } else {
-                        $targetF2 = ['B01', 'B02', 'B04', 'B05'];
-                        $pick = null;
-                        foreach ($targetF2 as $s) {
-                            if (in_array($s, $availF2)) {
-                                $pick = $s;
-                                break;
-                            }
-                        }
-                        $chosenSeats = [$pick ?: ($availF2[0] ?? 'B01')];
-                    }
+                    $chosenSeats = $this->selectPreferredSeatsFromPool($availF2, $availF1, ['B01', 'B02', 'B04', 'B05'], $f2Pairs, $numPassengers);
                     $seatsStr = implode(', ', $chosenSeats);
-                    $seatAdvice = "Tầng 2 - Rèm che kín 100% ({$seatsStr}): Cặp giường Tầng 2 có rèm kéo kín 100% che chắn riêng tư tuyệt đối, yên tĩnh và thoải mái cho hai bạn." . ($isSayXe ? " (Lưu ý: Bạn nhớ chuẩn bị thêm thuốc chống say trước khi khởi hành nhé ạ!)" : "");
+                    $seatAdvice = "Tầng 2 - Rèm che kín 100% ({$seatsStr}): Giường Tầng 2 có rèm kéo kín 100% che chắn riêng tư tuyệt đối, yên tĩnh và thoải mái." . ($isSayXe ? " (Lưu ý: Bạn nhớ chuẩn bị thêm thuốc chống say trước khi khởi hành nhé ạ!)" : "");
                 } else {
-                    $chosenSeats = array_slice($availF1, 0, $numPassengers);
+                    $chosenSeats = $this->selectPreferredSeatsFromPool($availF1, [], ['A02', 'A05'], $f1Pairs, $numPassengers);
                     $seatsStr = implode(', ', $chosenSeats);
                     $seatAdvice = "Tầng 1 ({$seatsStr}): Giường Tầng 2 rèm kín đã kín chỗ, em chọn giường Tầng 1 êm ái thay thế cho bạn.";
                 }
@@ -2843,48 +3090,13 @@ class AiAssistantController extends Controller
                 $reasonTag = 'say_xe';
                 $score = '99% Y Khoa Khuyên';
                 if (!empty($availF1)) {
-                    if ($numPassengers >= 2) {
-                        $pair = null;
-                        foreach ($f1Pairs as $p) {
-                            if (in_array($p[0], $availF1) && in_array($p[1], $availF1)) {
-                                $pair = $p;
-                                break;
-                            }
-                        }
-                        if ($pair) {
-                            $chosenSeats = $pair;
-                            $seatAdvice = "Ưu tiên Tầng 1 chống say xe: AI chọn cặp giường liền kề {$pair[0]}, {$pair[1]} êm ái nhất (Tầng 1 không rèm nhưng giảm 98% rung lắc; Tầng 2 có rèm nhưng lực ly tâm cao hơn).";
-                        } else {
-                            $chosenSeats = array_slice($availF1, 0, 2);
-                            if (count($chosenSeats) < 2) {
-                                $chosenSeats = array_merge($chosenSeats, array_slice($availF2, 0, 2 - count($chosenSeats)));
-                            }
-                            $seatAdvice = "Ưu tiên Tầng 1 chống say xe: Cặp giường sát vách đã kín, AI tự động chọn 2 giường đối diện gần nhau nhất qua lối đi.";
-                        }
-                    } else {
-                        $targetF1 = ['A02', 'A05', 'A08', 'A11'];
-                        $pick = null;
-                        foreach ($targetF1 as $s) {
-                            if (in_array($s, $availF1)) {
-                                $pick = $s;
-                                break;
-                            }
-                        }
-                        $chosenSeats = [$pick ?: ($availF1[0] ?? 'A02')];
-                        $seatAdvice = "Ưu tiên Tầng 1 ({$chosenSeats[0]}) chống say xe: Vị trí trọng tâm xe triệt tiêu rung lắc đèo dốc. Tầng 1 không rèm kín nhưng bảo vệ tiền đình tốt nhất.";
-                    }
+                    $chosenSeats = $this->selectPreferredSeatsFromPool($availF1, $availF2, ['A02', 'A05', 'A08', 'A11'], $f1Pairs, $numPassengers);
+                    $seatsStr = implode(', ', $chosenSeats);
+                    $seatAdvice = "Ưu tiên Tầng 1 chống say xe ({$seatsStr}): Tầng 1 giảm 98% rung lắc êm ái nhất (không rèm kín); Tầng 2 có rèm kín nhưng lực ly tâm cao hơn.";
                 } else {
-                    // Tầng 1 đã hết vé -> fallback sang Tầng 2 giường giữa + hướng dẫn
-                    $targetF2 = ['B02', 'B05', 'B08'];
-                    $pick = null;
-                    foreach ($targetF2 as $s) {
-                        if (in_array($s, $availF2)) {
-                            $pick = $s;
-                            break;
-                        }
-                    }
-                    $chosenSeats = [$pick ?: ($availF2[0] ?? 'B02')];
-                    $seatAdvice = "⚠️ Tầng 1 đã kín chỗ: AI chọn giường {$chosenSeats[0]} (giữa Tầng 2 - êm nhất tầng trên). Có rèm che riêng tư 100%, bạn nhớ dán miếng chống say hoặc uống thuốc trước 30p nhé!";
+                    $chosenSeats = $this->selectPreferredSeatsFromPool($availF2, [], ['B02', 'B05', 'B08'], $f2Pairs, $numPassengers);
+                    $seatsStr = implode(', ', $chosenSeats);
+                    $seatAdvice = "⚠️ Tầng 1 đã kín chỗ: AI chọn giường {$seatsStr} (giữa Tầng 2 - êm nhất tầng trên). Có rèm che riêng tư 100%, bạn nhớ dán miếng chống say trước 30p nhé!";
                     $score = '92% Tối Ưu Tầng 2';
                 }
             }
@@ -2892,300 +3104,100 @@ class AiAssistantController extends Controller
             elseif ($isSayXe && $isNgamCanh) {
                 $reasonTag = 'say_xe';
                 $score = '88% Cửa Sổ Tầng 1 Đỡ Say Xe';
-
-                // Các cặp giường sát cửa sổ TẦNG 1 tốt nhất (Dãy A bên trái hoặc Dãy C bên phải):
-                $f1WindowPairs = [
-                    ['A04', 'A06'], // Khoang giữa tầng 1 - Êm ái & ngắm cảnh tốt nhất
-                    ['A01', 'A03'], // Khoang đầu tầng 1 - Tầm nhìn thẳng thoáng mát
-                    ['A07', 'A09'],
-                    ['A10', 'A12'],
-                    ['A01', 'A04'],
-                    ['A03', 'A06'],
-                ];
+                $f1WindowPairs = [['A04', 'A06'], ['A01', 'A03'], ['A07', 'A09'], ['A10', 'A12'], ['A01', 'A04'], ['A03', 'A06']];
                 $f1WindowSingles = ['A04', 'A06', 'A01', 'A03', 'A07', 'A09', 'A10', 'A12'];
-
-                if ($numPassengers >= 2) {
-                    $pair = null;
-                    foreach ($f1WindowPairs as $p) {
-                        if (in_array($p[0], $availF1) && in_array($p[1], $availF1)) {
-                            $pair = $p;
-                            break;
-                        }
-                    }
-                    if ($pair) {
-                        $chosenSeats = $pair;
-                    } else {
-                        $wAvail = array_values(array_intersect($f1WindowSingles, $availF1));
-                        $chosenSeats = count($wAvail) >= 2 ? array_slice($wAvail, 0, 2) : array_slice($availF1, 0, 2);
-                        if (count($chosenSeats) < 2) {
-                            $chosenSeats = array_merge($chosenSeats, array_slice($availF2, 0, 2 - count($chosenSeats)));
-                        }
-                    }
-                    $seatsStr = implode(', ', $chosenSeats);
-                    $seatAdvice = "Tầng 1 - Sát cửa sổ ({$seatsStr}): Cặp giường sát cửa sổ tầng dưới sàn thấp, vừa thỏa mãn ngắm cảnh, vừa giảm xóc 85% hạn chế chao đảo tiền đình cho 2 bạn.";
-                } else {
-                    $pick = null;
-                    foreach ($f1WindowSingles as $s) {
-                        if (in_array($s, $availF1)) {
-                            $pick = $s;
-                            break;
-                        }
-                    }
-                    $chosenSeats = [$pick ?: ($availF1[0] ?? 'A04')];
-                    $seatsStr = $chosenSeats[0];
-                    $seatAdvice = "Tầng 1 - Sát cửa sổ ({$seatsStr}): Giường sát cửa sổ tầng dưới sàn thấp êm ái triệt tiêu 85% rung lắc, tầm nhìn thoáng đãng đỡ say xe hơn nhiều so với tầng 2.";
-                }
+                $chosenSeats = $this->selectPreferredSeatsFromPool($availF1, $availF2, $f1WindowSingles, $f1WindowPairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Tầng 1 - Sát cửa sổ ({$seatsStr}): Giường sát cửa sổ tầng dưới sàn thấp vừa ngắm cảnh đẹp, vừa giảm xóc 85% hạn chế say xe.";
             }
             // 3. SAY XE THUẦN TÚY (Ưu tiên tầng 1 dãy giữa)
             elseif ($isSayXe) {
                 $reasonTag = 'say_xe';
                 $score = '98% Giảm Say Xe';
-                if ($numPassengers >= 2) {
-                    $pair = null;
-                    foreach ($f1Pairs as $p) {
-                        if (in_array($p[0], $availF1) && in_array($p[1], $availF1)) {
-                            $pair = $p;
-                            break;
-                        }
-                    }
-                    $chosenSeats = $pair ?: array_slice($availF1, 0, 2);
-                    $seatsStr = implode(', ', $chosenSeats);
-                    $seatAdvice = "Tầng 1 - Dãy giữa ({$seatsStr}): Vị trí trọng tâm xe êm ái nhất, cách xa bánh xe, giảm 80% cảm giác say xe cho 2 bạn.";
-                } else {
-                    $targetF1 = ['A02', 'A05', 'A08', 'A11'];
-                    $pick = null;
-                    foreach ($targetF1 as $s) {
-                        if (in_array($s, $availF1)) {
-                            $pick = $s;
-                            break;
-                        }
-                    }
-                    $chosenSeats = [$pick ?: ($availF1[0] ?? 'A02')];
-                    $seatAdvice = "Tầng 1 - Dãy giữa ({$chosenSeats[0]}): Vị trí trọng tâm xe ít rung lắc nhất, gió điều hòa dịu nhẹ, triệt tiêu cảm giác say xe.";
-                }
+                $chosenSeats = $this->selectPreferredSeatsFromPool($availF1, $availF2, ['A02', 'A05', 'A08', 'A11'], $f1Pairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Tầng 1 - Dãy giữa ({$seatsStr}): Vị trí trọng tâm xe êm ái nhất, cách xa bánh xe, giảm 80% cảm giác say xe.";
             }
             // 4. PHỤ NỮ MANG THAI / BỆNH NHÂN MỚI MỔ
             elseif ($isPregnant) {
                 $reasonTag = 'nguoi_gia';
                 $score = '100% An Toàn Y Tế';
-                $targetF1 = ['A02', 'A05'];
-                $pick = null;
-                foreach ($targetF1 as $s) {
-                    if (in_array($s, $availF1)) {
-                        $pick = $s;
-                        break;
-                    }
-                }
-                $chosenSeats = [$pick ?: ($availF1[0] ?? 'A02')];
-                $seatAdvice = "Tầng 1 trọng tâm xe ({$chosenSeats[0]}): Nệm hơi giảm xóc 99% triệt tiêu phản lực mặt đường, bảo vệ an toàn thai phụ, ngay cạnh cửa bước xuống trạm nghỉ.";
+                $chosenSeats = $this->selectPreferredSeatsFromPool($availF1, $availF2, ['A02', 'A05'], $f1Pairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Tầng 1 trọng tâm xe ({$seatsStr}): Nệm hơi giảm xóc 99% triệt tiêu phản lực mặt đường, an toàn tối đa và thuận tiện lên xuống.";
             }
             // 5. EM BÉ & TRẺ NHỎ
             elseif ($isBaby) {
                 $reasonTag = 'nguoi_gia';
                 $score = '100% An Toàn Cho Bé';
-                if ($numPassengers >= 2) {
-                    $pair = null;
-                    foreach ($f1Pairs as $p) {
-                        if (in_array($p[0], $availF1) && in_array($p[1], $availF1)) {
-                            $pair = $p;
-                            break;
-                        }
-                    }
-                    $chosenSeats = $pair ?: array_slice($availF1, 0, 2);
-                    $seatAdvice = "Tầng 1 an toàn tuyệt đối: Không nguy cơ rơi ngã, nắp gió điều hòa xoay chỉnh tránh thổi thẳng vào bé, tiện pha sữa dỗ bé.";
-                } else {
-                    $targetF1 = ['A02', 'A03', 'A05'];
-                    $pick = null;
-                    foreach ($targetF1 as $s) {
-                        if (in_array($s, $availF1)) {
-                            $pick = $s;
-                            break;
-                        }
-                    }
-                    $chosenSeats = [$pick ?: ($availF1[0] ?? 'A02')];
-                    $seatAdvice = "Tầng 1 an toàn cho bé ({$chosenSeats[0]}): Tuyệt đối không nguy cơ té ngã, điều hòa dịu nhẹ, gần lối đi thuận tiện chăm sóc.";
-                }
+                $chosenSeats = $this->selectPreferredSeatsFromPool($availF1, $availF2, ['A02', 'A03', 'A05'], $f1Pairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Tầng 1 an toàn cho bé ({$seatsStr}): Tuyệt đối không nguy cơ rơi ngã, điều hòa dịu nhẹ, thuận tiện chăm sóc bé.";
             }
             // 6. NGƯỜI LỚN TUỔI / ĐAU LƯNG
             elseif ($isElderly) {
                 $reasonTag = 'nguoi_gia';
                 $score = '99% An Toàn Người Già';
-                $pick = in_array('A01', $availF1) ? 'A01' : (in_array('A02', $availF1) ? 'A02' : ($availF1[0] ?? 'A01'));
-                $chosenSeats = [$pick];
-                $seatAdvice = "Tầng 1 sát cửa & buồng lái ({$chosenSeats[0]}): Không phải leo cầu thang, sàn phẳng tuyệt đối an toàn, nệm hơi nâng đỡ cột sống, bác tài hỗ trợ chu đáo.";
+                $chosenSeats = $this->selectPreferredSeatsFromPool($availF1, $availF2, ['A01', 'A02', 'A03'], $f1Pairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Tầng 1 sát cửa & buồng lái ({$seatsStr}): Không phải leo cầu thang, sàn phẳng tuyệt đối an toàn, bác tài hỗ trợ chu đáo.";
             }
             // 7. CHÂN DÀI > 1m75
             elseif ($isTall) {
                 $reasonTag = 'chan_dai';
                 $score = '97% Thoáng Chân';
-                $target = ['A01', 'A03', 'A16', 'B01', 'B03'];
-                $pick = null;
-                foreach ($target as $s) {
-                    if (in_array($s, $availF1)) {
-                        $pick = $s;
-                        break;
-                    }
-                    if (in_array($s, $availF2)) {
-                        $pick = $s;
-                        break;
-                    }
-                }
-                $chosenSeats = [$pick ?: ($availF1[0] ?? 'A01')];
-                $seatAdvice = "Khoang rộng rãi lọt lòng 185-190cm ({$chosenSeats[0]}): Hộc để chân mở không bị vách chặn, duỗi thẳng chân thoải mái không bị co gối tê mỏi.";
+                $chosenSeats = $this->selectPreferredSeatsFromPool(array_merge($availF1, $availF2), [], ['A01', 'A03', 'A16', 'B01', 'B03'], $f1Pairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Khoang rộng rãi 185-190cm ({$seatsStr}): Hộc để chân mở giúp duỗi thẳng chân thoải mái không bị tê mỏi.";
             }
             // 8. CẦN YÊN TĨNH / KHÓ NGỦ
             elseif ($isQuiet) {
                 $reasonTag = 'ngu_say';
                 $score = '99% Tĩnh Lặng Ngủ Sâu';
-                $targetF2 = ['B04', 'B05', 'B06', 'B07'];
-                $pick = null;
-                foreach ($targetF2 as $s) {
-                    if (in_array($s, $availF2)) {
-                        $pick = $s;
-                        break;
-                    }
-                }
-                $chosenSeats = [$pick ?: ($availF2[0] ?? 'B04')];
-                $seatAdvice = "Khoang tĩnh lặng Tầng 2 ({$chosenSeats[0]}): Rèm kéo kín 100% chắn sáng, không ai đi ngang qua giường, cách xa tiếng còi buồng lái và tiếng động cơ.";
+                $chosenSeats = $this->selectPreferredSeatsFromPool($availF2, $availF1, ['B04', 'B05', 'B06', 'B07'], $f2Pairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Khoang tĩnh lặng Tầng 2 ({$seatsStr}): Rèm kéo kín 100% chắn sáng, cách xa tiếng còi buồng lái và tiếng động cơ.";
             }
             // 9. THÍCH NGẮM CẢNH / SỐNG ẢO (KHÔNG SAY XE)
             elseif ($isNgamCanh) {
                 $reasonTag = 'ngu_say';
                 $score = '98% View Panorama';
-                $f2WindowPairs = [
-                    ['B01', 'B03'],
-                    ['B04', 'B06'],
-                    ['B07', 'B09'],
-                    ['B10', 'B12'],
-                ];
+                $f2WindowPairs = [['B01', 'B03'], ['B04', 'B06'], ['B07', 'B09'], ['B10', 'B12']];
                 $f2WindowSingles = ['B01', 'B03', 'B04', 'B06', 'B07', 'B09', 'B10', 'B12'];
-
-                if ($numPassengers >= 2) {
-                    $pair = null;
-                    foreach ($f2WindowPairs as $p) {
-                        if (in_array($p[0], $availF2) && in_array($p[1], $availF2)) {
-                            $pair = $p;
-                            break;
-                        }
-                    }
-                    if ($pair) {
-                        $chosenSeats = $pair;
-                    } else {
-                        $wAvail = array_values(array_intersect($f2WindowSingles, $availF2));
-                        $chosenSeats = count($wAvail) >= 2 ? array_slice($wAvail, 0, 2) : array_slice($availF2, 0, 2);
-                    }
-                    $seatsStr = implode(', ', $chosenSeats);
-                    $seatAdvice = "Tầng 2 cửa sổ góc rộng ({$seatsStr}): Tầm nhìn panorama 180 độ không bị dải phân cách chắn, bắt trọn cảnh quan thiên nhiên đẹp nhất.";
-                } else {
-                    $pick = null;
-                    foreach ($f2WindowSingles as $s) {
-                        if (in_array($s, $availF2)) {
-                            $pick = $s;
-                            break;
-                        }
-                    }
-                    $chosenSeats = [$pick ?: ($availF2[0] ?? 'B01')];
-                    $seatsStr = $chosenSeats[0];
-                    $seatAdvice = "Tầng 2 cửa sổ góc rộng ({$seatsStr}): Tầm nhìn panorama 180 độ không bị dải phân cách chắn, bắt trọn cảnh đèo Hải Vân và bờ biển miền Trung.";
-                }
+                $chosenSeats = $this->selectPreferredSeatsFromPool($availF2, $availF1, $f2WindowSingles, $f2WindowPairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Tầng 2 cửa sổ góc rộng ({$seatsStr}): Tầm nhìn panorama 180 độ không bị dải phân cách chắn, bắt trọn cảnh sắc thiên nhiên.";
             }
             // 10. MANG NHIỀU HÀNH LÝ / LAPTOP
             elseif ($isLuggage) {
                 $reasonTag = 'say_xe';
                 $score = '96% Tiện Hành Lý';
-                $targetF1 = ['A02', 'A05', 'A08'];
-                $pick = null;
-                foreach ($targetF1 as $s) {
-                    if (in_array($s, $availF1)) {
-                        $pick = $s;
-                        break;
-                    }
-                }
-                $chosenSeats = [$pick ?: ($availF1[0] ?? 'A02')];
-                $seatAdvice = "Tầng 1 hộc đồ rộng ({$chosenSeats[0]}): Balo laptop và vali đặt ngay dưới chân trong tầm mắt, lên xuống xe không phải xách nặng leo cầu thang.";
+                $chosenSeats = $this->selectPreferredSeatsFromPool($availF1, $availF2, ['A02', 'A05', 'A08'], $f1Pairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Tầng 1 hộc đồ rộng ({$seatsStr}): Balo laptop và vali đặt ngay trong tầm mắt, không phải xách nặng leo cầu thang.";
             }
             // 11. ĐI CÔNG TÁC / LÀM VIỆC ĐÊM
             elseif ($isBusiness) {
                 $reasonTag = 'ngu_say';
                 $score = '97% Tiện Nghi Công Tác';
-                $targetF2 = ['B04', 'B05'];
-                $pick = null;
-                foreach ($targetF2 as $s) {
-                    if (in_array($s, $availF2)) {
-                        $pick = $s;
-                        break;
-                    }
-                }
-                $chosenSeats = [$pick ?: ($availF2[0] ?? 'B04')];
-                $seatAdvice = "Tầng 2 làm việc riêng tư ({$chosenSeats[0]}): Kéo rèm bật đèn đọc sách 3000K làm việc không chói cabin, cổng sạc Type-C 20W và Wifi 5G xuyên suốt.";
+                $chosenSeats = $this->selectPreferredSeatsFromPool($availF2, $availF1, ['B04', 'B05'], $f2Pairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Tầng 2 làm việc riêng tư ({$seatsStr}): Kéo rèm bật đèn đọc sách, cổng sạc nhanh Type-C 20W và Wifi 5G xuyên suốt.";
             }
             // 12. RIÊNG TƯ THUẦN TÚY
             elseif ($isRiengTu) {
                 $reasonTag = 'ngu_say';
                 $score = '99% Riêng Tư';
-                if ($numPassengers >= 2) {
-                    $pair = null;
-                    foreach ($f2Pairs as $p) {
-                        if (in_array($p[0], $availF2) && in_array($p[1], $availF2)) {
-                            $pair = $p;
-                            break;
-                        }
-                    }
-                    $chosenSeats = $pair ?: array_slice($availF2, 0, 2);
-                    $seatAdvice = "Tầng 2 - Sát cửa sổ: Rèm che riêng tư 100%, cách biệt luồng người qua lại, yên tĩnh tuyệt đối cho 2 bạn.";
-                } else {
-                    $targetF2 = ['B04', 'B07', 'B02', 'B05'];
-                    $pick = null;
-                    foreach ($targetF2 as $s) {
-                        if (in_array($s, $availF2)) {
-                            $pick = $s;
-                            break;
-                        }
-                    }
-                    $chosenSeats = [$pick ?: ($availF2[0] ?? 'B04')];
-                    $seatAdvice = "Tầng 2 - Cạnh cửa sổ ({$chosenSeats[0]}): Rèm che kín 100% chống nhìn trộm, đèn đọc sách, yên tĩnh ngủ suốt chuyến.";
-                }
+                $chosenSeats = $this->selectPreferredSeatsFromPool($availF2, $availF1, ['B04', 'B07', 'B02', 'B05'], $f2Pairs, $numPassengers);
+                $seatsStr = implode(', ', $chosenSeats);
+                $seatAdvice = "Tầng 2 rèm kín 100% ({$seatsStr}): Che chắn riêng tư chống nhìn trộm, cách biệt luồng người qua lại.";
             }
-            // 13. CẶP ĐÔI / ĐI 2 NGƯỜI
-            elseif ($numPassengers == 2) {
+            // 13. CẶP ĐÔI / ĐOÀN >= 2 NGƯỜI
+            elseif ($numPassengers >= 2) {
                 $reasonTag = 'cap_doi';
-                $score = '100% Liền Kề';
-                $pair = null;
-                foreach ($f1Pairs as $p) {
-                    if (in_array($p[0], $availF1) && in_array($p[1], $availF1)) {
-                        $pair = $p;
-                        break;
-                    }
-                }
-                if (!$pair) {
-                    foreach ($f2Pairs as $p) {
-                        if (in_array($p[0], $availF2) && in_array($p[1], $availF2)) {
-                            $pair = $p;
-                            break;
-                        }
-                    }
-                }
-                if ($pair) {
-                    $chosenSeats = $pair;
-                    $seatAdvice = "2 giường liền kề cùng một tầng ({$pair[0]}, {$pair[1]}) còn trống đẹp nhất, thuận tiện trò chuyện và chăm sóc nhau.";
-                } else {
-                    // Ghép 2 giường đối diện hoặc so le
-                    $chosenSeats = array_slice($availF1, 0, 2);
-                    if (count($chosenSeats) < 2) {
-                        $chosenSeats = array_merge($chosenSeats, array_slice($availF2, 0, 2 - count($chosenSeats)));
-                    }
-                    $seatAdvice = "Cặp giường sát vách đã kín, AI tự động chọn 2 giường gần nhau nhất qua lối đi để 2 bạn vẫn ở cạnh nhau.";
-                }
-            }
-            // 14. ĐOÀN 3 - 4 NGƯỜI
-            elseif ($numPassengers >= 3) {
-                $reasonTag = 'cap_doi';
-                $score = '98% Cụm Gia Đình';
-                $chosenSeats = array_slice($availF1, 0, min($numPassengers, count($availF1)));
-                if (count($chosenSeats) < $numPassengers) {
-                    $chosenSeats = array_merge($chosenSeats, array_slice($availF2, 0, $numPassengers - count($chosenSeats)));
-                }
-                $seatAdvice = "AI gom cụm {$numPassengers} giường (" . implode(', ', $chosenSeats) . ") tạo thành khoang riêng khép kín, tiện quản lý hành lý và chia sẻ đồ ăn.";
+                $score = $numPassengers === 2 ? '100% Liền Kề' : '98% Cụm Gia Đình';
+                $chosenSeats = $this->pickOptimalSeats($availF1, $availF2, $numPassengers, $isSayXe, $isBaby, $isElderly);
+                $seatAdvice = "AI gom cụm {$numPassengers} giường (" . implode(', ', $chosenSeats) . ") liền kề cùng tầng thuận tiện chăm sóc và trò chuyện suốt chặng đường.";
             }
             // MẶC ĐỊNH
             else {
@@ -3193,13 +3205,16 @@ class AiAssistantController extends Controller
                 $seatAdvice = "Vị trí giường êm ái, gần cửa gió điều hòa và cổng sạc Type-C siêu tốc.";
             }
 
-            // Ghi đè thông báo nếu chuyến xe không đủ số ghế theo yêu cầu
             if ($isLowSeatsWarning) {
                 $seatAdvice = "⚠️ Chuyến này chỉ còn đúng {$totalAvail} chỗ trống (không đủ cho {$numPassengers} người). Bạn hãy bấm vào chuyến kế tiếp bên dưới để cả đoàn đi chung nhé!";
                 $score = '⚠️ Chỉ còn ' . $totalAvail . ' chỗ';
             }
 
             $isF2 = !empty($chosenSeats) && str_starts_with($chosenSeats[0], 'B');
+            $baseF1 = (float) ($t->floor1_price ?? $t->base_price ?? $t->price ?? 150000);
+            $baseF2 = (float) ($t->floor2_price ?: max(50000, $baseF1 - 10000));
+            $displayPrice = $isF2 ? $baseF2 : $baseF1;
+
             $amenityHighlight = $isF2
                 ? "🎁 Nước suối, khăn lạnh, rèm che riêng tư 100%, sạc USB, TV LED"
                 : "🎁 Nước suối, khăn lạnh, sạc Type-C/USB 20W, TV LED, nệm bóng hơi 98% êm";
@@ -3214,9 +3229,9 @@ class AiAssistantController extends Controller
                 'date_str' => $depTime->format('d/m/Y'),
                 'is_today' => $depTime->isToday(),
                 'is_tomorrow' => $depTime->isTomorrow(),
-                'price' => (int) $t->price,
-                'price_formatted' => number_format($t->price, 0, ',', '.') . 'đ',
-                'deposit_price_formatted' => number_format($t->price * 0.3, 0, ',', '.') . 'đ',
+                'price' => (int) $displayPrice,
+                'price_formatted' => number_format($displayPrice, 0, ',', '.') . 'đ',
+                'deposit_price_formatted' => number_format(round($displayPrice * 0.3), 0, ',', '.') . 'đ',
                 'bus_type' => $t->bus->bus_type ?? 'Limousine VIP',
                 'license_plate' => $t->bus->license_plate ?? '43B-VIP',
                 'recommended_seats' => $chosenSeats,
@@ -3230,81 +3245,45 @@ class AiAssistantController extends Controller
 
     /**
      * Tra cứu và phản hồi tình trạng vé/chuyến xe thời gian thực từ Database.
-     * Trả lời thông minh, tự nhiên như Gemini Pro, nêu rõ lý do hôm nay hết vé và tự động đề xuất chuyến ngày mai.
      */
     public function checkRouteAndTripAvailability(string $message, string $lower, $user): ?array
     {
-        // 1. Nhận diện có phải câu hỏi tra cứu tình trạng chuyến/vé xe không
         $isTripCheck = preg_match('/(còn vé|còn chuyến|có vé|có chuyến|còn ghế|còn chỗ|hôm nay còn|hôm nay có|hết vé|có xe không|chuyến nào còn|có chuyến|chuyến đi|xe đi|đặt vé đi|vé đi|muốn đặt vé|đặt vé)/ui', $lower);
         if (!$isTripCheck) {
             return null;
         }
 
-        // 2. Nhận diện điểm đến
-        $destination = null;
-        if (preg_match('/(quảng trị|quang tri|đông hà)/ui', $lower))
-            $destination = 'Quảng Trị';
-        elseif (preg_match('/(huế|hue|thừa thiên)/ui', $lower))
-            $destination = 'Thừa Thiên - Huế';
-        elseif (preg_match('/(quảng bình|quang binh|đồng hới)/ui', $lower))
-            $destination = 'Quảng Bình';
-        elseif (preg_match('/(quy nhơn|quy nhon|bình định)/ui', $lower))
-            $destination = 'Quy Nhơn';
-        elseif (preg_match('/(buôn ma thuột|buon ma thuot|đắk lắk|dak lak|bmt)/ui', $lower))
-            $destination = 'Buôn Ma Thuột';
-        elseif (preg_match('/(hà nội|ha noi)/ui', $lower))
-            $destination = 'Hà Nội';
-        elseif (preg_match('/(nam định|nam dinh)/ui', $lower))
-            $destination = 'Nam Định';
-        elseif (preg_match('/(hội an|hoi an)/ui', $lower))
-            $destination = 'Hội An';
-
+        [$origin, $destination] = self::detectOriginAndDestination($message);
         if (!$destination) {
             return null;
         }
 
-        // 3. Nhận diện ngày được hỏi
-        $now = Carbon::now();
-        $isTomorrow = (bool) preg_match('/(ngày mai|mai|sáng mai|chiều mai|tối mai|28)/ui', $lower);
-        $isToday = (bool) preg_match('/(hôm nay|nay|chiều nay|tối nay|sáng nay|27)/ui', $lower) || !$isTomorrow;
+        $now = Carbon::now('Asia/Ho_Chi_Minh');
+        $dtParsed = self::parseVietnameseDateAndTime($message);
+        $targetDateStr = $dtParsed['date'];
+        $targetDate = Carbon::parse($targetDateStr, 'Asia/Ho_Chi_Minh');
+        $isToday = $targetDate->isToday();
+        $isTomorrow = $targetDate->isTomorrow();
+        $timePeriod = $dtParsed['time_period'];
 
-        $targetDate = $isTomorrow ? Carbon::tomorrow() : Carbon::today();
-        $targetDateStr = $targetDate->format('Y-m-d');
-
-        // Nếu người dùng hỏi "đi / ra / tới [destination]", tìm đúng tuyến có điểm đến là tỉnh đó
-        $isTowardsDanang = (bool) preg_match('/(về đà nẵng|đến đà nẵng|tới đà nẵng|đi đà nẵng)/ui', $lower);
-        $routeFilter = function ($q) use ($destination, $isTowardsDanang) {
-            if ($isTowardsDanang) {
-                $q->where('origin', 'like', "%{$destination}%");
-            } else {
-                $q->where('destination', 'like', "%{$destination}%");
+        $routeFilter = function ($q) use ($origin, $destination) {
+            $q->where('destination', 'like', "%{$destination}%");
+            if ($origin) {
+                $q->where('origin', 'like', "%{$origin}%");
             }
         };
 
-        // 4. Khung giờ yêu cầu
-        $unaccented = self::stripVN($message);
-        $timePeriod = 'all_day';
-        if (preg_match('/(sang|sang mai|buoi sang|som)/i', $unaccented))
-            $timePeriod = 'morning';
-        elseif (preg_match('/(chieu|chieu mai|buoi chieu|trua)/i', $unaccented))
-            $timePeriod = 'afternoon';
-        elseif (preg_match('/(toi|toi mai|buoi toi|dem)/i', $unaccented))
-            $timePeriod = 'evening';
-
-        // Tìm các chuyến xe trong database theo tuyến và ngày
         $tripsQuery = Trip::with(['route', 'bus', 'bookings.bookingSeats'])
             ->whereHas('route', $routeFilter)
             ->whereDate('departure_time', $targetDateStr);
 
-        // Nếu là hôm nay, chỉ lấy chuyến chưa khởi hành
-        if ($isToday && !$isTomorrow) {
-            $tripsQuery->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'ACTIVE'])
+        if ($isToday) {
+            $tripsQuery->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'READY', 'BOARDING'])
                 ->where('departure_time', '>', $now);
         } else {
-            $tripsQuery->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'ACTIVE']);
+            $tripsQuery->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'READY', 'BOARDING']);
         }
 
-        // Lọc theo khung giờ
         if ($timePeriod === 'morning') {
             $tripsQuery->whereTime('departure_time', '>=', '05:00:00')->whereTime('departure_time', '<=', '11:59:59');
         } elseif ($timePeriod === 'afternoon') {
@@ -3315,16 +3294,12 @@ class AiAssistantController extends Controller
 
         $availableTrips = $tripsQuery->orderBy('departure_time', 'asc')->get();
 
-        // -----------------------------------------------------------------
-        // TRƯỜNG HỢP: KHÁCH HỎI KHUNG GIỜ CỤ THỂ (SÁNG/CHIỀU/TỐI) NHƯNG KHUNG GIỜ ĐÓ RỖNG
-        // AI PHẢI BÁO TRUNG THỰC VÀ GỢI Ý CÁC KHUNG GIỜ KHÁC CỦA ĐÚNG TUYẾN ĐÓ!
-        // -----------------------------------------------------------------
         if ($timePeriod !== 'all_day' && $availableTrips->isEmpty()) {
             $otherSameDayTrips = Trip::with(['route', 'bus', 'bookings.bookingSeats'])
                 ->whereHas('route', $routeFilter)
                 ->whereDate('departure_time', $targetDateStr)
-                ->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'ACTIVE'])
-                ->when($isToday && !$isTomorrow, fn($q) => $q->where('departure_time', '>', $now))
+                ->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'READY', 'BOARDING'])
+                ->when($isToday, fn($q) => $q->where('departure_time', '>', $now))
                 ->orderBy('departure_time', 'asc')
                 ->get();
 
@@ -3335,12 +3310,12 @@ class AiAssistantController extends Controller
                     'evening' => 'buổi tối',
                     default => 'khung giờ này'
                 };
-                $dateLabel = $isTomorrow ? "ngày mai ({$targetDate->format('d/m/Y')})" : "hôm nay ({$targetDate->format('d/m/Y')})";
+                $dateLabel = $isTomorrow ? "ngày mai ({$targetDate->format('d/m/Y')})" : ($isToday ? "hôm nay ({$targetDate->format('d/m/Y')})" : "ngày {$targetDate->format('d/m/Y')}");
                 $hoursList = $otherSameDayTrips->map(fn($t) => Carbon::parse($t->departure_time)->format('H:i'))->implode(', ');
 
-                $reply = "Dạ tuyến xe đi **{$destination}** vào {$timePeriodVn} {$dateLabel} hiện chưa có chuyến (hoặc đã hết vé) ạ. 🚌\n\n";
-                $reply .= "Tuy nhiên, trong ngày hôm đó tuyến này vẫn còn các chuyến khởi hành lúc: **{$hoursList}**.\n";
-                $reply .= "Bạn bấm trực tiếp vào mã ghế màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' trên thẻ chuyến xe bên dưới để giữ chỗ nhé! 😊";
+                $reply = "Dạ tuyến **{$origin} ➔ {$destination}** vào {$timePeriodVn} {$dateLabel} hiện chưa có chuyến (hoặc đã hết vé) ạ. 🚌\n\n";
+                $reply .= "Tuy nhiên, trong ngày hôm đó tuyến này vẫn còn các chuyến lúc: **{$hoursList}**.\n";
+                $reply .= "Bạn bấm trực tiếp vào mã ghế màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' bên dưới để giữ chỗ nhé! 😊";
 
                 return [
                     'reply' => $reply,
@@ -3351,17 +3326,12 @@ class AiAssistantController extends Controller
             }
         }
 
-        // -----------------------------------------------------------------
-        // TRƯỜNG HỢP A: KHÁCH HỎI HÔM NAY NHƯNG HÔM NAY ĐÃ HẾT VÉ / ĐÃ KHỞI HÀNH HẾT
-        // -----------------------------------------------------------------
         if ($isToday && $availableTrips->isEmpty()) {
-            $tomorrow = Carbon::tomorrow();
-            $tomorrowStr = $tomorrow->format('Y-m-d');
-
+            $tomorrow = $now->copy()->addDay();
             $tomorrowTrips = Trip::with(['route', 'bus', 'bookings.bookingSeats'])
                 ->whereHas('route', $routeFilter)
-                ->whereDate('departure_time', $tomorrowStr)
-                ->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'ACTIVE'])
+                ->whereDate('departure_time', $tomorrow->format('Y-m-d'))
+                ->whereIn('status', ['OPEN_FOR_SALE', 'SCHEDULED', 'READY', 'BOARDING'])
                 ->orderBy('departure_time', 'asc')
                 ->get();
 
@@ -3371,62 +3341,57 @@ class AiAssistantController extends Controller
                 0 => 'Chủ Nhật', 1 => 'Thứ Hai', 2 => 'Thứ Ba', 3 => 'Thứ Tư', 4 => 'Thứ Năm', 5 => 'Thứ Sáu', 6 => 'Thứ Bảy', default => 'Ngày mai'
             };
 
-            $reply = "Dạ hôm nay (ngày {$todayDateVn}) vé xe đi **{$destination}** bên em đều đã khởi hành và hết vé rồi ạ. 🚌\n\n";
+            $reply = "Dạ hôm nay (ngày {$todayDateVn}) vé tuyến **{$origin} ➔ {$destination}** bên em đều đã khởi hành hoặc hết vé rồi ạ. 🚌\n\n";
 
             if ($tomorrowTrips->isNotEmpty()) {
-                $reply .= "Hiện tại bên em chỉ còn chuyến vào **ngày mai ({$tomorrowDayOfWeek}, ngày {$tomorrowDateVn})** với các khung giờ sau:\n";
+                $reply .= "Hiện tại bên em còn chuyến vào **ngày mai ({$tomorrowDayOfWeek}, ngày {$tomorrowDateVn})**:\n";
                 $suggestions = [];
                 foreach ($tomorrowTrips as $t) {
                     $tTime = Carbon::parse($t->departure_time)->format('H:i');
-                    $priceFmt = number_format($t->floor1_price ?? $t->price ?? 160000, 0, ',', '.') . 'đ';
+                    $priceFmt = number_format($t->floor1_price ?? $t->base_price ?? $t->price ?? 150000, 0, ',', '.') . 'đ';
                     $busName = $t->bus?->bus_type ?? 'Limousine VIP';
-                    $reply .= "• ⏰ **{$tTime}** (Chuyến #{$t->id} - {$busName} - Giá: {$priceFmt})\n";
+                    $reply .= "• ⏰ **{$tTime}** (Chuyến #{$t->id} - {$busName} - Giá từ: {$priceFmt})\n";
                     $suggestions[] = "Đặt vé chuyến {$tTime} ngày mai đi {$destination}";
                 }
-                $reply .= "\nAnh/chị có thể bấm trực tiếp vào mã ghế màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' trên thẻ chuyến xe bên dưới để giữ chỗ nhé! 😊";
+                $reply .= "\nAnh/chị bấm trực tiếp vào mã ghế màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' bên dưới để giữ chỗ nhé! 😊";
                 $suggestions[] = "Chính sách cọc 30%";
-
-                $formattedTrips = $this->formatTripsForClient($tomorrowTrips);
 
                 return [
                     'reply' => $reply,
-                    'suggestions' => $suggestions,
-                    'trips' => $formattedTrips,
+                    'suggestions' => array_slice($suggestions, 0, 4),
+                    'trips' => $this->formatTripsForClient($tomorrowTrips),
                     'source' => 'gemini-realtime-availability'
                 ];
             } else {
-                $reply .= "Các chuyến tiếp theo hiện đang được cập nhật lịch chạy. Anh/chị vui lòng liên hệ hotline tổng đài 1900 6868 để nhân viên kiểm tra giữ vé tăng cường nhé!";
+                $reply .= "Các chuyến tiếp theo hiện đang được cập nhật lịch chạy. Anh/chị vui lòng liên hệ tổng đài **1900 6067** để nhân viên hỗ trợ giữ vé nhé!";
                 return [
                     'reply' => $reply,
-                    'suggestions' => ["Đà Nẵng đi Huế", "Đà Nẵng đi Quy Nhơn", "Hotline 1900 6868"],
+                    'suggestions' => ["Đà Nẵng đi Huế", "Đà Nẵng đi Quy Nhơn", "Hotline 1900 6067"],
                     'trips' => [],
                     'source' => 'gemini-realtime-availability'
                 ];
             }
         }
 
-        // -----------------------------------------------------------------
-        // TRƯỜNG HỢP B: NGÀY YÊU CẦU CÒN VÉ (CÒN CHUYẾN XE SẴN SÀNG)
-        // -----------------------------------------------------------------
         if ($availableTrips->isNotEmpty()) {
-            $dateLabel = $isTomorrow ? "ngày mai ({$targetDate->format('d/m/Y')})" : "hôm nay ({$targetDate->format('d/m/Y')})";
-            $reply = "Dạ {$dateLabel} tuyến xe đi **{$destination}** bên em vẫn **còn vé và chuyến xe đang mở bán** ạ! 🚌✨\n\n";
-            $reply .= "Các chuyến xe khởi hành phù hợp:\n";
+            $dateLabel = $isTomorrow ? "ngày mai ({$targetDate->format('d/m/Y')})" : ($isToday ? "hôm nay ({$targetDate->format('d/m/Y')})" : "ngày {$targetDate->format('d/m/Y')}");
+            $reply = "Dạ {$dateLabel} tuyến **{$origin} ➔ {$destination}** bên em vẫn **còn vé đang mở bán** ạ! 🚌✨\n\n";
+            $reply .= "Các chuyến xe phù hợp:\n";
 
             $suggestions = [];
             foreach ($availableTrips as $t) {
                 $tTime = Carbon::parse($t->departure_time)->format('H:i');
-                $priceFmt = number_format($t->floor1_price ?? $t->price ?? 160000, 0, ',', '.') . 'đ';
+                $priceFmt = number_format($t->floor1_price ?? $t->base_price ?? $t->price ?? 150000, 0, ',', '.') . 'đ';
                 $busName = $t->bus?->bus_type ?? 'Limousine VIP';
-                $reply .= "• ⏰ **{$tTime}** (Chuyến #{$t->id} - {$busName} - Giá: {$priceFmt})\n";
+                $reply .= "• ⏰ **{$tTime}** (Chuyến #{$t->id} - {$busName} - Giá từ: {$priceFmt})\n";
                 $suggestions[] = "Đặt vé chuyến {$tTime} đi {$destination}";
             }
-            $reply .= "\nAnh/chị bấm trực tiếp vào mã ghế màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' trên thẻ chuyến xe bên dưới để giữ chỗ nhé! 😊";
+            $reply .= "\nAnh/chị bấm trực tiếp vào mã ghế màu đỏ hoặc nút '⚡ Tự Động Chọn Ghế Này Ngay' bên dưới để giữ chỗ nhé! 😊";
             $suggestions[] = "Chính sách cọc 30%";
 
             return [
                 'reply' => $reply,
-                'suggestions' => $suggestions,
+                'suggestions' => array_slice($suggestions, 0, 4),
                 'trips' => $this->formatTripsForClient($availableTrips),
                 'source' => 'gemini-realtime-availability'
             ];
@@ -3795,37 +3760,10 @@ class AiAssistantController extends Controller
         $unaccented = self::stripVN($message);
         $now = Carbon::now();
 
-        // 1. Điểm đi & Điểm đến (Origin & Destination)
-        $origin = 'Đà Nẵng';
-        $destination = null;
+        // 1. Điểm đi & Điểm đến + Ngày giờ bằng bộ phân tích thống nhất
+        [$origin, $destination] = self::detectOriginAndDestination($message);
+        $origin = $origin ?: 'Đà Nẵng';
 
-        // Kiểm tra chiều ngược lại (ví dụ: "Huế về Đà Nẵng", "từ Quy Nhơn về Đà Nẵng")
-        $isReverse = (bool) preg_match('/(ve da nang|ve lai da nang|den da nang|toi da nang|di da nang|ve lai|chieu ve)/i', $unaccented);
-
-        $destMap = [
-            'Quảng Trị' => '/(quang tri|quan tri|dong ha|vinh linh|gio linh|trieu phong|lao bao)/i',
-            'Thừa Thiên - Huế' => '/(hue|thua thien|phu bai|lang co)/i',
-            'Quảng Bình' => '/(quang binh|dong hoi|ba don|bo trach)/i',
-            'Quy Nhơn' => '/(quy nhon|binh dinh|an nhon|song cau)/i',
-            'Buôn Ma Thuột' => '/(buon ma thuot|dak lak|daklak|bmt|ban me thuot)/i',
-            'Hà Nội' => '/(ha noi|hanoi|giap bat|nuoc ngam)/i',
-            'Nam Định' => '/(nam dinh|namdinh|cau do quan)/i',
-            'Hội An' => '/(hoi an|hoian|dien ban)/i',
-        ];
-
-        foreach ($destMap as $stdDest => $pattern) {
-            if (preg_match($pattern, $unaccented)) {
-                if ($isReverse) {
-                    $origin = $stdDest;
-                    $destination = 'Đà Nẵng';
-                } else {
-                    $destination = $stdDest;
-                }
-                break;
-            }
-        }
-
-        // Bắt các địa danh ngoài mạng lưới tuyến xe (ví dụ: Cà Mau, Sài Gòn, Nha Trang...)
         if (!$destination && preg_match('/(?:di|ve|den|toi|chuyen)\s+([a-zA-Z\s]+?)(?:\s+(?:khong|khong em|khong a|ngay|vao|luc|\?|$))/i', $unaccented, $mLoc)) {
             $loc = trim($mLoc[1]);
             if (strlen($loc) >= 2 && !in_array(strtolower($loc), ['dau', 'cho', 've', 'ghe', 'xe', 'nguoi', 'chuyen', 'noi'])) {
@@ -3833,50 +3771,11 @@ class AiAssistantController extends Controller
             }
         }
 
-        // 2. Ngày đi (Date)
-        $date = $now->format('Y-m-d');
-        if (preg_match('/ngay (\d{1,2})(?:\/(\d{1,2}))?(?:\/(\d{4}))?/i', $unaccented, $mDate)) {
-            $d = (int) $mDate[1];
-            $m = !empty($mDate[2]) ? (int) $mDate[2] : $now->month;
-            $y = !empty($mDate[3]) ? (int) $mDate[3] : $now->year;
-            try {
-                $date = Carbon::create($y, $m, $d)->format('Y-m-d');
-            } catch (\Throwable $e) {
-                $date = $now->format('Y-m-d');
-            }
-        } elseif (preg_match('/(\d{4})-(\d{2})-(\d{2})/', $unaccented, $mIso)) {
-            $date = $mIso[0];
-        } elseif (preg_match('/(ngay mot|ngay kia|\bki\b)/i', $unaccented)) {
-            $date = $now->copy()->addDays(2)->format('Y-m-d');
-        } elseif (preg_match('/(ngay mai|sang mai|chieu mai|toi mai|\bmai\b)/i', $unaccented)) {
-            $date = Carbon::tomorrow()->format('Y-m-d');
-        } elseif (preg_match('/(cuoi tuan|thu 7|thu bay|chu nhat)/i', $unaccented)) {
-            $date = $now->copy()->next(Carbon::SATURDAY)->format('Y-m-d');
-        } elseif (preg_match('/(tuan sau)/i', $unaccented)) {
-            $date = $now->copy()->addDays(7)->format('Y-m-d');
-        }
-
-        // 3. Khung giờ (Time Period)
-        $timePeriod = 'all_day';
-        $specificTime = null;
-
-        if (preg_match('/(\d{1,2})h(?:(\d{2}))?/i', $unaccented, $mTime)) {
-            $h = (int) $mTime[1];
-            $min = !empty($mTime[2]) ? $mTime[2] : '00';
-            $specificTime = sprintf('%02d:%02d', $h, $min);
-            if ($h >= 5 && $h <= 11)
-                $timePeriod = 'morning';
-            elseif ($h >= 12 && $h <= 17)
-                $timePeriod = 'afternoon';
-            elseif ($h >= 18 && $h <= 23)
-                $timePeriod = 'evening';
-        } elseif (preg_match('/(buoi sang|sang som|sang mai|\bsang\b)/i', $unaccented) || preg_match('/(buổi sáng|sáng sớm|sáng mai|\bsáng\b)/ui', $message)) {
-            $timePeriod = 'morning';
-        } elseif (preg_match('/(buoi chieu|chieu mai|buoi trua|\btrua\b|\bchieu\b)/i', $unaccented) || preg_match('/(buổi chiều|chiều mai|buổi trưa|\btrưa\b|\bchiều\b)/ui', $message)) {
-            $timePeriod = 'afternoon';
-        } elseif (preg_match('/(buoi toi|toi mai|toi nay|chieu toi|chap toi|\bdem\b|ban dem|ve dem|\bkhuya\b)/i', $unaccented) || preg_match('/(buổi tối|tối mai|tối nay|chiều tối|chập tối|\btối\b|\bđêm\b)/ui', $message)) {
-            $timePeriod = 'evening';
-        }
+        // 2 & 3. Ngày đi & Khung giờ chuẩn xác (phân biệt Thứ 7 vs Chủ Nhật, không hardcode ngày test)
+        $dtParsed = self::parseVietnameseDateAndTime($message);
+        $date = $dtParsed['date'];
+        $timePeriod = $dtParsed['time_period'];
+        $specificTime = $dtParsed['specific_time'];
 
         // 4. Số lượng hành khách (Passenger Count) & Xử lý mâu thuẫn số vé vs số người
         $countVe = null;
@@ -3979,8 +3878,8 @@ class AiAssistantController extends Controller
 
             $candidateModels = [
                 'gemini-3-flash-preview',
-                'gemini-3.1-flash-lite',
-                'gemini-flash-latest'
+                'gemini-3.1-flash-lite-preview',
+                'gemini-2.5-flash',
             ];
 
             foreach ($candidateModels as $model) {
@@ -4001,6 +3900,8 @@ class AiAssistantController extends Controller
                         $jsonText = $response->json('candidates.0.content.parts.0.text');
                         $parsed = json_decode($jsonText, true);
                         if (is_array($parsed)) {
+                            if (!empty($parsed['origin']))
+                                $ruleIntent['origin'] = $parsed['origin'];
                             if (!empty($parsed['destination']))
                                 $ruleIntent['destination'] = $parsed['destination'];
                             if (!empty($parsed['date']))
@@ -4064,7 +3965,7 @@ class AiAssistantController extends Controller
         ) {
             return [
                 'reply' => "Dạ Nhà xe Kiến Trúc có nhận vận chuyển xe máy (cả xe ga và xe số) cùng hành lý cồng kềnh, bưu phẩm dưới hầm hàng xe Limousine giường nằm ạ! 🛵📦 Xe máy của bạn sẽ được nhân viên bao bọc chăn nệm chống trầy xước 100% và rút xăng an toàn trước khi lên xe. Bạn cần gửi xe máy trên tuyến nào để em báo giá cước và giữ chỗ hầm hàng cho xe nhé! 😊",
-                'suggestions' => ['Gửi xe máy Đà Nẵng đi Huế', 'Gửi xe máy đi Quảng Trị', 'Gửi xe máy đi Quy Nhơn', 'Hotline gửi hàng 1900 6868'],
+                'suggestions' => ['Gửi xe máy Đà Nẵng đi Huế', 'Gửi xe máy đi Quảng Trị', 'Gửi xe máy đi Quy Nhơn', 'Hotline gửi hàng 1900 6067'],
                 'trips' => [],
                 'source' => 'cargo-motorbike-inquiry'
             ];
@@ -4289,7 +4190,7 @@ class AiAssistantController extends Controller
 
                 return [
                     'reply' => $reply,
-                    'suggestions' => ["Chốt ghế {$seatStr} chuyến {$depBestTime}", "Đặt chuyến ngày " . $nextDate->format('d/m'), "Hotline 1900 6868"],
+                    'suggestions' => ["Chốt ghế {$seatStr} chuyến {$depBestTime}", "Đặt chuyến ngày " . $nextDate->format('d/m'), "Hotline 1900 6067"],
                     'trips' => $this->formatTripsForClient($nextTrips->take(2), $chosenSeats, $advice, $numPassengers),
                     'source' => 'seat-physics-honest-next-day'
                 ];
@@ -4297,7 +4198,7 @@ class AiAssistantController extends Controller
 
             // Tuyến không có chuyến nào trong DB
             return [
-                'reply' => "{$contradictionPrefix}Dạ hiện tại nhà xe Kiến Trúc chưa có chuyến xe chạy đến **{$destination}** ạ. Nhà xe hiện đang phục vụ các tuyến cố định từ Đà Nẵng đi: **Huế, Quảng Trị (Đông Hà), Quảng Bình (Đồng Hới), Quy Nhơn, Buôn Ma Thuột, Hà Nội, Nam Định, Hội An**. Bạn có muốn tìm chuyến đến các điểm này không ạ? 😊",
+                'reply' => "{$contradictionPrefix}Dạ hiện tại nhà xe Kiến Trúc chưa có chuyến xe chạy đến **{$destination}** ạ. Nhà xe hiện đang phục vụ các tuyến cố định 2 chiều từ Đà Nẵng đi: **Huế, Quảng Trị (Đông Hà), Quảng Bình (Đồng Hới), Quy Nhơn, Buôn Ma Thuột**. Bạn có muốn tìm chuyến đến các điểm này không ạ? 😊",
                 'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quảng Trị', 'Đà Nẵng đi Quy Nhơn'],
                 'trips' => [],
                 'source' => 'seat-physics-unoperated-route'
@@ -4355,13 +4256,62 @@ class AiAssistantController extends Controller
      * "Vé chuyến 20h tối nay của anh nếu hủy bây giờ sẽ bị trừ 20% phí theo quy định.
      *  Hay là để em hỗ trợ dời miễn phí vé này sang tối mai giúp anh để đỡ mất phí nhé?"
      */
+    /**
+     * Tách biệt rõ ràng: Tra cứu thông tin mã vé KT-... vs Hủy vé (chỉ hủy khi có từ khóa hủy rõ ràng).
+     */
     public function handleCancellationInquiry(string $message, string $lower, $user): ?array
     {
-        // Chỉ kích hoạt luồng hủy vé khi khách thực sự yêu cầu hủy VÉ ĐÃ ĐẶT (chứ không phải chỉ đổi ý khi đang tìm chuyến)
-        $isExplicitTicketCancel = (bool) preg_match('/(hủy vé|trả vé|hủy chuyến đã đặt|hoàn cọc|hủy cọc|hủy mã vé|hủy giúp anh vé|hủy giúp chị vé|hủy vé tối nay)/ui', $lower)
-            || preg_match('/KT-[A-Z0-9]{4,10}/i', $message);
+        $hasTicketCode = (bool) preg_match('/KT-[A-Z0-9]{4,10}/i', $message, $mTicketLookup);
+        $isCancelKeyword = (bool) preg_match('/(hủy vé|trả vé|hủy chuyến đã đặt|hoàn cọc|hủy cọc|hủy mã vé|hủy giúp anh vé|hủy giúp chị vé|hủy vé tối nay|muốn hủy vé|xin hủy vé)/ui', $lower);
 
-        if (!$isExplicitTicketCancel) {
+        // Nếu khách CHỈ nhắn mã vé KT-... để tra cứu giờ xe chạy (KHÔNG có từ khóa hủy vé) -> Tra cứu lịch trình vé!
+        if ($hasTicketCode && !$isCancelKeyword) {
+            $code = strtoupper($mTicketLookup[0]);
+            $booking = Booking::with(['trip.route', 'trip.bus', 'bookingSeats'])
+                ->where('booking_code', $code)
+                ->first();
+
+            if (!$booking) {
+                return [
+                    'reply' => "Dạ em đã tra cứu trên hệ thống nhưng chưa tìm thấy vé mã **#{$code}** ạ. Anh/chị kiểm tra lại giúp em đúng 6 ký tự mã vé hoặc gọi tổng đài **1900 6067** để được kiểm tra ngay nhé!",
+                    'suggestions' => ['Hotline 1900 6067', 'Đến mục Vé Của Tôi'],
+                    'trips' => [],
+                    'source' => 'ticket-lookup-not-found',
+                ];
+            }
+
+            $depTime = $booking->trip?->departure_time
+                ? Carbon::parse($booking->trip->departure_time)->format('H:i \n\g\à\y d/m/Y')
+                : 'Đang cập nhật';
+            $routeName = $booking->trip?->route?->name ?? 'Tuyến xe Nhà xe Kiến Trúc';
+            $seats = $booking->bookingSeats->pluck('seat_number')->implode(', ') ?: ($booking->total_seats . ' chỗ');
+            $plate = $booking->trip?->bus?->license_plate ?? 'Đang xếp xe';
+            $statusVn = match ($booking->payment_status) {
+                'PAID' => '✅ Đã thanh toán 100%',
+                'DEPOSIT_PAID', 'PARTIALLY_PAID' => '✅ Đã cọc 30% (Đã giữ chỗ)',
+                'CANCELLED', 'REFUNDED' => '❌ Đã hủy / Hoàn tiền',
+                default => '⏳ Chờ thanh toán (Giữ chỗ tạm 5 phút)',
+            };
+
+            return [
+                'reply' => "🎫 **THÔNG TIN VÉ #{$code}:**\n"
+                    . "• **Tuyến:** {$routeName}\n"
+                    . "• **Khởi hành:** **{$depTime}** (Xe BKS: `{$plate}`)\n"
+                    . "• **Vị trí giường:** **{$seats}**\n"
+                    . "• **Trạng thái:** {$statusVn}\n\n"
+                    . "Anh/chị vui lòng có mặt trước giờ chạy 15 phút hoặc bấm bên dưới để xem chi tiết vé nhé!",
+                'suggestions' => ["Đến mục Vé Của Tôi", "Hotline 1900 6067", "Chính sách hủy vé"],
+                'trips' => [],
+                'action' => [
+                    'type' => 'view_payment_detail',
+                    'title' => "🎫 Xem Chi Tiết Vé #{$code} ➔",
+                    'url' => "/booking/{$code}/payment",
+                ],
+                'source' => 'ticket-lookup-success',
+            ];
+        }
+
+        if (!$isCancelKeyword) {
             return null;
         }
 
@@ -4376,14 +4326,12 @@ class AiAssistantController extends Controller
                 ->first();
         }
 
-        // Hoặc tìm theo mã vé được gõ trong tin nhắn (KT-XXXXXX)
         if (!$booking && preg_match('/KT-[A-Z0-9]{4,10}/i', $message, $mCode)) {
             $booking = Booking::with(['trip.route', 'bookingSeats'])
                 ->where('booking_code', strtoupper($mCode[0]))
                 ->first();
         }
 
-        // Hoặc tìm theo số điện thoại
         if (!$booking && preg_match('/(0[35789]\d{8})/', $message, $mPhone)) {
             $booking = Booking::with(['trip.route', 'bookingSeats'])
                 ->where('customer_phone', $mPhone[1])
@@ -4393,10 +4341,9 @@ class AiAssistantController extends Controller
                 ->first();
         }
 
-        // Nếu khách chưa có vé nào đã thanh toán cọc trong hệ thống
         if (!$booking) {
             return [
-                'reply' => "Dạ em đã kiểm tra trên hệ thống, hiện tại bạn chưa có vé xe nào đang ở trạng thái thanh toán hoặc đặt cọc cần hủy ạ. Nếu bạn vừa thay đổi kế hoạch chuyến đi, em đã hủy thông tin tìm kiếm cũ cho mình rồi nhé. Bạn có muốn tìm chuyến xe đến điểm đến khác không ạ? 😊",
+                'reply' => "Dạ em đã kiểm tra trên hệ thống, hiện tại bạn chưa có vé xe nào đang ở trạng thái thanh toán hoặc đặt cọc cần hủy ạ. Nếu bạn vừa thay đổi kế hoạch tìm chuyến, em đã hủy tìm kiếm cũ cho mình rồi nhé!",
                 'suggestions' => ["Tôi muốn đi Quảng Trị", "Đà Nẵng đi Quy Nhơn", "Xem lịch trình"],
                 'trips' => [],
                 'source' => 'cancellation-customer-care'
@@ -4405,15 +4352,15 @@ class AiAssistantController extends Controller
 
         $depTime = Carbon::parse($booking->trip?->departure_time);
         $depTimeHour = $depTime->format('H\h') . ($depTime->format('i') !== '00' ? $depTime->format('i') : '');
-        $routeName = $booking->trip?->route?->name ?? 'Đà Nẵng ➔ Quy Nhơn';
+        $routeName = $booking->trip?->route?->name ?? 'Đà Nẵng – Quy Nhơn';
         $routeName = str_replace(['⇄', '->', '➔'], '–', $routeName);
         $code = $booking->booking_code;
 
-        $reply = "Dạ em rất tiếc khi anh/chị không thể tiếp tục chuyến đi cùng Nhà xe Kiến Trúc. Em đã chuẩn bị sẵn thủ tục hủy cho vé **#{$code}** ({$routeName}, lúc {$depTimeHour}) rồi ạ. Anh/chị bấm vào nút bên dưới để xác nhận hủy vé và nhận tiền hoàn cọc theo quy định nhé! Chúc anh/chị một ngày tốt lành và hy vọng được đồng hành cùng anh/chị trong các chuyến đi tới. 😊";
+        $reply = "Dạ em đã chuẩn bị sẵn thủ tục hủy cho vé **#{$code}** ({$routeName}, lúc {$depTimeHour}) rồi ạ. Anh/chị bấm vào nút bên dưới để xác nhận hủy vé và nhận tiền hoàn cọc theo quy định nhé!";
 
         return [
             'reply' => $reply,
-            'suggestions' => ["Xác nhận hủy vé #{$code}", "Đến mục Vé Của Tôi", "Hotline 1900 6868"],
+            'suggestions' => ["Xác nhận hủy vé #{$code}", "Đến mục Vé Của Tôi", "Hotline 1900 6067"],
             'trips' => [],
             'action' => [
                 'type' => 'confirm_cancel_ticket',
@@ -4426,18 +4373,25 @@ class AiAssistantController extends Controller
     }
 
     /**
-     * Nạp dữ liệu sống từ Database.
+     * Nạp dữ liệu sống thực tế từ Database (không truy vấn cột is_active không tồn tại trên routes).
      */
     private function buildBusHubContext(): array
     {
         try {
-            $routes = Route::where('is_active', true)->with('stops')->get();
+            $routes = Route::whereHas('trips', function ($q) {
+                $q->whereDate('departure_time', '>=', Carbon::today('Asia/Ho_Chi_Minh'))
+                    ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING', 'IN_TRANSIT']);
+            })
+                ->with(['stops' => fn($sq) => $sq->orderBy('stop_order', 'asc')])
+                ->get();
+
             $trips = Trip::with(['route', 'bus'])
-                ->whereDate('departure_time', '>=', Carbon::today())
+                ->whereDate('departure_time', '>=', Carbon::today('Asia/Ho_Chi_Minh'))
                 ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING', 'IN_TRANSIT'])
                 ->orderBy('departure_time', 'asc')
                 ->take(15)
                 ->get();
+
             $policies = CancellationPolicy::where('is_active', true)->orderBy('hours_before', 'desc')->get();
 
             return [
@@ -4445,7 +4399,8 @@ class AiAssistantController extends Controller
                 'trips' => $trips,
                 'policies' => $policies
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::warning("[BUSHUB_CONTEXT_ERR] " . $e->getMessage());
             return [];
         }
     }
