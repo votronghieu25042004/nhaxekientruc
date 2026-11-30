@@ -521,9 +521,9 @@ class AiAssistantController extends Controller
                 ->exists();
         }
 
-        // 8. Nhận diện khách nói thực sự hủy tìm kiếm chuyến (LOẠI TRỪ câu hỏi chính sách hoàn cọc)
+        // 8. Nhận diện khách nói thực sự hủy tìm kiếm chuyến / phủ nhận tuyến (LOẠI TRỪ câu hỏi chính sách hoàn cọc)
         $isChangingMind = !$isPolicyOrHypothetical
-            && (bool) preg_match('/\b(khong muon di|thoi khong di|doi y khong di|khong di nua|bo chuyen)\b/i', $currentUnaccented);
+            && (bool) preg_match('/\b(khong muon di|thoi khong di|doi y khong di|khong di nua|bo chuyen|khong dat nua|thoi khong dat|ko dat nua|k dat nua|khong di.*dau|co di.*dau|huy tim|dung tim)\b/i', $currentUnaccented);
 
         return [
             'has_motion_sickness' => $hasSayXe,
@@ -587,14 +587,14 @@ class AiAssistantController extends Controller
         $memory = $this->extractConversationMemory($history, $message, $user);
 
         // =========================================================================
-        // 0.0. KHÁCH ĐỔI Ý KHÔNG MUỐN ĐI NỮA (CHỈ KHI ĐÍCH THỰC ĐỔI Ý HỦY TÌM CHUYẾN, KHÔNG CHẶN CÂU HỎI CHÍNH SÁCH)
+        // 0.0. KHÁCH ĐỔI Ý / PHỦ NHẬN / HỦY TÌM CHUYẾN (LUÔN TRẢ trips: [])
         // =========================================================================
-        if ($memory['is_changing_mind'] && !$memory['has_paid_booking']) {
+        if ($memory['is_changing_mind']) {
             $nameStr = $user ? " bạn **{$user->name}**" : " bạn";
             $destStr = !empty($memory['rejected_destination']) ? " đi " . $memory['rejected_destination'] : "";
             return response()->json([
-                'reply' => "Dạ vâng{$nameStr}, em đã hủy tìm kiếm chuyến{$destStr} cho mình rồi ạ! Bạn có muốn đổi lịch trình sang tuyến khác (ví dụ: Đà Nẵng đi Quảng Trị, Quy Nhơn...) hay cần em hỗ trợ tìm chuyến đi đâu không ạ? 😊",
-                'suggestions' => ['Tôi muốn đi Quảng Trị', 'Đà Nẵng đi Quy Nhơn', 'Xem tất cả các tuyến'],
+                'reply' => "Dạ vâng{$nameStr}, em đã hủy tìm kiếm chuyến{$destStr} cho mình rồi ạ! Khi nào bạn cần tìm tuyến khác hay hỗ trợ thông tin gì cứ nhắn em nhé. 😊",
+                'suggestions' => ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%'],
                 'trips' => [],
                 'source' => 'search-cancelled'
             ]);
@@ -683,9 +683,9 @@ class AiAssistantController extends Controller
         }
 
         // Chỉ tra cứu sẵn thẻ chuyến xe khi khách thật sự đang hỏi tuyến/lịch/chuyến đi
-        $isAccountOrGeneralInfo = (bool) preg_match('/\b(diem tich luy|tich diem|hang the|hang thanh vien|toi la ai|nho toi|lich su dat|ho so|voucher|ma giam|uu dai|thu cung|cho meo|hanh ly|quen do|tre em|hoan tien|chinh sach)\b/i', $unaccented)
-            && !preg_match('/\b(tim xe|tim chuyen|dat ve|dat xe|xem lich|lich chay|co chuyen nao|co xe nao)\b/i', $unaccented);
-        $matchingTrips = $isAccountOrGeneralInfo ? [] : $this->findMatchingTrips($message, $history, $memory);
+        $isNonTripTopic = (bool) preg_match('/\b(diem tich luy|tich diem|hang the|hang thanh vien|toi la ai|nho toi|lich su dat|ho so|voucher|ma giam|uu dai|thu cung|cho meo|hanh ly|quen do|mat do|that lac|tre em|em be|hoan tien|chinh sach|quy dinh|xe may|gui hang|wifi|tien nghi|bac tai|tai xe|hotline|tong dai|van phong|dia chi|khieu nai|sao.*tre|xe tre|cham|doi mat khau|dang nhap)\b/i', $unaccented)
+            && !preg_match('/\b(tim xe|tim chuyen|dat ve|dat xe|xem lich|lich chay|co chuyen nao|co xe nao|chon ghe|doi ghe)\b/i', $unaccented);
+        $matchingTrips = $isNonTripTopic ? [] : $this->findMatchingTrips($message, $history, $memory);
 
         // =========================================================================
         // 1. ƯU TIÊN GỌI GEMINI API KÈM FUNCTION CALLING (ACTIONABLE AI)
@@ -695,10 +695,16 @@ class AiAssistantController extends Controller
         if (!empty($geminiKey)) {
             $geminiReply = $this->callGeminiApi($message, $user, $context, $geminiKey, $matchingTrips, $history, $memory);
             if ($geminiReply) {
+                $replyLower = mb_strtolower((string) ($geminiReply['reply'] ?? ''), 'UTF-8');
+                $looksLikeClarifyOrRefusal = (bool) preg_match('/(xin lỗi|hủy tìm kiếm|dự định xuất phát từ đâu|chưa khai thác|không có dịch vụ|chưa có chuyến|cho em hỏi thêm|bạn muốn đi ngày nào)/u', $replyLower);
+                $attachedTrips = array_key_exists('trips', $geminiReply)
+                    ? $geminiReply['trips']
+                    : (($isNonTripTopic || $looksLikeClarifyOrRefusal) ? [] : $matchingTrips);
+
                 $payload = [
                     'reply' => $geminiReply['reply'],
                     'suggestions' => $geminiReply['suggestions'] ?? ['Đà Nẵng đi Huế', 'Đà Nẵng đi Quy Nhơn', 'Chính sách cọc 30%', 'Ưu đãi sinh viên'],
-                    'trips' => array_key_exists('trips', $geminiReply) ? $geminiReply['trips'] : ($isAccountOrGeneralInfo ? [] : $matchingTrips),
+                    'trips' => $attachedTrips,
                     'source' => $geminiReply['source'] ?? 'gemini-live',
                 ];
                 if (!empty($geminiReply['qr_data'])) {
@@ -3074,20 +3080,37 @@ class AiAssistantController extends Controller
                                     'is_student' => !empty($user->is_student),
                                     'recent_bookings' => $recentBookings,
                                 ];
-                                $toolFallbackReply = "Dạ anh/chị **{$user->name}**, tài khoản của mình đang ở hạng **" . ($user->loyalty_tier ?? 'MEMBER') . "** với **" . number_format((int) ($user->loyalty_points ?? 0)) . " điểm tích lũy** ạ.";
-                                $toolFallbackSuggestions = ['Đổi điểm ưu đãi', 'Xem vé của tôi', 'Đà Nẵng đi Huế'];
+                                if (preg_match('/\b(quen do|quen vi|mat do|that lac|roi do)\b/i', self::stripVN($message))) {
+                                    $latestRef = !empty($recentBookings[0]['booking_code']) ? " (vé gần nhất: **{$recentBookings[0]['booking_code']}**)" : '';
+                                    $toolFallbackReply = "Dạ anh/chị hãy bình tĩnh và gọi ngay tổng đài khẩn cấp **{$hotline}** (hoặc **0905.123.456**){$latestRef} để điều hành liên hệ trực tiếp bác tài và phụ xe kiểm tra lại khoang giường ngay lập tức ạ! 📞";
+                                    $toolFallbackSuggestions = ["Hotline {$hotline}", 'Kiểm tra vé của tôi'];
+                                } else {
+                                    $toolFallbackReply = "Dạ anh/chị **{$user->name}**, tài khoản của mình đang ở hạng **" . ($user->loyalty_tier ?? 'MEMBER') . "** với **" . number_format((int) ($user->loyalty_points ?? 0)) . " điểm tích lũy** ạ.";
+                                    $toolFallbackSuggestions = ['Đổi điểm ưu đãi', 'Xem vé của tôi', 'Đà Nẵng đi Huế'];
+                                }
                             } else {
                                 $toolPayload = ['ok' => true, 'logged_in' => false, 'message' => 'Khách chưa đăng nhập tài khoản.'];
                                 $toolFallbackReply = "Dạ hiện tại mình đang dùng tài khoản khách vãng lai chưa đăng nhập nên chưa xem được điểm tích lũy ạ. Bạn bấm **Đăng nhập** ở góc trên để kiểm tra điểm và vé của mình nhé!";
                                 $toolFallbackSuggestions = ['Đăng nhập ngay', 'Đà Nẵng đi Huế', 'Chính sách cọc 30%'];
                             }
                         } elseif ($fnName === 'search_trips') {
-                            $isExplicitScheduleAsk = (bool) preg_match('/\b(lich chay|may gio|gio chay|co chuyen nao|co xe nao|con ve khong|con cho khong|gia ve|hom nay|ngay mai|thu \d|chu nhat|cuoi tuan|sang|chieu|toi)\b/i', self::stripVN($message));
+                            $unaccMsg = self::stripVN($message);
+                            $isOffTopicForSearch = (bool) preg_match('/\b(sao.*tre|xe tre|khiếu nại|khieu nai|tai sao|quên đồ|quen do|xe may|thu cung|huy ve|hoan tien|chinh sach|cam on|khong dat|khong di)\b/i', $unaccMsg)
+                                && !preg_match('/\b(tim xe|tim chuyen|dat ve|xem lich|lich chay|co chuyen nao|co xe nao)\b/i', $unaccMsg);
+                            $isExplicitScheduleAsk = (bool) preg_match('/\b(lich chay|may gio|gio chay|co chuyen nao|co xe nao|con ve khong|con cho khong|gia ve|hom nay|ngay mai|thu \d|chu nhat|cuoi tuan|sang|chieu|toi)\b/i', $unaccMsg);
                             $hasValidOriginSlot = !empty($memory['origin_explicit']) || !empty($fnArgs['origin']) && self::normalizeLocationFilter($fnArgs['origin']) === 'Đà Nẵng' && $isExplicitScheduleAsk;
                             $hasValidTimeSlot = !empty($memory['has_date']) || !empty($memory['has_time']) || $isExplicitScheduleAsk;
 
-                            // Chặn Gemini tự đoán & xả chuyến khi khách chỉ nói chung chung (VD: "tôi muốn đi huế") mà chưa cho biết xuất phát từ đâu & thời gian nào
-                            if (!$hasValidOriginSlot || !$hasValidTimeSlot) {
+                            if ($isOffTopicForSearch) {
+                                $toolTrips = [];
+                                $toolPayload = [
+                                    'ok' => false,
+                                    'wrong_tool' => true,
+                                    'message' => 'Khách KHÔNG hỏi tìm chuyến mà đang phản ánh/hỏi dịch vụ. Hãy trả lời trực tiếp câu hỏi hoặc xin lỗi và hỗ trợ đúng vấn đề của khách, KHÔNG rủ đặt chuyến mới.',
+                                ];
+                                $toolFallbackReply = "Dạ em ghi nhận phản hồi của anh/chị ạ. Để được hỗ trợ xử lý nhanh nhất về tình trạng chuyến xe, anh/chị vui lòng cung cấp mã vé (`KT-...`) hoặc gọi tổng đài **{$hotline}** để bộ phận điều hành kiểm tra trực tiếp giúp mình nhé! 🙏";
+                                $toolFallbackSuggestions = ["Hotline {$hotline}", 'Kiểm tra vé của tôi', 'Chính sách hỗ trợ'];
+                            } elseif (!$hasValidOriginSlot || !$hasValidTimeSlot) {
                                 $missingList = [];
                                 if (empty($memory['origin_explicit'])) {
                                     $missingList[] = 'Điểm xuất phát (từ Đà Nẵng hay tỉnh/thành nào khác như Quảng Trị, TP.HCM...?) & Điểm trả';
@@ -3236,7 +3259,7 @@ class AiAssistantController extends Controller
                         ];
 
                         try {
-                            $turn2Res = Http::timeout(10)->post($endpoint, [
+                            $turn2Res = Http::timeout(15)->post($endpoint, [
                                 'system_instruction' => ['parts' => [['text' => $systemPrompt]]],
                                 'contents' => $turn2Contents,
                                 'tools' => $tools,
@@ -3371,8 +3394,17 @@ class AiAssistantController extends Controller
         $lower = mb_strtolower($query, 'UTF-8');
         $unaccented = self::stripVN($query);
 
-        // 1. Nếu khách thực sự hủy tìm kiếm chuyến -> Không trả về thẻ chuyến xe
+        // 1. Nếu khách thực sự hủy tìm kiếm chuyến / phủ nhận hoặc đang hỏi dịch vụ phi-chuyến-xe -> Không trả về thẻ chuyến xe
         if (!empty($memory['is_changing_mind'])) {
+            return [];
+        }
+
+        // Chặn dứt điểm các câu phủ nhận, phàn nàn, hỏi chính sách, hỏi đồ thất lạc, xe máy, thú cưng... trừ khi có từ khóa tìm/chốt chuyến rõ ràng
+        $hasExplicitTripSearchVerb = (bool) preg_match('/\b(tim xe|tim chuyen|dat ve|dat xe|xem lich|lich chay|co chuyen nao|co xe nao|con ve|chon ghe|doi ghe|chot ghe|giu cho)\b/i', $unaccented);
+        if (
+            !$hasExplicitTripSearchVerb
+            && preg_match('/\b(khong dat|khong di|co di.*dau|tre|cham|quen do|that lac|xe may|thu cung|cho meo|hanh ly|wifi|tien nghi|chinh sach|quy dinh|hoan tien|huy ve|bac tai|tai xe|van phong|dia chi|hotline|tong dai|dang nhap|khuyen mai|voucher|diem tich luy|cam on|xin loi|nham roi)\b/i', $unaccented)
+        ) {
             return [];
         }
 
