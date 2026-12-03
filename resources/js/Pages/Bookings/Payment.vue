@@ -14,7 +14,8 @@
         </div>
 
         <!-- ĐỒNG HỒ ĐẾM NGƯỢC GIỮ CHỖ 5 PHÚT -->
-        <div 
+        <div
+          v-if="!isPaid && !isCancelled && !isExpired"
           class="flex items-center gap-2 px-3 py-1.5 rounded-full font-mono font-black text-xs transition-all shadow-2xs border"
           :class="timeLeft <= 60 
             ? 'bg-rose-50 text-rose-700 border-rose-300 animate-pulse' 
@@ -24,14 +25,53 @@
           <span>Thời gian giữ chỗ:</span>
           <strong class="text-sm tracking-wider">{{ formattedCountdown }}</strong>
         </div>
+        <div
+          v-else-if="isCancelled"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full font-black text-xs bg-rose-100 text-rose-700 border border-rose-300"
+        >
+          <span>❌ Đã hủy giữ chỗ</span>
+        </div>
       </div>
     </div>
 
     <!-- MAIN BODY -->
     <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 sm:py-8 space-y-6">
 
+      <!-- TRẠNG THÁI ĐƠN GIỮ CHỖ ĐÃ HỦY (KHÔNG HIỆN QR THANH TOÁN NỮA) -->
+      <div v-if="isCancelled" class="bg-white border-2 border-rose-300 rounded-3xl p-8 sm:p-12 text-center space-y-5 shadow-xl">
+        <div class="w-20 h-20 mx-auto rounded-3xl bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center text-4xl shadow-sm">
+          ❌
+        </div>
+        <div class="space-y-2">
+          <span class="px-3 py-1 rounded-full text-xs font-black uppercase bg-rose-100 text-rose-700 border border-rose-200">
+            ĐƠN GIỮ CHỖ ĐÃ HỦY • GHẾ ĐÃ MỞ LẠI
+          </span>
+          <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            Vé Giữ Chỗ #{{ booking.booking_code }} Không Còn Hiệu Lực
+          </h1>
+          <p class="text-sm text-slate-600 max-w-lg mx-auto leading-relaxed">
+            Bạn đã hủy giữ chỗ hoặc đơn giữ chỗ 5 phút đã hết hạn nên vị trí ghế đã được mở lại trên hệ thống và mã QR thanh toán đã bị vô hiệu hóa.
+          </p>
+        </div>
+
+        <div class="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            :href="booking.trip_id ? `/trips/${booking.trip_id}` : '/trips'"
+            class="px-7 py-3.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-black text-xs uppercase tracking-wider transition shadow-lg shadow-red-500/25 cursor-pointer"
+          >
+            🔄 Chọn Lại Chuyến Xe & Đặt Lại
+          </Link>
+          <Link
+            href="/"
+            class="px-6 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs uppercase tracking-wider transition cursor-pointer"
+          >
+            Về Trang Chủ
+          </Link>
+        </div>
+      </div>
+
       <!-- SUCCESS HERO (KHI ĐÃ THANH TOÁN THÀNH CÔNG) -->
-      <div v-if="isPaid" class="bg-white border-2 border-emerald-500 rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-xl animate-in fade-in zoom-in duration-200">
+      <div v-else-if="isPaid" class="bg-white border-2 border-emerald-500 rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-xl animate-in fade-in zoom-in duration-200">
         <div class="w-20 h-20 mx-auto rounded-3xl bg-emerald-100 text-emerald-600 border border-emerald-200 flex items-center justify-center text-4xl shadow-md">
           ✓
         </div>
@@ -43,7 +83,9 @@
             Thanh Toán Vé Xe Thành Công!
           </h1>
           <p class="text-sm text-slate-600 max-w-lg mx-auto leading-relaxed">
-            Hệ thống đã nhận được tiền chuyển khoản của Quý khách. Đang tự động chuyển sang trang Quản Lý Vé & Thẻ Lên Xe Điện Tử...
+            {{ Number(booking.total_amount) === 0
+              ? 'Vé ưu đãi 0đ của Quý khách đã được xác nhận thanh toán 100% và gửi mã QR Check-in về Gmail. Đang tự động chuyển sang trang Quản Lý Vé...'
+              : 'Hệ thống đã nhận được tiền chuyển khoản của Quý khách. Đang tự động chuyển sang trang Quản Lý Vé & Thẻ Lên Xe Điện Tử...' }}
           </p>
         </div>
 
@@ -387,8 +429,8 @@
               </div>
             </div>
 
-            <!-- Hướng dẫn thanh toán tự động qua VietQR -->
-            <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-center space-y-1.5 shadow-2xs">
+            <!-- Hướng dẫn thanh toán tự động qua VietQR + Nút hủy giữ chỗ đồng bộ với AI -->
+            <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-center space-y-2.5 shadow-2xs">
               <div class="flex items-center justify-center gap-2 text-xs font-bold text-slate-700">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                 <span>Thanh toán tự động qua VietQR MBBank</span>
@@ -396,6 +438,17 @@
               <p class="text-[11px] text-slate-500 max-w-sm mx-auto leading-relaxed">
                 Quý khách vui lòng mở ứng dụng ngân hàng quét mã QR hoặc chuyển khoản đúng Số tài khoản &amp; Nội dung chuyển khoản. Khi hệ thống ngân hàng xác nhận, vé sẽ tự động được kích hoạt.
               </p>
+              <div class="pt-1">
+                <button
+                  type="button"
+                  :disabled="isCancellingHold"
+                  @click="cancelHoldFromPage"
+                  class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-bold text-xs shadow-2xs transition cursor-pointer disabled:opacity-50"
+                >
+                  <span>❌</span>
+                  <span>{{ isCancellingHold ? 'Đang hủy giữ chỗ...' : 'Hủy giữ chỗ tạm & mở lại ghế' }}</span>
+                </button>
+              </div>
             </div>
 
           </div>
@@ -421,10 +474,15 @@
             {{ booking.is_deposit ? 'XÁC NHẬN ĐẶT CỌC 30% THÀNH CÔNG' : 'THANH TOÁN THÀNH CÔNG' }}
           </span>
           <h3 class="text-lg sm:text-xl font-black text-slate-900">
-            Hệ Thống Đã Nhận Được Tiền!
+            Chúc Mừng! Thanh Toán Thành Công!
           </h3>
           <p class="text-xs text-slate-600 leading-relaxed max-w-sm mx-auto">
-            Giao dịch chuyển khoản qua tài khoản <strong class="text-slate-900">09025042004 - VO TRONG HIEU</strong> đã được ghi nhận. Thẻ lên xe điện tử đã được gửi về Gmail của Quý khách.
+            <template v-if="Number(booking.total_amount) === 0">
+              Vé ưu đãi <strong class="text-emerald-700">0đ</strong> đã được xác nhận thanh toán 100%. Thẻ lên xe điện tử kèm <strong>mã QR Check-in</strong> đã được gửi về <strong>Gmail</strong> của Quý khách — khi đến xe nhớ mở Gmail đưa mã QR (hoặc mã vé) cho bác tài / lơ xe kiểm tra nhé!
+            </template>
+            <template v-else>
+              Giao dịch chuyển khoản qua tài khoản <strong class="text-slate-900">09025042004 - VO TRONG HIEU</strong> đã được ghi nhận. Thẻ lên xe điện tử kèm <strong>mã QR Check-in</strong> đã được gửi về <strong>Gmail</strong> của Quý khách — khi đến xe nhớ mở Gmail đưa mã QR (hoặc mã vé) cho bác tài / lơ xe kiểm tra nhé!
+            </template>
           </p>
         </div>
 
@@ -439,7 +497,7 @@
     <!-- MODAL HẾT GIỜ GIỮ CHỖ (KHI QUÁ 5 PHÚT MÀ CHƯA CHUYỂN TIỀN) -->
     <!-- ============================================================== -->
     <div 
-      v-if="isExpired && !isPaid"
+      v-if="isExpired && !isPaid && !isCancelled"
       class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
     >
       <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 text-center space-y-5 shadow-2xl border border-slate-200">
@@ -476,6 +534,7 @@
     </div>
 
     <Footer />
+    <AiChatModal />
   </div>
 </template>
 
@@ -485,6 +544,7 @@ import { Link, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import Navbar from '@/Components/Navbar.vue';
 import Footer from '@/Components/Footer.vue';
+import AiChatModal from '@/Components/AiChatModal.vue';
 
 const props = defineProps({
   booking: Object,
@@ -498,7 +558,13 @@ const isPaid = ref(
   props.booking.payment_status === 'DEPOSIT_PAID' || 
   props.booking.payment_status === 'PARTIALLY_PAID'
 );
+const isCancelled = ref(
+  props.booking.payment_status === 'CANCELLED' ||
+  props.booking.payment_status === 'REFUNDED' ||
+  Boolean(props.booking.is_cancelled)
+);
 const isExpired = ref(false);
+const isCancellingHold = ref(false);
 const copiedField = ref(null);
 
 // Quản lý URL ảnh QR động có fallback
@@ -521,8 +587,12 @@ const onMomoQrError = () => {
   }
 };
 
-// THỜI GIAN GIỮ CHỖ ĐÚNG 5 PHÚT = 300 GIÂY
-const timeLeft = ref(300);
+// THỜI GIAN GIỮ CHỖ ĐÚNG 5 PHÚT = 300 GIÂY (hoặc số giây còn lại từ server)
+const timeLeft = ref(
+  typeof props.booking.remaining_hold_seconds === 'number'
+    ? Math.max(0, props.booking.remaining_hold_seconds)
+    : 300
+);
 let timerInterval = null;
 let pollInterval = null;
 
@@ -581,9 +651,15 @@ const redirectToTicket = () => {
 
 // Polling tự động lắng nghe giao dịch từ máy chủ (chỉ chuyển khi có tiền thật từ SePay hoặc Xác nhận)
 const checkStatus = async () => {
-  if (isPaid.value || isExpired.value) return;
+  if (isPaid.value || isExpired.value || isCancelled.value) return;
   try {
     const res = await axios.get(`/api/booking/${props.booking.booking_code}/payment-status`);
+    if (res.data?.is_cancelled || res.data?.payment_status === 'CANCELLED') {
+      isCancelled.value = true;
+      if (pollInterval) clearInterval(pollInterval);
+      if (timerInterval) clearInterval(timerInterval);
+      return;
+    }
     if (res.data?.is_paid) {
       isPaid.value = true;
       if (pollInterval) clearInterval(pollInterval);
@@ -595,10 +671,54 @@ const checkStatus = async () => {
   }
 };
 
+const cancelHoldFromPage = async () => {
+  if (isCancellingHold.value || isPaid.value || isCancelled.value) return;
+  isCancellingHold.value = true;
+  try {
+    const res = await axios.post('/api/ai/cancel-hold', {
+      booking_code: props.booking.booking_code,
+    });
+    if (res.data?.success) {
+      isCancelled.value = true;
+      if (pollInterval) clearInterval(pollInterval);
+      if (timerInterval) clearInterval(timerInterval);
+      window.dispatchEvent(new CustomEvent('booking-hold-updated', {
+        detail: { booking_code: props.booking.booking_code, status: 'cancelled' },
+      }));
+    } else if (res.data?.message) {
+      alert(res.data.message);
+    }
+  } catch (err) {
+    alert(err?.response?.data?.message || 'Không thể hủy giữ chỗ lúc này.');
+  } finally {
+    isCancellingHold.value = false;
+  }
+};
+
+const handleExternalHoldSync = (e) => {
+  const detail = e?.detail || {};
+  if (!detail.booking_code || String(detail.booking_code).toUpperCase() !== String(props.booking.booking_code).toUpperCase()) {
+    return;
+  }
+  if (detail.status === 'cancelled') {
+    isCancelled.value = true;
+    if (pollInterval) clearInterval(pollInterval);
+    if (timerInterval) clearInterval(timerInterval);
+  }
+};
+
 onMounted(() => {
+  window.addEventListener('booking-hold-updated', handleExternalHoldSync);
+  if (isCancelled.value) {
+    return;
+  }
   // Nếu vé đã ở trạng thái đã thanh toán -> tự động chuyển ngay sang trang Quản lý vé
   if (isPaid.value) {
     redirectToTicket();
+    return;
+  }
+  if (timeLeft.value <= 0) {
+    isExpired.value = true;
     return;
   }
 
@@ -618,6 +738,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener('booking-hold-updated', handleExternalHoldSync);
   if (timerInterval) clearInterval(timerInterval);
   if (pollInterval) clearInterval(pollInterval);
 });

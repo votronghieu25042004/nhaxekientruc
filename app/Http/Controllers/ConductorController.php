@@ -60,8 +60,8 @@ class ConductorController extends Controller
         $conductorAccounts = \App\Models\User::where('role', 'conductor')
             ->where(function ($q) {
                 $q->where('email', 'like', 'loxe%@gmail.com')
-                  ->orWhere('email', 'like', 'loxe%@nhaxekientruc.vn')
-                  ->orWhere('email', 'like', 'loxe%@bushub.vn');
+                    ->orWhere('email', 'like', 'loxe%@nhaxekientruc.vn')
+                    ->orWhere('email', 'like', 'loxe%@bushub.vn');
             })
             ->orderBy('id', 'asc')
             ->get(['id', 'name', 'email', 'phone']);
@@ -108,8 +108,9 @@ class ConductorController extends Controller
 
         // Lấy tất cả các chuyến mà Lơ xe này được phân công phụ trách thực tế
         $assignedTrips = $allTrips->filter(function ($t) use ($activeConductor) {
-            if (!$activeConductor) return false;
-            return $t->conductor_id == $activeConductor->id 
+            if (!$activeConductor)
+                return false;
+            return $t->conductor_id == $activeConductor->id
                 || ($t->second_conductor_id ?? null) == $activeConductor->id;
         });
 
@@ -291,33 +292,12 @@ class ConductorController extends Controller
                         $waitingCount += count($seatNums) ?: 1;
                     }
 
-                    $totalAmount = (float) $b->total_amount;
-                    if ($isBoarded) {
-                        $paidAmount = $totalAmount;
-                        $remainingAmount = 0;
-                        $depositPercent = 100;
-                        $paymentBadge = '✓ Đã thanh toán 100%';
-                    } else {
-                        $paidAmount = (float) $b->paid_amount;
-                        $remainingAmount = max(0, $totalAmount - $paidAmount);
-                        $depositPercent = ($totalAmount > 0) ? round(($paidAmount / $totalAmount) * 100) : 0;
-
-                        // Nhãn thanh toán chuẩn xác (Tuyệt đối không nhầm lẫn Online với Cash)
-                        if ($b->payment_status === 'PAID') {
-                            if ($b->payment_method === 'CASH') {
-                                $paymentBadge = '✓ Đã thu tiền mặt';
-                            } else {
-                                $methodName = in_array(strtoupper($b->payment_method), ['VNPAY', 'MOMO', 'BANKING', 'ONLINE', 'VIETQR', 'ONLINE_CARD']) ? strtoupper($b->payment_method) : '100% Online';
-                                $paymentBadge = "✓ Đã thanh toán ({$methodName})";
-                            }
-                        } elseif ($paidAmount > 0) {
-                            $remText = number_format($remainingAmount, 0, ',', '.') . 'đ';
-                            $paymentBadge = "⚠️ Cọc {$depositPercent}% - Cần thu: {$remText}";
-                        } else {
-                            $remText = number_format($totalAmount, 0, ',', '.') . 'đ';
-                            $paymentBadge = "⚠️ Chưa thanh toán (Tiền mặt: {$remText})";
-                        }
-                    }
+                    $payInfo = $this->resolveBookingPaymentDisplay($b);
+                    $totalAmount = $payInfo['total_amount'];
+                    $paidAmount = $payInfo['paid_amount'];
+                    $remainingAmount = $payInfo['remaining_amount'];
+                    $depositPercent = $payInfo['deposit_percent'];
+                    $paymentBadge = $payInfo['payment_badge'];
 
                     // Logic: 1 ghế = 1 thẻ, 1 vé = 1 QR. Nếu khách đặt nhiều ghế, phân rã thành các thẻ riêng biệt
                     if (count($seatNums) > 1) {
@@ -404,31 +384,12 @@ class ConductorController extends Controller
 
                 if ($isRoadside) {
                     $seatNums = $b->bookingSeats->pluck('seat_number')->toArray();
-                    $totalAmount = (float) $b->total_amount;
-                    if ($b->checkin_status === 'CHECKED_IN') {
-                        $paidAmount = $totalAmount;
-                        $remainingAmount = 0;
-                        $depositPercent = 100;
-                        $paymentBadge = '✓ Đã thanh toán 100%';
-                    } else {
-                        $paidAmount = (float) $b->paid_amount;
-                        $remainingAmount = max(0, $totalAmount - $paidAmount);
-                        $depositPercent = ($totalAmount > 0) ? round(($paidAmount / $totalAmount) * 100) : 0;
-                        if ($b->payment_status === 'PAID') {
-                            if ($b->payment_method === 'CASH') {
-                                $paymentBadge = '✓ Đã thu tiền mặt';
-                            } else {
-                                $methodName = in_array(strtoupper($b->payment_method), ['VNPAY', 'MOMO', 'BANKING', 'ONLINE', 'VIETQR', 'ONLINE_CARD']) ? strtoupper($b->payment_method) : '100% Online';
-                                $paymentBadge = "✓ Đã thanh toán ({$methodName})";
-                            }
-                        } elseif ($paidAmount > 0) {
-                            $remText = number_format($remainingAmount, 0, ',', '.') . 'đ';
-                            $paymentBadge = "⚠️ Cọc {$depositPercent}% - Cần thu: {$remText}";
-                        } else {
-                            $remText = number_format($totalAmount, 0, ',', '.') . 'đ';
-                            $paymentBadge = "⚠️ Chưa thanh toán (Tiền mặt: {$remText})";
-                        }
-                    }
+                    $payInfo = $this->resolveBookingPaymentDisplay($b);
+                    $totalAmount = $payInfo['total_amount'];
+                    $paidAmount = $payInfo['paid_amount'];
+                    $remainingAmount = $payInfo['remaining_amount'];
+                    $depositPercent = $payInfo['deposit_percent'];
+                    $paymentBadge = $payInfo['payment_badge'];
 
                     if (count($seatNums) > 1) {
                         $countSeats = count($seatNums);
@@ -496,7 +457,7 @@ class ConductorController extends Controller
             foreach ($stops as $stop) {
                 $isLastStop = ($stop->id === $lastStopId) || ($stop->stop_order == $maxStopOrder);
 
-                $dropBookings = $bookings->filter(function($b) use ($stop, $isLastStop) {
+                $dropBookings = $bookings->filter(function ($b) use ($stop, $isLastStop) {
                     if ($b->dropoff_stop_id == $stop->id) {
                         return true;
                     }
@@ -537,36 +498,21 @@ class ConductorController extends Controller
             $webPaxCount = $activeBookings->where('booking_source', '!=', 'ROADSIDE_ON_BUS')->count();
             $roadsidePaxCount = $activeBookings->where('booking_source', 'ROADSIDE_ON_BUS')->count();
 
-            // 1. Tiền thanh toán Online / Đã cọc Web (VNPAY, Chuyển khoản, Momo, ONLINE_DEPOSIT)
-            $onlinePaidAmount = 0;
-            $cashCollectedAmount = 0;
+            // 1. Tiền thanh toán Online (VietQR/Web/Chuyển khoản) vs Tiền mặt lơ xe thu & cầm (Dùng chung helper với Tài xế & Admin)
+            $onlinePaidAmount = 0.0;
+            $cashCollectedAmount = 0.0;
             $onlinePaidCount = 0;
             $cashCollectedCount = 0;
 
             foreach ($activeBookings as $b) {
-                $tot = (float) $b->total_amount;
-                $paid = (float) $b->paid_amount;
-                $isRoadside = ($b->booking_source === 'ROADSIDE_ON_BUS');
-
-                if ($b->payment_method === 'CASH' || $isRoadside) {
-                    if ($b->payment_status === 'PAID' || $b->checkin_status === 'CHECKED_IN') {
-                        $cashCollectedAmount += $tot;
-                        $cashCollectedCount++;
-                    } else {
-                        $cashCollectedAmount += $paid;
-                        if ($paid > 0) $cashCollectedCount++;
-                    }
-                } elseif ($b->payment_method === 'DEPOSIT_30' || str_contains($b->notes ?? '', 'Cọc trước 30%')) {
-                    $onlineDeposit = round($tot * 0.3);
-                    $onlinePaidAmount += $onlineDeposit;
+                $split = Booking::calculateCashAndOnlineSplit($b);
+                if ($split['online'] > 0) {
+                    $onlinePaidAmount += $split['online'];
                     $onlinePaidCount++;
-                    if ($b->payment_status === 'PAID' || $b->checkin_status === 'CHECKED_IN') {
-                        $cashCollectedAmount += max(0, $tot - $onlineDeposit);
-                        $cashCollectedCount++;
-                    }
-                } else {
-                    $onlinePaidAmount += $paid;
-                    if ($paid > 0) $onlinePaidCount++;
+                }
+                if ($split['cash'] > 0) {
+                    $cashCollectedAmount += $split['cash'];
+                    $cashCollectedCount++;
                 }
             }
 
@@ -633,32 +579,12 @@ class ConductorController extends Controller
                         $seatStatus = 'NO_SHOW';
                     }
 
-                    $totalAmount = (float) $b->total_amount;
-                    if ($b->checkin_status === 'CHECKED_IN') {
-                        $paidAmount = $totalAmount;
-                        $remainingAmount = 0;
-                        $depositPercent = 100;
-                        $paymentBadge = '✓ Đã thanh toán 100%';
-                    } else {
-                        $paidAmount = (float) $b->paid_amount;
-                        $remainingAmount = max(0, $totalAmount - $paidAmount);
-                        $depositPercent = ($totalAmount > 0) ? round(($paidAmount / $totalAmount) * 100) : 0;
-
-                        if ($b->payment_status === 'PAID') {
-                            if ($b->payment_method === 'CASH') {
-                                $paymentBadge = '✓ Đã thu tiền mặt';
-                            } else {
-                                $methodName = in_array(strtoupper($b->payment_method), ['VNPAY', 'MOMO', 'BANKING', 'ONLINE', 'VIETQR', 'ONLINE_CARD']) ? strtoupper($b->payment_method) : '100% Online';
-                                $paymentBadge = "✓ Đã thanh toán ({$methodName})";
-                            }
-                        } elseif ($paidAmount > 0) {
-                            $remText = number_format($remainingAmount, 0, ',', '.') . 'đ';
-                            $paymentBadge = "⚠️ Cọc {$depositPercent}% - Cần thu: {$remText}";
-                        } else {
-                            $remText = number_format($totalAmount, 0, ',', '.') . 'đ';
-                            $paymentBadge = "⚠️ Chưa thanh toán (Tiền mặt: {$remText})";
-                        }
-                    }
+                    $payInfo = $this->resolveBookingPaymentDisplay($b);
+                    $totalAmount = $payInfo['total_amount'];
+                    $paidAmount = $payInfo['paid_amount'];
+                    $remainingAmount = $payInfo['remaining_amount'];
+                    $depositPercent = $payInfo['deposit_percent'];
+                    $paymentBadge = $payInfo['payment_badge'];
 
                     $seatBookingMap[$bs->seat_number] = [
                         'booking_id' => $b->id,
@@ -873,8 +799,8 @@ class ConductorController extends Controller
 
         // Tìm vé theo qr_token, booking_code, URL, hoặc số điện thoại với độ linh hoạt cao
         $booking = Booking::findByQrOrCode(
-            $code, 
-            $tripId ? (int)$tripId : null, 
+            $code,
+            $tripId ? (int) $tripId : null,
             ['trip.route', 'trip.bus', 'pickupStop', 'dropoffStop', 'bookingSeats']
         );
 
@@ -947,6 +873,7 @@ class ConductorController extends Controller
         }
 
         // 2.5 KIỂM TRA QUY TẮC THU TIỀN: NẾU CÒN THIẾU TIỀN -> BẮT BUỘC PHẢI THU TIỀN MỚI CHO LÊN XE
+        // Mặc định ban đầu là TIỀN MẶT (chưa tự tạo QR ngay); chỉ tạo QR khi khách yêu cầu chuyển khoản!
         $remainingAmount = max(0, (float) $booking->total_amount - (float) $booking->paid_amount);
 
         if ($remainingAmount > 0 && !$collectCash) {
@@ -955,8 +882,11 @@ class ConductorController extends Controller
                 'error_type' => 'PAYMENT_REQUIRED',
                 'needs_cash_collection' => true,
                 'can_board' => false,
+                'can_generate_qr' => true,
+                'default_payment_mode' => 'CASH',
                 'remaining_amount' => $remainingAmount,
-                'message' => "⚠️ CẢNH BÁO: KHÁCH CHƯA TRẢ ĐỦ TIỀN! Còn thiếu: " . number_format($remainingAmount, 0, ',', '.') . "đ. Phải thu tiền rồi mới được cho lên xe!",
+                'viet_qr' => null,
+                'message' => "⚠️ KHÁCH MỚI CỌC / CHƯA TRẢ ĐỦ TIỀN! Đã trả: " . number_format((float) $booking->paid_amount, 0, ',', '.') . "đ — Còn thiếu: " . number_format($remainingAmount, 0, ',', '.') . "đ. Mặc định thu tiền mặt hoặc bấm Chuyển khoản VietQR nếu khách muốn quét mã!",
                 'booking' => [
                     'id' => $booking->id,
                     'booking_code' => $booking->booking_code,
@@ -974,20 +904,28 @@ class ConductorController extends Controller
 
         // Nếu còn thiếu tiền và đã bấm xác nhận thu tiền mặt:
         if ($remainingAmount > 0 && $collectCash) {
+            $wasDeposit = ($booking->paid_amount > 0 && $booking->paid_amount < $booking->total_amount)
+                || in_array(strtoupper((string) $booking->payment_method), ['DEPOSIT_30', 'VIETQR_DEPOSIT'])
+                || str_contains((string) ($booking->notes ?? ''), 'Cọc trước 30%');
             $booking->paid_amount = $booking->total_amount;
             $booking->payment_status = 'PAID';
-            if ($booking->payment_method === 'CASH' || empty($booking->payment_method)) {
-                $booking->payment_method = 'CASH';
-            }
+            $booking->payment_method = $wasDeposit ? 'DEPOSIT_30_CASH' : 'CASH';
             $booking->notes = ($booking->notes ? $booking->notes . ' | ' : '') . 'Đã thu ' . number_format($remainingAmount, 0, ',', '.') . 'đ tiền mặt khi lên xe';
         }
 
         // 2.6 HỢP LỆ VÀ ĐÃ THU ĐỦ TIỀN -> ĐỔI TRẠNG THÁI SANG "ĐÃ LÊN XE"
         $booking->checkin_status = 'CHECKED_IN';
+        $booking->boarding_status = 'BOARDED';
+        $booking->is_boarded = 1;
         $booking->checkin_method = 'QR_SCAN';
         $booking->checked_in_at = Carbon::now();
         $booking->checked_in_by = Auth::user() ? Auth::user()->name : 'Lơ xe';
         $booking->save();
+        $booking->bookingSeats()->update(['checkin_status' => 'boarded']);
+
+        try {
+            \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
+        } catch (\Throwable $e) {}
 
         AuditLog::log('SCAN_QR_CHECKIN', "Soát vé QR thành công cho khách {$booking->customer_name} (Vé {$booking->booking_code}, Ghế " . implode(', ', $booking->bookingSeats->pluck('seat_number')->toArray()) . ")" . ($remainingAmount > 0 ? " - Đã thu " . number_format($remainingAmount, 0, ',', '.') . "đ tiền mặt" : ""), 'Booking', $booking->id);
 
@@ -1039,11 +977,12 @@ class ConductorController extends Controller
 
         // Thu tiền mặt đủ
         if ($remainingAmount > 0 && $collectCash) {
+            $wasDeposit = ($booking->paid_amount > 0 && $booking->paid_amount < $booking->total_amount)
+                || in_array(strtoupper((string) $booking->payment_method), ['DEPOSIT_30', 'VIETQR_DEPOSIT'])
+                || str_contains((string) ($booking->notes ?? ''), 'Cọc trước 30%');
             $booking->paid_amount = $booking->total_amount;
             $booking->payment_status = 'PAID';
-            if ($booking->payment_method === 'CASH' || empty($booking->payment_method)) {
-                $booking->payment_method = 'CASH';
-            }
+            $booking->payment_method = $wasDeposit ? 'DEPOSIT_30_CASH' : 'CASH';
             $booking->notes = ($booking->notes ? $booking->notes . ' | ' : '') . 'Đã thu ' . number_format($remainingAmount, 0, ',', '.') . 'đ tiền mặt khi lên xe';
         }
 
@@ -1056,6 +995,10 @@ class ConductorController extends Controller
         $booking->save();
 
         $booking->bookingSeats()->update(['checkin_status' => 'boarded']);
+
+        try {
+            \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
+        } catch (\Throwable $e) {}
 
         AuditLog::log('CHECKIN_MANUAL', "Soát vé thủ công cho khách {$booking->customer_name} (Vé {$booking->booking_code})" . ($remainingAmount > 0 ? " - Đã thu " . number_format($remainingAmount, 0, ',', '.') . "đ tiền mặt" : ""), 'Booking', $booking->id);
 
@@ -1119,26 +1062,30 @@ class ConductorController extends Controller
     }
 
     /**
-     * 5. Xác Nhận Thu Đủ Tiền Vé Đặt Trước (Tiền Mặt khi lên xe)
+     * 5. Xác Nhận Thu Đủ Tiền Vé Đặt Trước (Tiền Mặt khi chưa lên xe hoặc tại xe)
      */
     public function collectPayment(Request $request, $bookingId)
     {
         $booking = Booking::findOrFail($bookingId);
-        $rem = max(0, (float)$booking->total_amount - (float)$booking->paid_amount);
+        $rem = max(0, (float) $booking->total_amount - (float) $booking->paid_amount);
+        $wasDeposit = ($booking->paid_amount > 0 && $booking->paid_amount < $booking->total_amount)
+            || in_array(strtoupper((string) $booking->payment_method), ['DEPOSIT_30', 'VIETQR_DEPOSIT'])
+            || str_contains((string) ($booking->notes ?? ''), 'Cọc trước 30%');
 
         $booking->update([
             'payment_status' => 'PAID',
             'paid_amount' => $booking->total_amount,
-            'notes' => ($booking->notes ? $booking->notes . ' | ' : '') . ($rem > 0 ? ('Đã thu ' . number_format($rem, 0, ',', '.') . 'đ tiền mặt') : 'Đã thanh toán đủ'),
+            'payment_method' => $wasDeposit ? 'DEPOSIT_30_CASH' : 'CASH',
+            'notes' => ($booking->notes ? $booking->notes . ' | ' : '') . ($rem > 0 ? ('Đã thu ' . number_format($rem, 0, ',', '.') . 'đ tiền mặt') : 'Đã thanh toán đủ tiền mặt'),
         ]);
 
-        AuditLog::log('COLLECT_CASH', "Lơ xe đã thu đủ tiền mặt " . number_format($booking->total_amount, 0, ',', '.') . "đ từ khách {$booking->customer_name} (Vé {$booking->booking_code})", 'Booking', $booking->id);
+        AuditLog::log('COLLECT_CASH', "Lơ xe đã thu đủ tiền mặt " . number_format($rem ?: $booking->total_amount, 0, ',', '.') . "đ từ khách {$booking->customer_name} (Vé {$booking->booking_code})", 'Booking', $booking->id);
 
         if ($request->wantsJson()) {
             return response()->json(['success' => true, 'message' => "Đã thu đủ tiền mặt từ khách {$booking->customer_name}!"]);
         }
 
-        return back()->with('success', "Đã xác nhận thu đủ " . number_format($booking->total_amount, 0, ',', '.') . "đ tiền mặt từ khách {$booking->customer_name}!");
+        return back()->with('success', "Đã xác nhận thu đủ " . number_format($rem ?: $booking->total_amount, 0, ',', '.') . "đ tiền mặt từ khách {$booking->customer_name}!");
     }
 
     /**
@@ -1190,6 +1137,8 @@ class ConductorController extends Controller
             : $basePrice;
 
         $bookingCode = 'BH-ROAD-' . strtoupper(Str::random(6));
+        $payMethod = strtoupper((string) $request->input('payment_method', 'CASH'));
+        $isVietQrRoadside = in_array($payMethod, ['VIETQR', 'BANK_TRANSFER', 'BANKING']);
 
         $booking = Booking::create([
             'booking_code' => $bookingCode,
@@ -1203,14 +1152,19 @@ class ConductorController extends Controller
             'dropoff_order' => $dropoffStop->stop_order,
             'total_seats' => 1,
             'total_amount' => $price,
-            'paid_amount' => $price,
-            'payment_status' => 'PAID',
-            'payment_method' => $request->input('payment_method', 'CASH'),
-            'checkin_status' => 'CHECKED_IN',
+            'paid_amount' => $isVietQrRoadside ? 0 : $price,
+            'payment_status' => $isVietQrRoadside ? 'UNPAID' : 'PAID',
+            'payment_method' => $isVietQrRoadside ? 'VIETQR' : 'CASH',
+            'checkin_status' => $isVietQrRoadside ? 'PENDING' : 'CHECKED_IN',
+            'boarding_status' => $isVietQrRoadside ? 'NOT_BOARDED' : 'BOARDED',
+            'is_boarded' => $isVietQrRoadside ? 0 : 1,
             'checkin_method' => 'MANUAL',
-            'checked_in_at' => Carbon::now(),
-            'checked_in_by' => Auth::user() ? Auth::user()->name : 'Lơ xe',
-            'notes' => ($isCurrentLocation ? '📍 Đón dọc đường (Vị trí hiện tại)' : $roadsideNote) . ($price < $basePrice ? " [Lơ xe linh động giảm: -" . number_format($basePrice - $price, 0, ',', '.') . "đ theo chặng]" : ""),
+            'checked_in_at' => $isVietQrRoadside ? null : Carbon::now(),
+            'checked_in_by' => $isVietQrRoadside ? null : (Auth::user() ? Auth::user()->name : 'Lơ xe'),
+            'qr_token' => 'QR-' . Str::uuid()->toString(),
+            'notes' => ($isCurrentLocation ? '📍 Đón dọc đường (Vị trí hiện tại)' : $roadsideNote)
+                . ($price < $basePrice ? " [Lơ xe linh động giảm: -" . number_format($basePrice - $price, 0, ',', '.') . "đ theo chặng]" : "")
+                . ($isVietQrRoadside ? ' [VIETQR_ROADSIDE]' : ''),
         ]);
 
         // Xóa sạch BookingSeat cũ của bất kỳ vé nào đã bị Hủy hoặc Bỏ Chuyến trên ghế này (nếu còn)
@@ -1228,19 +1182,53 @@ class ConductorController extends Controller
             'floor' => str_starts_with($seatNumber, 'B') ? 2 : 1,
             'pickup_order' => $pickupStop->stop_order,
             'dropoff_order' => $dropoffStop->stop_order,
+            'checkin_status' => $isVietQrRoadside ? 'pending' : 'boarded',
             'price' => $price,
         ]);
 
         $busPlate = $trip->bus?->license_plate ?? '43B-012.34';
         AuditLog::log(
             'ROADSIDE_TICKET',
-            "Lơ xe bán vé dọc đường cho khách {$booking->customer_name} (Ghế {$seatNumber}, thực thu: " . number_format($price, 0, ',', '.') . "đ / giá niêm yết: " . number_format($basePrice, 0, ',', '.') . "đ)",
+            "Lơ xe bán vé dọc đường ({$payMethod}) cho khách {$booking->customer_name} (Ghế {$seatNumber}, giá: " . number_format($price, 0, ',', '.') . "đ / niêm yết: " . number_format($basePrice, 0, ',', '.') . "đ)",
             'Booking',
             $booking->id,
             $trip->id,
             $busPlate,
             'conductor'
         );
+
+        if ($isVietQrRoadside) {
+            $vietQr = $this->buildRemainingVietQrData($booking, $price);
+            return response()->json([
+                'success' => true,
+                'awaiting_vietqr' => true,
+                'booking_id' => $booking->id,
+                'booking_code' => $booking->booking_code,
+                'remaining_amount' => $price,
+                'viet_qr' => $vietQr,
+                'booking' => [
+                    'id' => $booking->id,
+                    'booking_code' => $booking->booking_code,
+                    'customer_name' => $booking->customer_name,
+                    'customer_phone' => $booking->customer_phone,
+                    'seats' => [$seatNumber],
+                    'total_amount' => $price,
+                    'paid_amount' => 0,
+                    'remaining_amount' => $price,
+                ],
+                'message' => "Đã tạo vé dọc đường #{$booking->booking_code} — mời khách quét VietQR " . number_format($price, 0, ',', '.') . "đ để tự động xác nhận & cho lên xe!",
+            ]);
+        }
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'awaiting_vietqr' => false,
+                'booking_id' => $booking->id,
+                'booking_code' => $booking->booking_code,
+                'message' => "Đã bán vé dọc đường (Tiền mặt) cho khách {$booking->customer_name} (Ghế {$seatNumber}, thu " . number_format($price, 0, ',', '.') . "đ) thành công!",
+            ]);
+        }
 
         return back()->with('success', "Đã bán vé dọc đường cho khách {$booking->customer_name} (Ghế {$seatNumber}, thu " . number_format($price, 0, ',', '.') . "đ) thành công!");
     }
@@ -1300,6 +1288,288 @@ class ConductorController extends Controller
         }
 
         return back()->with('success', "Đã đổi khách {$booking->customer_name} từ ghế {$oldSeat} sang {$newSeat} thành công!");
+    }
+
+    /**
+     * Helper tính toán & gắn nhãn trạng thái thanh toán đồng bộ cho Lơ xe / Sơ đồ ghế / Danh sách đón khách
+     */
+    private function resolveBookingPaymentDisplay(Booking $b): array
+    {
+        $totalAmount = (float) $b->total_amount;
+        $isBoarded = ($b->checkin_status === 'CHECKED_IN');
+        $split = Booking::calculateCashAndOnlineSplit($b);
+
+        if ($isBoarded) {
+            $paidAmount = $totalAmount;
+            $remainingAmount = 0.0;
+            $depositPercent = 100;
+            if ($split['online'] >= $totalAmount && $split['cash'] <= 0) {
+                $paymentBadge = '✓ Đã thu 100% (VietQR/Online)';
+            } elseif ($split['online'] > 0 && $split['cash'] > 0) {
+                $paymentBadge = '✓ Đã đủ 100% (Cọc QR + Tiền mặt)';
+            } else {
+                $paymentBadge = '✓ Đã thu đủ tiền mặt';
+            }
+        } else {
+            $paidAmount = (float) $b->paid_amount;
+            $remainingAmount = max(0.0, $totalAmount - $paidAmount);
+            $depositPercent = ($totalAmount > 0) ? round(($paidAmount / $totalAmount) * 100) : 0;
+
+            if ($b->payment_status === 'PAID' || $remainingAmount <= 0) {
+                if ($split['online'] >= $totalAmount && $split['cash'] <= 0) {
+                    $paymentBadge = '✓ Đã thanh toán 100% (VietQR/Online)';
+                } elseif ($split['online'] > 0 && $split['cash'] > 0) {
+                    $paymentBadge = '✓ Đã thu đủ 100% (Cọc QR + Tiền mặt)';
+                } else {
+                    $paymentBadge = '✓ Đã thu tiền mặt';
+                }
+            } elseif ($paidAmount > 0) {
+                $remText = number_format($remainingAmount, 0, ',', '.') . 'đ';
+                $paymentBadge = "⚠️ Cọc {$depositPercent}% - Cần thu: {$remText}";
+            } else {
+                $remText = number_format($totalAmount, 0, ',', '.') . 'đ';
+                $paymentBadge = "⚠️ Chưa thanh toán (Cần thu: {$remText})";
+            }
+        }
+
+        return [
+            'total_amount' => $totalAmount,
+            'paid_amount' => $paidAmount,
+            'remaining_amount' => $remainingAmount,
+            'deposit_percent' => $depositPercent,
+            'payment_badge' => $paymentBadge,
+        ];
+    }
+
+    /**
+     * Helper sinh mã VietQR thu phần tiền còn lại (70% hoặc 100% vé chưa trả) tại xe với nội dung TT<MÃ_VÉ>
+     */
+    private function buildRemainingVietQrData(Booking $booking, float $remainingAmount): array
+    {
+        $cleanBookingCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $booking->booking_code));
+        $content = 'TT' . $cleanBookingCode;
+        $amountInt = max(1000, (int) round($remainingAmount));
+        $accNo = env('VIETQR_ACCOUNT_NO', '09025042004');
+        $accName = env('VIETQR_ACCOUNT_NAME', 'VO TRONG HIEU');
+        $bankBin = env('VIETQR_BANK_BIN', '970422');
+        $bankName = env('VIETQR_BANK_NAME', 'MBBank (Ngân Hàng Quân Đội)');
+
+        $qrUrl = "https://img.vietqr.io/image/{$bankBin}-{$accNo}-compact2.png?amount={$amountInt}&addInfo=" . urlencode($content) . "&accountName=" . urlencode($accName);
+
+        return [
+            'qr_url' => $qrUrl,
+            'bank_name' => $bankName,
+            'account_no' => $accNo,
+            'account_name' => $accName,
+            'content' => $content,
+            'amount' => $amountInt,
+            'amount_formatted' => number_format($amountInt, 0, ',', '.') . 'đ',
+        ];
+    }
+
+    /**
+     * 7.4 Tạo mã VietQR theo yêu cầu khi khách muốn chuyển khoản phần còn lại thay vì trả tiền mặt
+     */
+    public function remainingQr(Request $request, $bookingId)
+    {
+        $booking = Booking::with(['bookingSeats', 'pickupStop', 'dropoffStop'])->findOrFail($bookingId);
+        $remainingAmount = max(0, (float) $booking->total_amount - (float) $booking->paid_amount);
+
+        if ($remainingAmount <= 0 || $booking->payment_status === 'PAID') {
+            return response()->json([
+                'success' => true,
+                'already_paid' => true,
+                'remaining_amount' => 0,
+                'message' => 'Vé này đã thanh toán đủ 100% rồi!',
+                'booking' => [
+                    'id' => $booking->id,
+                    'booking_code' => $booking->booking_code,
+                    'customer_name' => $booking->customer_name,
+                    'customer_phone' => $booking->customer_phone,
+                    'seats' => $booking->bookingSeats->pluck('seat_number')->toArray(),
+                    'total_amount' => (float) $booking->total_amount,
+                    'paid_amount' => (float) $booking->paid_amount,
+                    'remaining_amount' => 0,
+                ],
+            ]);
+        }
+
+        $vietQr = $this->buildRemainingVietQrData($booking, $remainingAmount);
+
+        return response()->json([
+            'success' => true,
+            'already_paid' => false,
+            'remaining_amount' => $remainingAmount,
+            'viet_qr' => $vietQr,
+            'booking' => [
+                'id' => $booking->id,
+                'booking_code' => $booking->booking_code,
+                'customer_name' => $booking->customer_name,
+                'customer_phone' => $booking->customer_phone,
+                'seats' => $booking->bookingSeats->pluck('seat_number')->toArray(),
+                'total_amount' => (float) $booking->total_amount,
+                'paid_amount' => (float) $booking->paid_amount,
+                'remaining_amount' => $remainingAmount,
+                'payment_status' => $booking->payment_status,
+                'payment_method' => $booking->payment_method,
+            ],
+        ]);
+    }
+
+    /**
+     * 7.5 Kiểm tra thanh toán phần tiền còn lại qua SePay / Webhook & Tự động Check-in (nếu auto_checkin=1)
+     */
+    public function checkRemainingPayment(Request $request, $bookingId)
+    {
+        $booking = Booking::with(['bookingSeats', 'pickupStop', 'dropoffStop'])->findOrFail($bookingId);
+        $remainingAmount = max(0, (float) $booking->total_amount - (float) $booking->paid_amount);
+        $autoCheckin = $request->boolean('auto_checkin', true);
+
+        if ($remainingAmount <= 0 || $booking->payment_status === 'PAID') {
+            if ($autoCheckin && $booking->checkin_status !== 'CHECKED_IN') {
+                $booking->checkin_status = 'CHECKED_IN';
+                $booking->boarding_status = 'BOARDED';
+                $booking->is_boarded = true;
+                $booking->checkin_method = 'QR_SCAN';
+                $booking->checked_in_at = Carbon::now();
+                $booking->checked_in_by = Auth::user() ? Auth::user()->name : 'Lơ xe';
+                $booking->save();
+                $booking->bookingSeats()->update(['checkin_status' => 'boarded']);
+            }
+
+            return response()->json([
+                'success' => true,
+                'paid' => true,
+                'checked_in' => ($booking->checkin_status === 'CHECKED_IN'),
+                'remaining_amount' => 0,
+                'message' => ($booking->checkin_status === 'CHECKED_IN')
+                    ? 'ĐÃ NHẬN ĐỦ 100% TIỀN VÉ QUA CHUYỂN KHOẢN & TỰ ĐỘNG CHECK-IN THÀNH CÔNG! MỜI KHÁCH LÊN XE.'
+                    : 'ĐÃ NHẬN ĐỦ 100% TIỀN VÉ QUA CHUYỂN KHOẢN!',
+                'booking' => [
+                    'id' => $booking->id,
+                    'booking_code' => $booking->booking_code,
+                    'customer_name' => $booking->customer_name,
+                    'customer_phone' => $booking->customer_phone,
+                    'seats' => $booking->bookingSeats->pluck('seat_number')->toArray(),
+                    'total_amount' => (float) $booking->total_amount,
+                    'paid_amount' => (float) $booking->paid_amount,
+                    'remaining_amount' => 0,
+                    'payment_status' => $booking->payment_status,
+                    'payment_method' => $booking->payment_method,
+                    'checkin_status' => $booking->checkin_status,
+                    'checked_in_at' => $booking->checked_in_at ? Carbon::parse($booking->checked_in_at)->format('H:i - d/m/Y') : null,
+                    'pickup_stop' => $booking->pickupStop ? $booking->pickupStop->stop_name : 'Trạm đón',
+                    'dropoff_stop' => $booking->dropoffStop ? $booking->dropoffStop->stop_name : 'Trạm trả',
+                    'notes' => $booking->notes,
+                ],
+            ]);
+        }
+
+        $sepayToken = env('SEPAY_API_TOKEN');
+        if (!empty($sepayToken)) {
+            try {
+                $accNo = env('VIETQR_ACCOUNT_NO', '09025042004');
+                $response = \Illuminate\Support\Facades\Http::timeout(5)
+                    ->withHeaders(['Authorization' => 'Apikey ' . $sepayToken])
+                    ->get('https://my.sepay.vn/userapi/transactions/list', [
+                        'account_number' => $accNo,
+                        'limit' => 20,
+                    ]);
+
+                if ($response->successful()) {
+                    $transactions = $response->json('transactions') ?? [];
+                    $rawBookingCode = strtoupper((string) $booking->booking_code);
+                    $cleanBookingCode = preg_replace('/[^A-Z0-9]/', '', $rawBookingCode);
+                    $expectedContent = 'TT' . $cleanBookingCode;
+
+                    foreach ($transactions as $tx) {
+                        $txAmount = (float) ($tx['amount_in'] ?? 0);
+                        $txContent = strtoupper((string) ($tx['transaction_content'] ?? ''));
+                        $cleanTx = preg_replace('/[^A-Z0-9]/', '', $txContent);
+                        $txRef = (string) ($tx['reference_number'] ?? ('SEPAY-' . ($tx['id'] ?? '')));
+
+                        $isNewTransaction = empty($booking->payment_ref_code) || ($txRef !== (string) $booking->payment_ref_code);
+                        $isContentMatched = str_contains($cleanTx, $expectedContent)
+                            || ($isNewTransaction && str_contains($cleanTx, $cleanBookingCode));
+
+                        if ($isContentMatched && $isNewTransaction && $txAmount >= ($remainingAmount - 1000)) {
+                            $wasDeposit = ($booking->paid_amount > 0 && $booking->paid_amount < $booking->total_amount)
+                                || in_array(strtoupper((string) $booking->payment_method), ['DEPOSIT_30', 'VIETQR_DEPOSIT'])
+                                || str_contains((string) ($booking->notes ?? ''), 'Cọc trước 30%');
+
+                            $booking->paid_amount = $booking->total_amount;
+                            $booking->payment_status = 'PAID';
+                            $booking->payment_method = $wasDeposit ? 'DEPOSIT_30_VIETQR' : 'VIETQR';
+                            $booking->payment_confirmed_at = Carbon::now();
+                            $booking->payment_ref_code = $txRef ?: ('SEPAY-70-' . time());
+                            $booking->notes = ($booking->notes ? $booking->notes . ' | ' : '') . '[VIETQR_REMAINING] Thu đủ ' . number_format($remainingAmount, 0, ',', '.') . 'đ qua VietQR' . ($autoCheckin ? ' & Tự động Check-in' : '');
+
+                            if ($autoCheckin) {
+                                $booking->checkin_status = 'CHECKED_IN';
+                                $booking->boarding_status = 'BOARDED';
+                                $booking->is_boarded = true;
+                                $booking->checkin_method = 'QR_SCAN';
+                                $booking->checked_in_at = Carbon::now();
+                                $booking->checked_in_by = Auth::user() ? Auth::user()->name : 'Lơ xe';
+                            }
+
+                            $booking->save();
+
+                            if ($autoCheckin) {
+                                $booking->bookingSeats()->update(['checkin_status' => 'boarded']);
+                            }
+
+                            try {
+                                \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
+                            } catch (\Throwable $e) {}
+
+                            AuditLog::log(
+                                'CONDUCTOR_VIETQR_CHECKIN',
+                                "Xác nhận khách {$booking->customer_name} (Vé {$booking->booking_code}) chuyển khoản đủ " . number_format($remainingAmount, 0, ',', '.') . "đ qua VietQR" . ($autoCheckin ? ' & Tự động Check-in lên xe' : ''),
+                                'Booking',
+                                $booking->id
+                            );
+
+                            return response()->json([
+                                'success' => true,
+                                'paid' => true,
+                                'checked_in' => $autoCheckin,
+                                'remaining_amount' => 0,
+                                'message' => $autoCheckin
+                                    ? 'ĐÃ NHẬN CHUYỂN KHOẢN ' . number_format($remainingAmount, 0, ',', '.') . 'đ & TỰ ĐỘNG CHECK-IN THÀNH CÔNG! MỜI KHÁCH LÊN XE.'
+                                    : 'ĐÃ NHẬN CHUYỂN KHOẢN ĐỦ ' . number_format($remainingAmount, 0, ',', '.') . 'đ!',
+                                'booking' => [
+                                    'id' => $booking->id,
+                                    'booking_code' => $booking->booking_code,
+                                    'customer_name' => $booking->customer_name,
+                                    'customer_phone' => $booking->customer_phone,
+                                    'seats' => $booking->bookingSeats->pluck('seat_number')->toArray(),
+                                    'total_amount' => (float) $booking->total_amount,
+                                    'paid_amount' => (float) $booking->paid_amount,
+                                    'remaining_amount' => 0,
+                                    'payment_status' => $booking->payment_status,
+                                    'payment_method' => $booking->payment_method,
+                                    'checkin_status' => $booking->checkin_status,
+                                    'checked_in_at' => $booking->checked_in_at ? Carbon::parse($booking->checked_in_at)->format('H:i - d/m/Y') : null,
+                                    'pickup_stop' => $booking->pickupStop ? $booking->pickupStop->stop_name : 'Trạm đón',
+                                    'dropoff_stop' => $booking->dropoffStop ? $booking->dropoffStop->stop_name : 'Trạm trả',
+                                    'notes' => $booking->notes,
+                                ],
+                            ]);
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[CONDUCTOR_VIETQR_CHECK_ERR] ' . $e->getMessage());
+            }
+        }
+
+        return response()->json([
+            'success' => false,
+            'paid' => false,
+            'checked_in' => false,
+            'remaining_amount' => $remainingAmount,
+        ]);
     }
 
     /**
@@ -1435,8 +1705,8 @@ class ConductorController extends Controller
         $cashCollected = 0;
 
         foreach ($activeBookings as $b) {
-            $tot = (float)($b->total_price ?: $b->total_amount ?: 0);
-            $paid = (float)($b->paid_amount ?: 0);
+            $tot = (float) ($b->total_price ?: $b->total_amount ?: 0);
+            $paid = (float) ($b->paid_amount ?: 0);
             $totalRevenue += $tot;
 
             if ($b->payment_method === 'CASH' || $b->booking_source === 'ROADSIDE_ON_BUS') {
@@ -1456,7 +1726,7 @@ class ConductorController extends Controller
             }
         }
 
-        $totalExpenses = (float)$trip->expenses->sum('amount');
+        $totalExpenses = (float) $trip->expenses->sum('amount');
         $expectedCash = max(0, $cashCollected - $totalExpenses);
         $actualCash = (float) $validated['actual_cash_submitted'];
         $diff = $actualCash - $expectedCash;

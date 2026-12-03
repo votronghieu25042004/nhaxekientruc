@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import axios from 'axios'
+import AiChatModal from '@/Components/AiChatModal.vue'
 
 const props = defineProps({
   trip: { type: Object, required: true },
@@ -515,6 +516,7 @@ onUnmounted(() => {
 
     </main>
 
+    <AiChatModal />
   </div>
 </template>
 

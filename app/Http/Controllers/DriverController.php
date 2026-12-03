@@ -368,13 +368,22 @@ class DriverController extends Controller
             $webPaxCount = $activeBookings->where('booking_source', '!=', 'ROADSIDE_ON_BUS')->count();
             $roadsidePaxCount = $activeBookings->where('booking_source', 'ROADSIDE_ON_BUS')->count();
 
-            $onlineBookings = $activeBookings->where('payment_method', '!=', 'CASH')->where('payment_status', 'PAID');
-            $onlinePaidAmount = $onlineBookings->sum('paid_amount');
-            $onlinePaidCount = $onlineBookings->count();
+            $onlinePaidAmount = 0.0;
+            $onlinePaidCount = 0;
+            $cashCollectedAmount = 0.0;
+            $cashCollectedCount = 0;
 
-            $cashBookings = $activeBookings->where('payment_method', 'CASH')->where('payment_status', 'PAID');
-            $cashCollectedAmount = $cashBookings->sum('paid_amount');
-            $cashCollectedCount = $cashBookings->count();
+            foreach ($activeBookings as $b) {
+                $split = \App\Models\Booking::calculateCashAndOnlineSplit($b);
+                if ($split['online'] > 0) {
+                    $onlinePaidAmount += $split['online'];
+                    $onlinePaidCount++;
+                }
+                if ($split['cash'] > 0) {
+                    $cashCollectedAmount += $split['cash'];
+                    $cashCollectedCount++;
+                }
+            }
 
             // 3. Tiền mặt CÒN THIẾU cần thu (gồm khách chưa trả + khách mới cọc 30-50%, không tính khách đã lên xe vì đã thanh toán 100%)
             $uncollectedBookings = $activeBookings->where('payment_status', '!=', 'PAID')->where('checkin_status', '!=', 'CHECKED_IN');

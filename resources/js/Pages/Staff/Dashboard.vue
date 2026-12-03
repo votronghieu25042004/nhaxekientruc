@@ -270,6 +270,7 @@ onMounted(() => {
 
 onUnmounted(() => {
     document.removeEventListener('click', handleClickOutsidePortal)
+    stopRemainingQrPolling()
 })
 
 const switchConductor = (conductorId) => {
@@ -413,18 +414,13 @@ const filteredTripPassengers = computed(() => {
     return list
 })
 
-// Thu tiền mặt riêng (không check-in ngay)
+// Thu tiền riêng (Chưa lên xe -> mở hộp thoại mặc định Tiền mặt, cho phép chuyển sang VietQR)
 const submitCollectCashOnly = (booking) => {
     if (isTripCompleted.value) {
         alert('Chuyến xe đã kết thúc (COMPLETED). Không thể thao tác!')
         return
     }
-    isProcessing.value = true
-    router.post(`/conductor/bookings/${booking.id}/collect-payment`, {}, {
-        preserveScroll: true,
-        onSuccess: () => { isProcessing.value = false },
-        onError: () => { isProcessing.value = false }
-    })
+    openManualCheckinPrompt(booking, true, false, 'CASH')
 }
 
 // Filtered Passengers for Global Search
@@ -582,13 +578,165 @@ const openQrScanner = () => {
     }, 300)
 }
 
+let remainingQrPollTimer = null
+const isPollingRemainingQr = ref(false)
+const isGeneratingRemainingQr = ref(false)
+const qrCollectionMode = ref('CASH') // 'CASH' (mặc định) | 'VIETQR'
+const cashModalMode = ref('CASH') // 'CASH' (mặc định) | 'VIETQR'
+const cashModalAutoCheckin = ref(true)
+const cashModalVietQr = ref(null)
+
+const stopRemainingQrPolling = () => {
+    if (remainingQrPollTimer) {
+        clearInterval(remainingQrPollTimer)
+        remainingQrPollTimer = null
+    }
+    isPollingRemainingQr.value = false
+}
+
+const checkRemainingPaymentOnce = async (bookingId, source = 'scanner', autoCheckin = true) => {
+    if (!bookingId) return
+    try {
+        const res = await axios.get(`/conductor/bookings/${bookingId}/check-remaining-payment`, {
+            params: { auto_checkin: autoCheckin ? 1 : 0 }
+        })
+        if (res.data && res.data.paid) {
+            stopRemainingQrPolling()
+            if (source === 'scanner' && qrScanResult.value) {
+                qrScanResult.value = {
+                    ...(qrScanResult.value || {}),
+                    success: true,
+                    needs_cash_collection: false,
+                    can_board: true,
+                    remaining_amount: 0,
+                    message: res.data.message || 'ĐÃ NHẬN ĐỦ TIỀN CHUYỂN KHOẢN & TỰ ĐỘNG CHECK-IN THÀNH CÔNG!',
+                    booking: res.data.booking || {
+                        ...(qrScanResult.value?.booking || {}),
+                        paid_amount: qrScanResult.value?.booking?.total_amount || 0,
+                        remaining_amount: 0,
+                        payment_status: 'PAID',
+                        checkin_status: 'CHECKED_IN',
+                    },
+                }
+            }
+            if (source === 'modal') {
+                showCashConfirmModal.value = false
+                pendingCashPax.value = null
+                cashModalVietQr.value = null
+                cashModalMode.value = 'CASH'
+                showYellowCheckinModal.value = false
+                showRoadsideModal.value = false
+                alert(res.data.message || 'Đã nhận đủ tiền chuyển khoản thành công!')
+            }
+            router.reload({ only: ['stationPickups', 'roadsidePickups', 'stationDropoffs', 'financeSummary', 'seatMap', 'occupiedSeats', 'checkinHistory', 'checkinStats'] })
+        }
+    } catch (e) {
+        // Ignore transient network errors during polling
+    }
+}
+
+const startRemainingQrPolling = (bookingId, source = 'scanner', autoCheckin = true) => {
+    stopRemainingQrPolling()
+    if (!bookingId) return
+    isPollingRemainingQr.value = true
+    checkRemainingPaymentOnce(bookingId, source, autoCheckin)
+    remainingQrPollTimer = setInterval(() => {
+        if (source === 'scanner') {
+            if (!qrScanResult.value || !qrScanResult.value.needs_cash_collection || qrScanResult.value.booking?.id !== bookingId || qrCollectionMode.value !== 'VIETQR') {
+                stopRemainingQrPolling()
+                return
+            }
+        } else if (source === 'modal') {
+            if (!showCashConfirmModal.value || pendingCashPax.value?.id !== bookingId || cashModalMode.value !== 'VIETQR') {
+                stopRemainingQrPolling()
+                return
+            }
+        }
+        checkRemainingPaymentOnce(bookingId, source, autoCheckin)
+    }, 3000)
+}
+
+const switchScannerToCash = () => {
+    stopRemainingQrPolling()
+    qrCollectionMode.value = 'CASH'
+}
+
+const switchScannerToVietQr = async () => {
+    const bookingId = qrScanResult.value?.booking?.id
+    if (!bookingId) return
+    qrCollectionMode.value = 'VIETQR'
+    if (!qrScanResult.value.viet_qr) {
+        isGeneratingRemainingQr.value = true
+        try {
+            const res = await axios.get(`/conductor/bookings/${bookingId}/remaining-qr`)
+            if (res.data?.already_paid) {
+                await checkRemainingPaymentOnce(bookingId, 'scanner', true)
+                return
+            }
+            if (res.data?.viet_qr) {
+                qrScanResult.value = {
+                    ...qrScanResult.value,
+                    viet_qr: res.data.viet_qr,
+                }
+            }
+        } catch (err) {
+            alert('Không thể tạo mã VietQR lúc này. Vui lòng thu tiền mặt hoặc thử lại!')
+            qrCollectionMode.value = 'CASH'
+            return
+        } finally {
+            isGeneratingRemainingQr.value = false
+        }
+    }
+    startRemainingQrPolling(bookingId, 'scanner', true)
+}
+
+const closeCashConfirmModal = () => {
+    stopRemainingQrPolling()
+    showCashConfirmModal.value = false
+    pendingCashPax.value = null
+    cashModalVietQr.value = null
+    cashModalMode.value = 'CASH'
+}
+
+const switchCashModalToCash = () => {
+    stopRemainingQrPolling()
+    cashModalMode.value = 'CASH'
+}
+
+const switchCashModalToVietQr = async () => {
+    const bookingId = pendingCashPax.value?.id
+    if (!bookingId) return
+    cashModalMode.value = 'VIETQR'
+    if (!cashModalVietQr.value) {
+        isGeneratingRemainingQr.value = true
+        try {
+            const res = await axios.get(`/conductor/bookings/${bookingId}/remaining-qr`)
+            if (res.data?.already_paid) {
+                await checkRemainingPaymentOnce(bookingId, 'modal', cashModalAutoCheckin.value)
+                return
+            }
+            cashModalVietQr.value = res.data?.viet_qr || null
+        } catch (err) {
+            alert('Không thể tạo mã VietQR lúc này. Vui lòng thu tiền mặt hoặc thử lại!')
+            cashModalMode.value = 'CASH'
+            return
+        } finally {
+            isGeneratingRemainingQr.value = false
+        }
+    }
+    startRemainingQrPolling(bookingId, 'modal', cashModalAutoCheckin.value)
+}
+
 const closeQrScanner = () => {
     stopCamera()
+    stopRemainingQrPolling()
+    qrCollectionMode.value = 'CASH'
     showScannerModal.value = false
 }
 
 const startCamera = async () => {
     try {
+        stopRemainingQrPolling()
         await stopCamera()
         await nextTick()
         const readerEl = document.getElementById('qr-reader')
@@ -641,6 +789,8 @@ const submitManualCodeCheckin = async () => {
 
 const processCheckinCode = async (code) => {
     isProcessing.value = true
+    stopRemainingQrPolling()
+    qrCollectionMode.value = 'CASH'
     qrScanResult.value = null
     scannerError.value = null
 
@@ -656,6 +806,8 @@ const processCheckinCode = async (code) => {
     } catch (err) {
         if (err.response && err.response.data) {
             qrScanResult.value = err.response.data
+            // Mặc định bắt đầu ở chế độ TIỀN MẶT, KHÔNG tự tạo QR hoặc tự poll ngay
+            qrCollectionMode.value = 'CASH'
         } else {
             qrScanResult.value = {
                 success: false,
@@ -669,15 +821,30 @@ const processCheckinCode = async (code) => {
 }
 
 // --- 2. MANUAL CHECK-IN & CASH COLLECTION ---
-// Xác nhận thu tiền mặt cho khách trước khi cho lên xe
-const openManualCheckinPrompt = (passenger, needCash = false) => {
+// Xác nhận thu tiền cho khách (Mặc định Tiền mặt -> Cho phép chuyển sang VietQR)
+const openManualCheckinPrompt = (passenger, needCash = false, autoCheckin = true, initialMode = 'CASH') => {
     if (isTripCompleted.value) {
         alert('Chuyến xe đã kết thúc (COMPLETED). Không thể thay đổi dữ liệu!')
         return
     }
-    if (passenger.remaining_amount > 0 || needCash) {
-        pendingCashPax.value = passenger
+    if (Number(passenger.remaining_amount || 0) > 0 || needCash) {
+        stopRemainingQrPolling()
+        pendingCashPax.value = {
+            ...passenger,
+            id: passenger.id || passenger.booking_id,
+            remaining_amount: Number(passenger.remaining_amount || 0),
+        }
+        cashModalAutoCheckin.value = autoCheckin
+        cashModalVietQr.value = passenger.viet_qr || null
+        cashModalMode.value = initialMode
         showCashConfirmModal.value = true
+        if (initialMode === 'VIETQR') {
+            if (cashModalVietQr.value) {
+                startRemainingQrPolling(pendingCashPax.value.id, 'modal', autoCheckin)
+            } else {
+                switchCashModalToVietQr()
+            }
+        }
     } else {
         confirmManualCheckin(passenger, false)
     }
@@ -685,9 +852,20 @@ const openManualCheckinPrompt = (passenger, needCash = false) => {
 
 const submitCashCheckinConfirmed = () => {
     if (!pendingCashPax.value) return
-    confirmManualCheckin(pendingCashPax.value, true)
-    showCashConfirmModal.value = false
-    pendingCashPax.value = null
+    stopRemainingQrPolling()
+    const pax = pendingCashPax.value
+    const doAutoCheckin = cashModalAutoCheckin.value
+    closeCashConfirmModal()
+    if (doAutoCheckin) {
+        confirmManualCheckin(pax, true)
+    } else {
+        isProcessing.value = true
+        router.post(`/conductor/bookings/${pax.id}/collect-payment`, {}, {
+            preserveScroll: true,
+            onSuccess: () => { isProcessing.value = false },
+            onError: () => { isProcessing.value = false }
+        })
+    }
 }
 
 const confirmManualCheckin = (booking, collectCash = false) => {
@@ -815,13 +993,45 @@ const setRoadsidePricePreset = (percent) => {
     }
 }
 
-const submitRoadsideTicket = () => {
+const submitRoadsideTicket = async () => {
     if (!currentTrip.value || isTripCompleted.value) return
+    if (roadsideForm.payment_method === 'VIETQR') {
+        isProcessing.value = true
+        try {
+            const res = await axios.post(`/conductor/trips/${currentTrip.value.id}/roadside-ticket`, {
+                customer_name: roadsideForm.customer_name,
+                customer_phone: roadsideForm.customer_phone,
+                pickup_stop_id: roadsideForm.pickup_stop_id,
+                dropoff_stop_id: roadsideForm.dropoff_stop_id,
+                seat_number: roadsideForm.seat_number,
+                price: roadsideForm.price,
+                payment_method: 'VIETQR',
+            })
+            if (res.data && res.data.awaiting_vietqr && res.data.booking) {
+                showRoadsideModal.value = false
+                const createdPax = {
+                    ...res.data.booking,
+                    viet_qr: res.data.viet_qr,
+                }
+                roadsideForm.reset()
+                roadsideForm.payment_method = 'CASH'
+                router.reload({ only: ['stationPickups', 'roadsidePickups', 'seatMap', 'occupiedSeats'] })
+                openManualCheckinPrompt(createdPax, true, true, 'VIETQR')
+            }
+        } catch (err) {
+            alert(err.response?.data?.message || 'Không thể tạo vé VietQR lúc này. Vui lòng kiểm tra thông tin hoặc thu tiền mặt!')
+        } finally {
+            isProcessing.value = false
+        }
+        return
+    }
+
     roadsideForm.post(`/conductor/trips/${currentTrip.value.id}/roadside-ticket`, {
         preserveScroll: true,
         onSuccess: () => {
             showRoadsideModal.value = false
             roadsideForm.reset()
+            roadsideForm.payment_method = 'CASH'
         }
     })
 }
@@ -2279,13 +2489,13 @@ onBeforeUnmount(() => {
                   <i class="fa-solid fa-check-double"></i> Đã Lên Xe
                 </span>
                 <template v-else-if="p.checkin_status !== 'NO_SHOW'">
-                  <!-- Nếu còn thiếu tiền: Thu tiền & Cho lên xe -->
+                  <!-- Nếu còn thiếu tiền: Mở lựa chọn Thu tiền mặt (mặc định) hoặc Chuyển khoản VietQR & Cho lên xe -->
                   <button
                     v-if="p.remaining_amount > 0"
-                    @click="confirmManualCheckin(p, true)"
+                    @click="openManualCheckinPrompt(p, true, true, 'CASH')"
                     :disabled="isProcessing"
                     class="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black rounded-xl text-xs shadow-xs transition flex items-center gap-1 cursor-pointer"
-                    title="Bắt buộc thu tiền mặt trước khi cho lên xe"
+                    title="Thu tiền mặt hoặc chuyển khoản VietQR trước khi cho lên xe"
                   >
                     <i class="fa-solid fa-money-bill-wave"></i> Thu {{ formatMoney(p.remaining_amount) }} & Cho Lên Xe
                   </button>
@@ -2581,13 +2791,13 @@ onBeforeUnmount(() => {
                   <i class="fa-solid fa-check-double"></i> Đã Lên Xe
                 </span>
                 <template v-else-if="p.checkin_status !== 'NO_SHOW'">
-                  <!-- Nếu còn thiếu tiền: Thu tiền & Cho lên xe -->
+                  <!-- Nếu còn thiếu tiền: Mở lựa chọn Thu tiền mặt (mặc định) hoặc Chuyển khoản VietQR & Cho lên xe -->
                   <button
                     v-if="p.remaining_amount > 0"
-                    @click="confirmManualCheckin(p, true)"
+                    @click="openManualCheckinPrompt(p, true, true, 'CASH')"
                     :disabled="isProcessing"
                     class="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black rounded-xl text-xs shadow-xs transition flex items-center gap-1 cursor-pointer"
-                    title="Bắt buộc thu tiền mặt trước khi cho lên xe"
+                    title="Thu tiền mặt hoặc chuyển khoản VietQR trước khi cho lên xe"
                   >
                     <i class="fa-solid fa-money-bill-wave"></i> Thu {{ formatMoney(p.remaining_amount) }} & Cho Lên Xe
                   </button>
@@ -3131,25 +3341,78 @@ onBeforeUnmount(() => {
                       <span class="font-mono font-bold">{{ formatMoney(qrScanResult.booking.total_amount) }}</span>
                     </div>
                     <div class="flex justify-between text-blue-700">
-                      <span>Đã cọc qua Web:</span>
+                      <span>Khách đã cọc / trả trước:</span>
                       <span class="font-mono font-bold">- {{ formatMoney(qrScanResult.booking.paid_amount) }}</span>
                     </div>
                     <div class="flex justify-between items-center pt-2 border-t border-slate-200">
-                      <span class="font-black text-red-600 uppercase text-xs">SỐ TIỀN CÒN PHẢI THU:</span>
+                      <span class="font-black text-red-600 uppercase text-xs">SỐ TIỀN CÒN LẠI CẦN THU:</span>
                       <span class="font-mono font-black text-xl text-red-600">
                         {{ formatMoney(qrScanResult.remaining_amount) }}
                       </span>
                     </div>
                   </div>
 
-                  <!-- BLOCKER ACTION BUTTON -->
-                  <button
-                    @click="confirmManualCheckin(qrScanResult.booking, true)"
-                    class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-700 hover:to-amber-700 text-white font-black text-sm cursor-pointer shadow-lg shadow-red-600/30 flex items-center justify-center gap-2 transition transform active:scale-95"
-                  >
-                    <i class="fa-solid fa-money-bill-wave text-base"></i>
-                    <span>ĐÃ THU ĐỦ {{ formatMoney(qrScanResult.remaining_amount) }} & CHO LÊN XE</span>
-                  </button>
+                  <!-- CHỌN HÌNH THỨC THU TIỀN TẠI XE (MẶC ĐỊNH TIỀN MẶT -> CHUYỂN SANG VIETQR KHI KHÁCH CẦN) -->
+                  <div class="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-100 border border-slate-200">
+                    <button
+                      type="button"
+                      @click="switchScannerToCash()"
+                      class="py-2.5 px-3 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5"
+                      :class="qrCollectionMode === 'CASH' ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-slate-600 hover:bg-white'"
+                    >
+                      <span>💵</span>
+                      <span>Tiền Mặt (Mặc định)</span>
+                    </button>
+                    <button
+                      type="button"
+                      @click="switchScannerToVietQr()"
+                      :disabled="isGeneratingRemainingQr"
+                      class="py-2.5 px-3 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5"
+                      :class="qrCollectionMode === 'VIETQR' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'"
+                    >
+                      <span>📲</span>
+                      <span>{{ isGeneratingRemainingQr ? 'Đang tạo QR...' : 'Chuyển khoản VietQR' }}</span>
+                    </button>
+                  </div>
+
+                  <!-- CHẾ ĐỘ 1 (MẶC ĐỊNH): THU TIỀN MẶT -->
+                  <div v-if="qrCollectionMode === 'CASH'" class="space-y-2.5">
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">
+                      💡 Đang chọn thu <strong>tiền mặt</strong>. Nếu khách muốn chuyển khoản, hãy bấm nút <strong>"Chuyển khoản VietQR"</strong> ở trên để tạo mã cho khách quét.
+                    </div>
+                    <button
+                      type="button"
+                      @click="stopRemainingQrPolling(); confirmManualCheckin(qrScanResult.booking, true)"
+                      :disabled="isProcessing"
+                      class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-700 hover:to-amber-700 text-white font-black text-xs sm:text-sm cursor-pointer shadow-lg shadow-red-600/30 flex items-center justify-center gap-2 transition transform active:scale-95"
+                    >
+                      <i class="fa-solid fa-money-bill-wave text-base"></i>
+                      <span>ĐÃ THU TIỀN MẶT {{ formatMoney(qrScanResult.remaining_amount) }} & CHO LÊN XE</span>
+                    </button>
+                  </div>
+
+                  <!-- CHẾ ĐỘ 2: TẠO MÃ VIETQR THU PHẦN CÒN LẠI & TỰ ĐỘNG CHECK-IN KHI NHẬN ĐỦ TIỀN -->
+                  <div v-else class="p-3.5 rounded-2xl bg-gradient-to-br from-blue-50 via-white to-emerald-50 border-2 border-blue-400 space-y-2.5 text-center">
+                    <div class="flex items-center justify-center gap-2 text-xs font-black text-blue-900 uppercase">
+                      <span>📲 Đưa mã VietQR này cho khách quét thanh toán</span>
+                    </div>
+                    <div v-if="qrScanResult.viet_qr" class="w-48 h-48 sm:w-52 sm:h-52 mx-auto bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-center">
+                      <img
+                        :src="qrScanResult.viet_qr.qr_url"
+                        alt="VietQR thu phần còn lại"
+                        class="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div v-else class="py-8 text-xs font-bold text-blue-700">⏳ Đang tạo mã VietQR...</div>
+                    <div v-if="qrScanResult.viet_qr" class="text-[11px] text-slate-700 space-y-0.5 bg-white/80 rounded-xl p-2 border border-slate-200">
+                      <div>Ngân hàng: <strong>{{ qrScanResult.viet_qr.bank_name }}</strong> • STK: <strong class="font-mono">{{ qrScanResult.viet_qr.account_no }}</strong></div>
+                      <div>Số tiền: <strong class="text-red-600 font-black">{{ qrScanResult.viet_qr.amount_formatted }}</strong> • ND: <strong class="font-mono text-blue-700">{{ qrScanResult.viet_qr.content }}</strong></div>
+                    </div>
+                    <div class="flex items-center justify-center gap-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                      <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
+                      <span>Đang chờ chuyển khoản thật... Tiền vào sẽ tự động Check-in lên xe ngay!</span>
+                    </div>
+                  </div>
                 </div>
               </template>
 
@@ -3754,45 +4017,90 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- ================= MODAL: XÁC NHẬN ĐÃ THU TIỀN MẶT KHI LÊN XE (REQUIREMENT 1) ================= -->
+    <!-- ================= MODAL: THU TIỀN MẶT (MẶC ĐỊNH) HOẶC CHUYỂN KHOẢN VIETQR ================= -->
     <div v-if="showCashConfirmModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4">
-        <div class="flex items-center gap-2.5 text-amber-600">
-          <span class="text-3xl">💵</span>
-          <div>
-            <h3 class="font-black text-base text-slate-900">XÁC NHẬN THU TIỀN MẶT</h3>
-            <p class="text-xs text-slate-500">Quy chuẩn soát vé trước khi cho lên xe</p>
+      <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5 text-amber-600">
+            <span class="text-3xl">{{ cashModalMode === 'VIETQR' ? '📲' : '💵' }}</span>
+            <div>
+              <h3 class="font-black text-base text-slate-900">
+                {{ cashModalAutoCheckin ? 'THU TIỀN & CHECK-IN LÊN XE' : 'THU PHẦN TIỀN CÒN THIẾU (CHƯA LÊN XE)' }}
+              </h3>
+              <p class="text-xs text-slate-500">
+                Khách: <strong>{{ pendingCashPax?.customer_name }}</strong> • Ghế: <strong>{{ pendingCashPax?.seats ? pendingCashPax.seats.join(', ') : 'N/A' }}</strong>
+              </p>
+            </div>
           </div>
+          <button type="button" @click="closeCashConfirmModal" class="text-slate-400 hover:text-slate-700 font-bold cursor-pointer">✕</button>
         </div>
 
-        <p class="text-xs text-slate-700 leading-relaxed">
-          Bạn đã thu <strong>{{ formatMoney(pendingCashPax?.remaining_amount) }}</strong> tiền mặt từ khách <strong>{{ pendingCashPax?.customer_name }}</strong> chưa?
-        </p>
-
-        <div class="p-4 rounded-2xl bg-red-50 border-2 border-red-300 text-center space-y-1">
-          <div class="text-[10px] uppercase font-bold text-red-700">Số tiền mặt cần thu</div>
+        <div class="p-3.5 rounded-2xl bg-red-50 border-2 border-red-300 text-center space-y-1">
+          <div class="text-[10px] uppercase font-bold text-red-700">Số tiền còn lại cần thu</div>
           <div class="text-2xl font-black text-red-600 font-mono">
             {{ formatMoney(pendingCashPax?.remaining_amount) }}
           </div>
-          <div class="text-[10px] text-red-600 font-medium">Ghế: {{ pendingCashPax?.seats ? pendingCashPax.seats.join(', ') : 'N/A' }}</div>
         </div>
 
-        <div class="flex gap-2">
+        <!-- Nút chuyển đổi Tiền mặt <-> VietQR -->
+        <div class="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-100 border border-slate-200">
           <button
             type="button"
-            @click="showCashConfirmModal = false"
-            class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+            @click="switchCashModalToCash()"
+            class="py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1"
+            :class="cashModalMode === 'CASH' ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-slate-600 hover:bg-white'"
           >
-            Chưa thu
+            <span>💵 Tiền mặt (Mặc định)</span>
           </button>
           <button
             type="button"
-            @click="submitCashCheckinConfirmed"
-            :disabled="isProcessing"
-            class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer shadow-md"
+            @click="switchCashModalToVietQr()"
+            :disabled="isGeneratingRemainingQr"
+            class="py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1"
+            :class="cashModalMode === 'VIETQR' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'"
           >
-            XÁC NHẬN ĐÃ THU
+            <span>📲 {{ isGeneratingRemainingQr ? 'Đang tạo QR...' : 'Chuyển khoản VietQR' }}</span>
           </button>
+        </div>
+
+        <!-- Tab 1: Thu tiền mặt -->
+        <div v-if="cashModalMode === 'CASH'" class="space-y-3">
+          <p class="text-xs text-slate-700 leading-relaxed">
+            Xác nhận đã cầm đủ <strong>{{ formatMoney(pendingCashPax?.remaining_amount) }}</strong> tiền mặt từ khách <strong>{{ pendingCashPax?.customer_name }}</strong>{{ cashModalAutoCheckin ? ' và cho lên xe' : '' }}?
+          </p>
+          <div class="flex gap-2">
+            <button
+              type="button"
+              @click="closeCashConfirmModal"
+              class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              @click="submitCashCheckinConfirmed"
+              :disabled="isProcessing"
+              class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer shadow-md"
+            >
+              ✓ ĐÃ THU TIỀN MẶT
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab 2: VietQR -->
+        <div v-else class="p-3 rounded-2xl bg-blue-50/70 border border-blue-300 space-y-2.5 text-center">
+          <div v-if="cashModalVietQr" class="w-48 h-48 mx-auto bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-center">
+            <img :src="cashModalVietQr.qr_url" alt="VietQR thu tiền tại xe" class="w-full h-full object-contain" />
+          </div>
+          <div v-else class="py-8 text-xs font-bold text-blue-700">⏳ Đang tạo mã VietQR...</div>
+          <div v-if="cashModalVietQr" class="text-[11px] text-slate-700 bg-white rounded-xl p-2 border border-slate-200 space-y-0.5">
+            <div>Ngân hàng: <strong>{{ cashModalVietQr.bank_name }}</strong> • STK: <strong class="font-mono">{{ cashModalVietQr.account_no }}</strong></div>
+            <div>Số tiền: <strong class="text-red-600 font-black">{{ cashModalVietQr.amount_formatted }}</strong> • ND: <strong class="font-mono text-blue-700">{{ cashModalVietQr.content }}</strong></div>
+          </div>
+          <div class="flex items-center justify-center gap-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
+            <span>{{ cashModalAutoCheckin ? 'Đang chờ chuyển khoản... Tiền vào sẽ tự động Check-in!' : 'Đang chờ chuyển khoản... Tiền vào sẽ tự động xác nhận Đã trả đủ!' }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -3873,14 +4181,24 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="space-y-2 pt-1">
-          <!-- Button kép xác nhận thu tiền và cho lên xe -->
+          <!-- Button kép xác nhận thu tiền mặt (mặc định) và cho lên xe -->
           <button
             @click="confirmManualCheckin({ id: yellowSeatDetail.booking_id, customer_name: yellowSeatDetail.customer_name }, yellowSeatDetail.remaining_amount > 0)"
             class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-700 hover:to-amber-700 text-white font-black text-xs cursor-pointer shadow-lg shadow-red-600/30 flex items-center justify-center gap-2 transition transform active:scale-95"
           >
             <i class="fa-solid fa-money-bill-wave"></i>
-            <span v-if="(yellowSeatDetail?.remaining_amount || 0) > 0">Xác Nhận Đã Thu {{ formatMoney(yellowSeatDetail.remaining_amount) }} & Cho Lên Xe</span>
+            <span v-if="(yellowSeatDetail?.remaining_amount || 0) > 0">Xác Nhận Đã Thu Tiền Mặt {{ formatMoney(yellowSeatDetail.remaining_amount) }} & Cho Lên Xe</span>
             <span v-else>Xác Nhận Cho Khách Lên Xe (Đã Trả Đủ)</span>
+          </button>
+
+          <!-- Nếu còn thiếu tiền: nút chuyển sang tạo mã VietQR cho khách quét -->
+          <button
+            v-if="(yellowSeatDetail?.remaining_amount || 0) > 0"
+            type="button"
+            @click="showYellowCheckinModal = false; openManualCheckinPrompt({ id: yellowSeatDetail.booking_id, customer_name: yellowSeatDetail.customer_name, remaining_amount: yellowSeatDetail.remaining_amount, seats: [yellowSeatDetail.seat_number] }, true, true, 'VIETQR')"
+            class="w-full py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs cursor-pointer shadow-sm flex items-center justify-center gap-2 transition"
+          >
+            <span>📲 Khách Muốn Chuyển Khoản VietQR ({{ formatMoney(yellowSeatDetail.remaining_amount) }})</span>
           </button>
 
           <!-- Báo bỏ chuyến -->
@@ -4161,14 +4479,39 @@ onBeforeUnmount(() => {
               </div>
               <p class="text-[10px] text-slate-500 mt-1">Lơ xe tự động giảm giá tùy vào vị trí xe đang chạy tới đâu dọc đường.</p>
             </div>
+
+            <!-- Hình thức thu tiền vé dọc đường (Mặc định Tiền mặt -> Chuyển VietQR nếu cần) -->
+            <div>
+              <label class="block font-bold text-slate-700 text-[11px] uppercase mb-1">
+                Hình thức thu tiền
+              </label>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  @click="roadsideForm.payment_method = 'CASH'"
+                  class="py-2 px-3 rounded-xl text-xs font-black border transition cursor-pointer"
+                  :class="roadsideForm.payment_method === 'CASH' ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+                >
+                  💵 Tiền Mặt (Mặc định)
+                </button>
+                <button
+                  type="button"
+                  @click="roadsideForm.payment_method = 'VIETQR'"
+                  class="py-2 px-3 rounded-xl text-xs font-black border transition cursor-pointer"
+                  :class="roadsideForm.payment_method === 'VIETQR' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+                >
+                  📲 Chuyển khoản VietQR
+                </button>
+              </div>
+            </div>
           </div>
 
           <button
             type="submit"
-            :disabled="roadsideForm.processing || isTripCompleted"
+            :disabled="roadsideForm.processing || isProcessing || isTripCompleted"
             class="w-full py-3.5 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-black text-xs cursor-pointer shadow-md transition"
           >
-            XUẤT VÉ & XÁC NHẬN LÊN XE
+            {{ roadsideForm.payment_method === 'VIETQR' ? '📲 TẠO VÉ & HIỆN MÃ VIETQR CHO KHÁCH QUÉT' : '💵 XUẤT VÉ TIỀN MẶT & XÁC NHẬN LÊN XE' }}
           </button>
         </form>
       </div>

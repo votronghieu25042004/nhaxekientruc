@@ -123,7 +123,7 @@
 
         <div class="flex items-center justify-between flex-wrap gap-2 pt-2 text-[11px] text-slate-500 border-t border-amber-200/60">
           <span>Thời gian xử lý thông thường: <b>từ 2 đến 24 giờ làm việc</b></span>
-          <span>Hotline hỗ trợ hoàn tiền: <a href="tel:19006868" class="font-bold text-red-600 hover:underline">1900 6868</a></span>
+          <span>Hotline hỗ trợ hoàn tiền: <a href="tel:0906 123 931" class="font-bold text-red-600 hover:underline">0906 123 931</a></span>
         </div>
       </div>
 
@@ -202,10 +202,10 @@
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <a 
-                href="tel:19006868" 
+                href="tel:0906 123 931" 
                 class="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs flex items-center gap-1 shadow-2xs"
               >
-                <span>📞 Hotline: 1900 6868</span>
+                <span>📞 Hotline: 0906 123 931</span>
               </a>
               <a 
                 href="https://zalo.me/0905888999" 
@@ -781,7 +781,7 @@
             </p>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <a 
-                href="tel:19006868" 
+                href="tel:0906 123 931" 
                 class="p-3 bg-white hover:bg-red-50 border-2 border-red-200 rounded-xl flex items-center gap-3 transition shadow-2xs group"
               >
                 <div class="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center text-lg font-black group-hover:scale-105 transition">
@@ -789,7 +789,7 @@
                 </div>
                 <div>
                   <span class="text-[10px] text-slate-400 font-bold uppercase block">Tổng Đài CSKH (24/7)</span>
-                  <strong class="text-sm font-black text-red-600 font-mono">1900 6868</strong>
+                  <strong class="text-sm font-black text-red-600 font-mono">0906 123 931</strong>
                 </div>
               </a>
 
@@ -858,6 +858,7 @@
 
 
     <Footer />
+    <AiChatModal />
   </div>
 </template>
 
@@ -868,6 +869,7 @@ import axios from 'axios';
 import QrcodeVue from 'qrcode.vue';
 import Navbar from '@/Components/Navbar.vue';
 import Footer from '@/Components/Footer.vue';
+import AiChatModal from '@/Components/AiChatModal.vue';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 

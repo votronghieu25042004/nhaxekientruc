@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->validateCsrfTokens(except: [
             'api/*',
             'login',
+            'register',
             'membership/subscribe',
             'scanner/verify',
             'scanner/checkin',
@@ -31,6 +32,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'register/verify-otp',
             'auth/send-otp',
             'auth/verify-otp',
+            'auth/reset-password-otp',
+            'user/send-otp',
+            'user/verify-otp',
             'admin/trips/*/assign-driver',
             'admin/users/*/toggle-status',
             'admin/users/*',
