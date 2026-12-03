@@ -392,7 +392,7 @@ body{font-family:Arial,sans-serif;background:#f8fafc;padding:24px;display:flex;j
       <div class="hotline-box">
         <div class="hotline-title">&#128222; TỔNG ĐÀI ĐẶT VÉ & CHĂM SÓC KHÁCH HÀNG:</div>
         <div class="hotline-desc">
-          Hotline: <strong>1900 6067</strong> (24/7)<br>
+          Hotline: <strong>0906 123 931</strong> (24/7)<br>
           Cổng đặt vé: <strong>nhaxekientruc.vn</strong><br>
           Địa chỉ: 566 Núi Thành, P. Hòa Cường Nam, Q. Hải Châu, TP. Đà Nẵng
         </div>
@@ -580,7 +580,7 @@ body{font-family:Arial,sans-serif;background:#f8fafc;padding:24px;display:flex;j
 
             <div class="footer">
                 <p>Cảm ơn quý khách đã đồng hành cùng Nhà xe Kiến Trúc Đà Nẵng!</p>
-                <p>Mọi thắc mắc xin vui lòng liên hệ Hotline: 1900 6868 hoặc 0905.123.456</p>
+                <p>Mọi thắc mắc xin vui lòng liên hệ Hotline: 0906 123 931 hoặc 0905.123.456</p>
             </div>
         </div>
     </div>

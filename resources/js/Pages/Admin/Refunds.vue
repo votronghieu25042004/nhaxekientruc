@@ -72,7 +72,7 @@
         <div class="flex flex-col md:flex-row md:items-center justify-between pb-3 border-b border-slate-100 gap-2">
           <div class="flex items-center gap-2">
             <span class="text-base">📋</span>
-            <h2 class="text-xs font-black uppercase tracking-wider text-slate-900">Chính Sách Hoàn Tiền Bậc Thang Tự Động Theo Giờ Khởi Hành</h2>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-900">Chính Sách Hoàn Tiền Thống Nhất (Cọc 30% &amp; Full 100% Tính Trên Tiền Thực Đóng)</h2>
           </div>
           <Link href="/admin/pricing" class="text-xs font-bold text-red-600 hover:text-red-700 flex items-center gap-1">
             <span>⚙️ Cấu hình mức % tại đây</span>
@@ -85,10 +85,10 @@
             <span class="text-xl">🟢</span>
             <div>
               <div class="flex items-center gap-2">
-                <span class="text-xs font-black text-emerald-800">Trước Giờ Khởi Hành &gt; 24h</span>
+                <span class="text-xs font-black text-emerald-800">Trong 2h Đầu / Trước &gt; 24h</span>
                 <span class="px-2 py-0.2 rounded text-[10px] font-bold bg-emerald-600 text-white">Hoàn 100%</span>
               </div>
-              <p class="text-[11px] text-emerald-700 mt-0.5">Khách được hoàn trả toàn bộ 100% số tiền đã thanh toán (Phí hủy: 0%).</p>
+              <p class="text-[11px] text-emerald-700 mt-0.5">Hoàn 100% số tiền khách đã thực đóng (áp dụng cho cả Cọc 30% &amp; Full 100%, không hoàn phần giảm voucher).</p>
             </div>
           </div>
 
@@ -99,7 +99,7 @@
                 <span class="text-xs font-black text-amber-800">Từ 12h Đến 24h Trước Khởi Hành</span>
                 <span class="px-2 py-0.2 rounded text-[10px] font-bold bg-amber-600 text-white">Hoàn 50%</span>
               </div>
-              <p class="text-[11px] text-amber-700 mt-0.5">Khách được hoàn trả 50% số tiền đã thanh toán (Phí hủy giữ chỗ: 50%).</p>
+              <p class="text-[11px] text-amber-700 mt-0.5">Hoàn 50% số tiền đã thực đóng (khấu trừ 50% phí giữ chỗ).</p>
             </div>
           </div>
 
@@ -107,10 +107,10 @@
             <span class="text-xl">🔴</span>
             <div>
               <div class="flex items-center gap-2">
-                <span class="text-xs font-black text-rose-800">Dưới 12h Hoặc Bỏ Chuyến (No-show)</span>
+                <span class="text-xs font-black text-rose-800">Dưới 12h Hoặc Đã Qua Giờ Chạy</span>
                 <span class="px-2 py-0.2 rounded text-[10px] font-bold bg-rose-600 text-white">Hoàn 0%</span>
               </div>
-              <p class="text-[11px] text-rose-700 mt-0.5">Hủy quá sát giờ xe chạy, không hỗ trợ hoàn tiền tự động (Phí hủy: 100%).</p>
+              <p class="text-[11px] text-rose-700 mt-0.5">Quá hạn hoàn tự động (0đ). Admin có thể Từ chối hoặc chủ động nhập số tiền duyệt ngoại lệ.</p>
             </div>
           </div>
         </div>
@@ -228,18 +228,26 @@
                     <span>🕒</span>
                     <span class="font-mono font-semibold">{{ record.departure_time }}</span>
                   </div>
-                  <div class="text-[10px] text-slate-400 font-mono">Chuyến: {{ record.trip_code }}</div>
+                  <div class="text-[10px] text-slate-500 font-mono flex items-center gap-1.5 flex-wrap">
+                    <span>{{ record.trip_code }}</span>
+                    <span v-if="record.seats && record.seats.length" class="px-1.5 py-0.2 bg-red-50 text-red-700 rounded font-bold border border-red-200">
+                      Ghế {{ record.seats.join(', ') }}
+                    </span>
+                  </div>
                 </td>
 
                 <!-- Thời Gian Hủy & Số Giờ Trước Khởi Hành -->
                 <td class="py-3 px-3.5 text-center whitespace-nowrap">
-                  <div class="font-mono text-[11px] text-slate-700">{{ record.cancelled_at }}</div>
+                  <div class="font-mono text-[11px] text-slate-700">{{ record.refund_requested_at || record.cancelled_at }}</div>
                   <div 
                     class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold border"
-                    :class="record.hours_before >= 24 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (record.hours_before >= 12 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200')"
+                    :class="record.is_grace_period || record.hours_before >= 24 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (record.hours_before >= 12 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200')"
                   >
-                    <span v-if="record.hours_before >= 0">Trước {{ record.hours_before }}h</span>
-                    <span v-else>Đã qua giờ chạy</span>
+                    <span v-if="record.is_grace_period">🟢 Trong 2h ân hạn</span>
+                    <span v-else-if="record.hours_before >= 24">🟢 Còn {{ record.hours_before }}h (&gt;24h)</span>
+                    <span v-else-if="record.hours_before >= 12">🟡 Còn {{ record.hours_before }}h (12-24h)</span>
+                    <span v-else-if="record.hours_before >= 0">🔴 Sát giờ (còn {{ record.hours_before }}h)</span>
+                    <span v-else>🔴 Đã qua giờ chạy</span>
                   </div>
                 </td>
 
@@ -255,8 +263,8 @@
                     >
                       <img :src="record.refund_qr_code" alt="QR" class="w-full h-full object-contain rounded" />
                     </div>
-                    <div v-else class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 text-xs shrink-0">
-                      💳
+                    <div v-else class="w-10 h-10 bg-pink-50 border border-pink-200 rounded-xl flex items-center justify-center text-pink-600 text-[10px] font-black shrink-0" title="Chuyển theo STK / SĐT ví">
+                      {{ (record.refund_bank_name || '').toLowerCase().includes('momo') ? 'MoMo' : '💳' }}
                     </div>
 
                     <div class="text-left">
@@ -288,8 +296,14 @@
                 <!-- Đã Thanh Toán -->
                 <td class="py-3 px-3.5 text-right whitespace-nowrap">
                   <div class="font-mono font-bold text-slate-900">{{ formatCurrency(record.paid_amount) }}</div>
-                  <div v-if="record.paid_amount < record.total_amount" class="text-[10px] text-amber-600 font-bold">
-                    (Cọc 30%)
+                  <div v-if="record.is_deposit" class="text-[10px] text-amber-700 font-bold">
+                    Cọc 30% / Tổng {{ formatCurrency(record.total_amount) }}
+                  </div>
+                  <div v-else class="text-[10px] text-emerald-700 font-bold">
+                    Thanh toán Full 100%
+                  </div>
+                  <div v-if="record.voucher_code && record.discount_amount > 0" class="text-[10px] text-indigo-600 font-semibold">
+                    Mã {{ record.voucher_code }} (-{{ formatCurrency(record.discount_amount) }})
                   </div>
                 </td>
 
@@ -297,20 +311,23 @@
                 <td class="py-3 px-3.5 text-center whitespace-nowrap">
                   <div 
                     class="inline-block px-2.5 py-0.5 rounded-full text-xs font-black border"
-                    :class="record.refund_percent === 100 ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : (record.refund_percent === 50 ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-rose-100 text-rose-800 border-rose-300')"
+                    :class="record.refund_percent === 100 ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : (record.refund_percent >= 50 ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-rose-100 text-rose-800 border-rose-300')"
                   >
                     Hoàn {{ record.refund_percent }}%
                   </div>
-                  <div class="text-[10px] text-slate-400 mt-0.5">Phí {{ record.fee_percent }}%</div>
+                  <div class="text-[10px] text-slate-500 mt-0.5 font-medium">Phí {{ record.fee_percent }}%</div>
                 </td>
 
                 <!-- Tiền Hoàn Lại -->
                 <td class="py-3 px-3.5 text-right whitespace-nowrap">
-                  <div class="font-mono font-black text-sm" :class="record.refund_amount > 0 ? 'text-emerald-600' : 'text-slate-400'">
+                  <div class="font-mono font-black text-sm" :class="record.refund_amount > 0 ? 'text-emerald-600' : 'text-rose-600'">
                     {{ formatCurrency(record.refund_amount) }}
                   </div>
-                  <div v-if="record.fee_amount > 0" class="text-[10px] text-slate-400 font-mono">
-                    Phí: {{ formatCurrency(record.fee_amount) }}
+                  <div v-if="record.is_overdue && record.refund_amount === 0" class="text-[10px] text-rose-600 font-bold">
+                    Quá hạn hoàn
+                  </div>
+                  <div v-else-if="record.fee_amount > 0" class="text-[10px] text-slate-400 font-mono">
+                    Giữ lại: {{ formatCurrency(record.fee_amount) }}
                   </div>
                 </td>
 
@@ -340,9 +357,9 @@
                     <span>CHỜ DUYỆT</span>
                   </span>
 
-                  <!-- Ghi chú / lý do -->
-                  <div v-if="record.notes" class="text-[10px] text-slate-500 mt-1 max-w-[150px] truncate mx-auto" :title="record.notes">
-                    📝 {{ record.notes }}
+                  <!-- Lý do khách gửi -->
+                  <div v-if="record.refund_reason || record.notes" class="text-[10px] text-slate-500 mt-1 max-w-[170px] truncate mx-auto" :title="record.refund_reason || record.notes">
+                    📝 {{ record.refund_reason || record.notes }}
                   </div>
                 </td>
 
@@ -428,6 +445,19 @@
         </div>
 
         <form @submit.prevent="submitApproveRefund" class="space-y-4 text-xs">
+          <!-- Cảnh báo nếu đơn đã quá hạn / sát giờ < 12h -->
+          <div v-if="selectedRecord?.is_overdue" class="p-3 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-[11px] font-semibold leading-relaxed">
+            ⚠️ <strong>Cảnh báo quá hạn:</strong> {{ selectedRecord?.policy_label || 'Đơn này hủy sát giờ <12h hoặc đã qua giờ xe chạy' }} (quy định hoàn <strong>0đ</strong>). Nếu Admin đồng ý hỗ trợ ngoại lệ, vui lòng tự nhập số tiền hoàn bên dưới trước khi xác nhận.
+          </div>
+          <div v-else class="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 text-[11px] space-y-0.5">
+            <div><strong>Chính sách:</strong> {{ selectedRecord?.policy_label }}</div>
+            <div>
+              <strong>Khách đã đóng:</strong> {{ formatCurrency(selectedRecord?.paid_amount) }}
+              <span v-if="selectedRecord?.is_deposit">(Cọc 30%)</span>
+              <span v-if="selectedRecord?.voucher_code"> • Đã dùng mã {{ selectedRecord.voucher_code }}</span>
+            </div>
+          </div>
+
           <!-- KHỐI MÃ QR VÀ THÔNG TIN TÀI KHOẢN NGÂN HÀNG CỦA KHÁCH -->
           <div class="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/70 via-teal-50/50 to-white border-2 border-emerald-200 text-center space-y-3">
             <span class="text-[10px] font-black uppercase tracking-wider text-emerald-800 block">
@@ -762,7 +792,10 @@ const handleSearch = () => {
 const openApproveModal = (record) => {
   selectedRecord.value = record;
   approveForm.refund_amount = record.refund_amount;
-  approveForm.payment_method = record.refund_bank_name ? 'BANK_TRANSFER' : (record.payment_method || 'BANK_TRANSFER');
+  const bankLower = (record.refund_bank_name || '').toLowerCase();
+  approveForm.payment_method = bankLower.includes('momo')
+    ? 'MOMO'
+    : (record.refund_bank_name ? 'BANK_TRANSFER' : (record.payment_method || 'BANK_TRANSFER'));
   approveForm.transaction_code = '';
   approveForm.notes = `Đã hoàn tiền ${formatCurrency(record.refund_amount)} qua ${record.refund_bank_name || 'Ngân hàng'}`;
   showApproveModal.value = true;

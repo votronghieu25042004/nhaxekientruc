@@ -1545,7 +1545,7 @@
                   ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none' 
                   : 'bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 shadow-red-500/25 cursor-pointer active:scale-[0.99]'"
               >
-                {{ !isPhoneVerified ? '⚠️ VUI LÒNG XÁC MINH SĐT ĐỂ ĐẶT VÉ' : (!isEmailVerified ? '⚠️ VUI LÒNG XÁC MINH GMAIL ĐỂ ĐẶT VÉ' : 'Xác Nhận Đặt Vé & Nhận Mã QR →') }}
+                {{ !isPhoneVerified ? '⚠️ VUI LÒNG XÁC MINH SĐT ĐỂ ĐẶT VÉ' : (!isEmailVerified ? '⚠️ VUI LÒNG XÁC MINH GMAIL ĐỂ ĐẶT VÉ' : (totalSeatPrice === 0 ? '✅ Xác Nhận Thanh Toán (0đ) & Nhận Mã QR →' : 'Xác Nhận Đặt Vé & Nhận Mã QR →')) }}
               </button>
             </div>
           </div>
@@ -1643,7 +1643,7 @@
           class="px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:from-slate-300 disabled:to-slate-300 text-white font-black text-xs shadow-lg shadow-emerald-500/25 transition active:scale-95 cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5 shrink-0"
         >
           <span v-if="bookingSubmitting" class="animate-spin text-xs">⏳</span>
-          <span>{{ bookingSubmitting ? 'Đang Xử Lý...' : 'Đặt Vé Ngay ➔' }}</span>
+          <span>{{ bookingSubmitting ? 'Đang Xử Lý...' : ((paymentChoice !== 'DEPOSIT' && totalSeatPrice === 0) ? '✅ Xác Nhận Thanh Toán (0đ) ➔' : 'Đặt Vé Ngay ➔') }}</span>
         </button>
       </template>
     </div>

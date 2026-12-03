@@ -378,7 +378,7 @@
         <div class="p-3.5 bg-amber-50 rounded-2xl border border-amber-200/70 flex items-center gap-3">
           <span class="text-xl">💡</span>
           <p class="text-[11px] text-amber-900 leading-relaxed">
-            <b>Mẹo nhỏ:</b> Quý khách có thể tự hủy vé trên hệ thống để hoàn tiền tự động theo chính sách nếu có thay đổi lịch trình. Cần hỗ trợ gọi ngay Hotline <b>1900 6067</b> (24/7).
+            <b>Mẹo nhỏ:</b> Quý khách có thể tự hủy vé trên hệ thống để hoàn tiền tự động theo chính sách nếu có thay đổi lịch trình. Cần hỗ trợ gọi ngay Hotline <b>0906 123 931</b> (24/7).
           </p>
         </div>
 

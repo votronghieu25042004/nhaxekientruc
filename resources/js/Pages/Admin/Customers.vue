@@ -997,7 +997,7 @@ const toggleAccountStatus = (cust) => {
   const isDeleted = cust.status === 'DELETED';
   const action = isLocked ? 'Mở Khóa' : isDeleted ? 'Khôi Phục' : 'Khóa';
   const note = (!isLocked && !isDeleted)
-    ? 'Khi bị khóa, khách hàng sẽ KHÔNG THỂ đăng nhập và nhận được thông báo:\n"⛔ Tài khoản của bạn đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 1900 6067 hoặc SĐT: 0905 123 456 để được hỗ trợ mở khóa tài khoản!".'
+    ? 'Khi bị khóa, khách hàng sẽ KHÔNG THỂ đăng nhập và nhận được thông báo:\n"⛔ Tài khoản của bạn đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 0906 123 931 hoặc SĐT: 0905 123 456 để được hỗ trợ mở khóa tài khoản!".'
     : 'Khách hàng sẽ có thể đăng nhập lại hệ thống bình thường.';
 
   if (!confirm(`Xác nhận ${action} tài khoản của khách hàng "${cust.name}" (${cust.phone})?\n\n${note}`)) {

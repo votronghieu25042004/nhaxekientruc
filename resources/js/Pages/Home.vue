@@ -1300,7 +1300,7 @@ const newsList = [
       'Nhằm đảm bảo 100% người dân, sinh viên và người lao động có xe về quê và đi du lịch an toàn trong dịp cao điểm, nhaxekientruc đã lên kế hoạch tăng cường hơn 100 chuyến xe bổ sung.',
       'Ban lãnh đạo cam kết giữ đúng giá vé niêm yết công khai, tuyệt đối không tăng giá bất hợp lý, không chở quá số người quy định và tuân thủ nghiêm ngặt tốc độ an toàn giao thông.',
       'Đội ngũ tài xế và tiếp viên được tập huấn kỹ lưỡng về phong cách phục vụ chu đáo, văn minh và tận tình hỗ trợ hành khách mang hành lý.',
-      'Hành khách nên chủ động đặt vé sớm qua website hoặc tổng đài 1900 6067 để chọn được vị trí giường ưng ý nhất.'
+      'Hành khách nên chủ động đặt vé sớm qua website hoặc tổng đài 0906 123 931 để chọn được vị trí giường ưng ý nhất.'
     ]
   }
 ];
