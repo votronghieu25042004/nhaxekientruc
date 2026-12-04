@@ -43,6 +43,16 @@ class RefundPolicyService
     ];
 
     /**
+     * Check whether a booking has already checked in / boarded the bus.
+     */
+    public static function isCheckedIn(Booking $booking): bool
+    {
+        return strtoupper((string) ($booking->checkin_status ?? '')) === 'CHECKED_IN'
+            || strtoupper((string) ($booking->boarding_status ?? '')) === 'BOARDED'
+            || (bool) ($booking->is_boarded ?? false);
+    }
+
+    /**
      * Calculate unified refund eligibility, tier percentage, and refund amount
      * for both DEPOSIT_PAID and PAID tickets (always strictly on actual paid_amount).
      */
@@ -60,10 +70,11 @@ class RefundPolicyService
             $hoursUntilDep = -1.0;
         }
 
+        $isCheckedIn = self::isCheckedIn($booking);
         $isTripCompleted = in_array($booking->trip?->status, ['COMPLETED', 'CLOSED']);
         $createdAt = $booking->created_at ? Carbon::parse($booking->created_at)->timezone('Asia/Ho_Chi_Minh') : null;
         $minutesSinceBooking = $createdAt ? max(0, (int) floor(($now->timestamp - $createdAt->timestamp) / 60)) : 9999;
-        $isGracePeriod = ($minutesSinceBooking <= 120 && !$isTripCompleted && $hoursUntilDep > 0);
+        $isGracePeriod = ($minutesSinceBooking <= 120 && !$isTripCompleted && !$isCheckedIn && $hoursUntilDep > 0);
 
         $paidAmount = self::resolveActualPaidAmount($booking);
         $totalAmount = (float) ($booking->total_amount ?? 0);
@@ -71,10 +82,33 @@ class RefundPolicyService
         $isUnpaid = ($booking->payment_status === 'UNPAID');
         $isFreeTicket = (!$isUnpaid && $paidAmount <= 0);
 
+        if ($isCheckedIn) {
+            return [
+                'is_unpaid' => $isUnpaid,
+                'is_free_ticket' => $isFreeTicket,
+                'is_checked_in' => true,
+                'is_trip_completed' => $isTripCompleted,
+                'is_grace_period' => false,
+                'minutes_since_booking' => $minutesSinceBooking,
+                'hours_until_dep' => $hoursUntilDep,
+                'policy_code' => 'ALREADY_CHECKED_IN',
+                'policy_label' => 'Đã check-in lên xe (Không hỗ trợ hủy vé / hoàn tiền)',
+                'refund_percent' => 0,
+                'fee_percent' => 100,
+                'paid_amount' => $paidAmount,
+                'total_amount' => $totalAmount,
+                'discount_amount' => $discountAmount,
+                'refund_amount' => 0.0,
+                'fee_amount' => $paidAmount,
+                'is_eligible' => false,
+            ];
+        }
+
         if ($isUnpaid) {
             return [
                 'is_unpaid' => true,
                 'is_free_ticket' => false,
+                'is_checked_in' => false,
                 'is_trip_completed' => $isTripCompleted,
                 'is_grace_period' => $isGracePeriod,
                 'minutes_since_booking' => $minutesSinceBooking,
@@ -96,6 +130,7 @@ class RefundPolicyService
             return [
                 'is_unpaid' => false,
                 'is_free_ticket' => true,
+                'is_checked_in' => false,
                 'is_trip_completed' => $isTripCompleted,
                 'is_grace_period' => $isGracePeriod,
                 'minutes_since_booking' => $minutesSinceBooking,
@@ -151,6 +186,7 @@ class RefundPolicyService
         return [
             'is_unpaid' => false,
             'is_free_ticket' => false,
+            'is_checked_in' => false,
             'is_trip_completed' => $isTripCompleted,
             'is_grace_period' => $isGracePeriod,
             'minutes_since_booking' => $minutesSinceBooking,
@@ -217,6 +253,10 @@ class RefundPolicyService
      */
     public static function cancelWithoutBankRefund(Booking $booking, string $reason, ?string $actor = null): array
     {
+        if (self::isCheckedIn($booking)) {
+            return ['success' => false, 'error' => 'Vé đã được check-in lên xe nên không thể hủy vé hoặc hoàn tiền nữa.'];
+        }
+
         $booking->loadMissing(['bookingSeats']);
         $oldSeats = $booking->bookingSeats->pluck('seat_number')->filter()->values()->all();
 
@@ -251,6 +291,9 @@ class RefundPolicyService
         ?string $exceptionNote = null
     ): array {
         $eval = self::evaluate($booking);
+        if (!empty($eval['is_checked_in'])) {
+            return ['success' => false, 'error' => 'Vé đã được check-in lên xe thành công nên không thể hủy vé hoặc yêu cầu hoàn tiền nữa.', 'eval' => $eval];
+        }
         if ($eval['is_unpaid'] || $eval['is_free_ticket']) {
             return ['success' => false, 'error' => 'Vé chưa phát sinh thanh toán tiền nên không tạo đơn hoàn tiền ngân hàng.', 'eval' => $eval];
         }

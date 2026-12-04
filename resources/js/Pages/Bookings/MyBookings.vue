@@ -129,7 +129,7 @@
 
                 <!-- ĐỒNG HỒ ĐẾM NGƯỢC XUẤT BẾN -->
                 <span
-                  v-if="getDepartureCountdown(b.departure_raw, b.departure_time)"
+                  v-if="b.payment_status !== 'CANCELLED' && b.payment_status !== 'REFUNDED' && b.refund_status !== 'APPROVED' && getDepartureCountdown(b.departure_raw, b.departure_time)"
                   class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1 shadow-2xs"
                 >
                   {{ getDepartureCountdown(b.departure_raw, b.departure_time) }}
@@ -142,7 +142,13 @@
 
                 <!-- Trạng thái xe -->
                 <span
-                  v-if="b.trip_status === 'IN_TRANSIT' || b.trip_status === 'RUNNING'"
+                  v-if="b.payment_status === 'CANCELLED' || b.payment_status === 'REFUNDED' || b.refund_status === 'APPROVED'"
+                  class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                >
+                  ⏹️ Đã Dừng Hiệu Lực
+                </span>
+                <span
+                  v-else-if="b.trip_status === 'IN_TRANSIT' || b.trip_status === 'RUNNING'"
                   class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-orange-100 text-orange-800 border border-orange-300 flex items-center gap-1.5"
                 >
                   <span class="w-2 h-2 rounded-full bg-orange-600 animate-pulse"></span>
@@ -183,9 +189,17 @@
                 <span 
                   v-else
                   class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase"
-                  :class="b.payment_status === 'PAID' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-300'"
+                  :class="b.payment_status === 'PAID' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : (b.payment_status === 'UNPAID' ? 'bg-slate-100 text-slate-700 border border-slate-300' : 'bg-amber-50 text-amber-700 border border-amber-300')"
                 >
-                  {{ b.payment_status === 'PAID' ? '✓ Đã Thanh Toán' : '⚠️ Cọc 30%' }}
+                  {{ b.payment_status === 'PAID' ? '✓ Đã Thanh Toán' : (b.payment_status === 'UNPAID' ? '⏳ Giữ Chỗ Chờ TT' : '⚠️ Cọc 30%') }}
+                </span>
+
+                <!-- Trạng thái đã Check-in lên xe -->
+                <span
+                  v-if="b.is_checked_in || b.checkin_status === 'CHECKED_IN'"
+                  class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-600 text-white border border-emerald-700"
+                >
+                  ✓ Đã Check-in Lên Xe
                 </span>
               </div>
 
@@ -290,9 +304,9 @@
                   <span>🎫 Xem Vé Điện Tử & Sơ Đồ</span>
                 </Link>
 
-                <!-- Nút Hủy vé & Hoàn tiền -->
+                <!-- Nút Hủy vé & Hoàn tiền (Khóa khi đã Check-in lên xe / Chưa thanh toán) -->
                 <button
-                  v-if="b.is_cancellable && b.payment_status !== 'UNPAID'"
+                  v-if="b.is_cancellable && !b.is_checked_in && b.checkin_status !== 'CHECKED_IN' && b.payment_status !== 'UNPAID'"
                   type="button"
                   @click="openCancelModal(b)"
                   class="w-full py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] rounded-xl flex items-center justify-center gap-1 border border-rose-200 transition cursor-pointer"

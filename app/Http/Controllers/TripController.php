@@ -1554,6 +1554,7 @@ class TripController extends Controller
 
         $trip = $booking->trip;
         $isTripCompleted = in_array($trip?->status, ['COMPLETED', 'CLOSED']);
+        $isCheckedIn = \App\Services\RefundPolicyService::isCheckedIn($booking);
         $isAwarded = (bool)($booking->points_awarded || ($isTripCompleted && $booking->payment_status === 'PAID'));
         $earnedPoints = (int)($booking->points_earned ?: ($booking->paid_amount / 1000));
         if ($earnedPoints <= 0) $earnedPoints = (int)($booking->total_amount / 1000);
@@ -1586,7 +1587,11 @@ class TripController extends Controller
             $applicablePolicy = $policies->last();
         }
 
-        if ($isGracePeriod) {
+        if ($isCheckedIn) {
+            $refundPercent = 0;
+            $feePercent = 100;
+            $isEligible = false;
+        } elseif ($isGracePeriod) {
             $refundPercent = 100;
             $feePercent = 0;
             $isEligible = true;
@@ -1619,6 +1624,7 @@ class TripController extends Controller
                 'payment_status' => $booking->payment_status,
                 'payment_method' => $booking->payment_method,
                 'checkin_status' => $booking->checkin_status,
+                'is_checked_in'  => $isCheckedIn,
                 'checked_in_at'  => $booking->checked_in_at?->format('H:i d/m/Y'),
                 'qr_token'       => $booking->qr_token,
                 'voucher_code'   => $booking->voucher_code,
@@ -1650,7 +1656,8 @@ class TripController extends Controller
                     'refund_percent' => $refundPercent,
                     'fee_percent' => $feePercent,
                     'estimated_refund_amount' => $estimatedRefund,
-                    'is_cancellable' => !in_array($booking->payment_status, ['REFUNDED']) && !$isTripCompleted && empty($booking->refund_status),
+                    'is_checked_in' => $isCheckedIn,
+                    'is_cancellable' => !in_array($booking->payment_status, ['REFUNDED', 'CANCELLED', 'UNPAID']) && !$isTripCompleted && !$isCheckedIn && empty($booking->refund_status),
                 ],
             ],
             'policies' => $policies,
@@ -1705,6 +1712,10 @@ class TripController extends Controller
     public function requestBookingRefund(Request $request, $code)
     {
         $booking = Booking::with(['trip.bus', 'trip.route', 'bookingSeats'])->where('booking_code', $code)->firstOrFail();
+
+        if (\App\Services\RefundPolicyService::isCheckedIn($booking)) {
+            return back()->with('error', 'Vé này đã được check-in lên xe thành công nên không thể hủy vé hoặc yêu cầu hoàn tiền nữa.');
+        }
 
         if ($booking->payment_status === 'REFUNDED' || $booking->refund_status === 'APPROVED') {
             return back()->with('error', 'Vé này đã được hoàn tiền trước đó.');
@@ -1807,6 +1818,8 @@ class TripController extends Controller
      */
     public function myBookings(Request $request)
     {
+        \App\Services\SeatSegmentService::autoReleaseExpiredHolds();
+
         $phone   = $request->input('phone', '');
         $email   = $request->input('email', '');
         $dateFrom= $request->input('date_from');
@@ -1857,10 +1870,18 @@ class TripController extends Controller
             }
         }
 
+        $query->where(function ($q) {
+            $q->where('payment_status', '!=', 'CANCELLED')
+              ->orWhere('paid_amount', '>', 0)
+              ->orWhereNotNull('payment_confirmed_at')
+              ->orWhereNotNull('refund_status');
+        });
+
         $policies = CancellationPolicy::where('is_active', true)->orderBy('hours_before', 'desc')->get();
 
         $bookings = $query->orderBy('created_at', 'desc')->get()->map(function ($b) {
             $isTripDone = in_array($b->trip?->status, ['COMPLETED', 'CLOSED']);
+            $isCheckedIn = \App\Services\RefundPolicyService::isCheckedIn($b);
             $isAwarded = (bool)($b->points_awarded || ($isTripDone && $b->payment_status === 'PAID'));
             $pts = (int)($b->points_earned ?: ($b->paid_amount / 1000));
             if ($pts <= 0) $pts = (int)($b->total_amount / 1000);
@@ -1900,6 +1921,7 @@ class TripController extends Controller
                 'paid_amount'    => $paid,
                 'payment_status' => $b->payment_status,
                 'checkin_status' => $b->checkin_status,
+                'is_checked_in'  => $isCheckedIn,
                 'voucher_code'   => $b->voucher_code,
                 'discount_amount'=> (float)($b->discount_amount ?? 0),
                 'points_earned'  => $pts,
@@ -1921,7 +1943,7 @@ class TripController extends Controller
                 'hours_until_departure' => round($hoursUntilDep, 1),
                 'is_eligible_for_refund' => $isEligible,
                 'refund_percent' => $refundPercent,
-                'is_cancellable' => !in_array($b->payment_status, ['REFUNDED', 'CANCELLED', 'UNPAID']) && !$isTripDone && empty($b->refund_status),
+                'is_cancellable' => !in_array($b->payment_status, ['REFUNDED', 'CANCELLED', 'UNPAID']) && !$isTripDone && !$isCheckedIn && empty($b->refund_status),
             ];
         });
 
@@ -1949,17 +1971,28 @@ class TripController extends Controller
      */
     public function myBookingsApi(Request $request)
     {
+        \App\Services\SeatSegmentService::autoReleaseExpiredHolds();
+
         $phone = $request->input('phone', '');
         $email = $request->input('email', '');
         $query = Booking::with(['trip.route', 'trip.bus', 'bookingSeats', 'review']);
-        if ($phone) $query->where('customer_phone', 'like', "%{$phone}%");
-        if ($email) $query->orWhere('customer_email', 'like', "%{$email}%");
         $user = Auth::user();
-        if ($user && !$phone && !$email) {
+        if ($phone || $email) {
+            $query->where(function ($q) use ($phone, $email) {
+                if ($phone) $q->orWhere('customer_phone', 'like', "%{$phone}%");
+                if ($email) $q->orWhere('customer_email', 'like', "%{$email}%");
+            });
+        } elseif ($user) {
             $query->where(function($q) use ($user) {
                 $q->where('user_id', $user->id)->orWhere('customer_email', $user->email)->orWhere('customer_phone', $user->phone);
             });
         }
+        $query->where(function ($q) {
+            $q->where('payment_status', '!=', 'CANCELLED')
+              ->orWhere('paid_amount', '>', 0)
+              ->orWhereNotNull('payment_confirmed_at')
+              ->orWhereNotNull('refund_status');
+        });
         if ($request->date_from) $query->whereDate('created_at', '>=', $request->date_from);
         if ($request->date_to)   $query->whereDate('created_at', '<=', $request->date_to);
         $bookings = $query->orderBy('created_at', 'desc')->get();

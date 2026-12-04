@@ -5698,6 +5698,15 @@ class AiAssistantController extends Controller
                         'source' => 'cancel-already-pending',
                     ];
                 }
+                if (\App\Services\RefundPolicyService::isCheckedIn($booking)) {
+                    return [
+                        'reply' => "Dạ vé **`{$cancelCode}`** đã được **check-in lên xe thành công** nên theo quy định nhà xe **không hỗ trợ hủy vé hoặc hoàn tiền** nữa ạ. Nếu cần hỗ trợ khẩn cấp, anh/chị liên hệ Hotline/Zalo **{$hotline}** giúp em nhé!",
+                        'booking_state' => ['step' => ''],
+                        'suggestions' => ['💬 Nhắn với Admin', 'Xem vé của tôi', "Hotline / Zalo {$hotline}"],
+                        'trips' => [],
+                        'source' => 'cancel-blocked-checked-in',
+                    ];
+                }
 
                 $eval = \App\Services\RefundPolicyService::evaluate($booking);
                 $routeName = $booking->trip?->route?->name ?? 'Tuyến xe Kiến Trúc';
@@ -5786,7 +5795,18 @@ class AiAssistantController extends Controller
 
         $query = Booking::with(['trip.route', 'bookingSeats', 'pickupStop', 'dropoffStop'])
             ->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED'])
-            ->whereNotIn('checkin_status', ['CANCELLED', 'NO_SHOW'])
+            ->where(function ($q) {
+                $q->whereNull('checkin_status')
+                  ->orWhereNotIn('checkin_status', ['CHECKED_IN', 'BOARDED', 'CANCELLED', 'NO_SHOW']);
+            })
+            ->where(function ($q) {
+                $q->whereNull('boarding_status')
+                  ->orWhere('boarding_status', '!=', 'BOARDED');
+            })
+            ->where(function ($q) {
+                $q->whereNull('is_boarded')
+                  ->orWhere('is_boarded', false);
+            })
             ->whereNull('refund_status');
 
         if ($explicitCode) {
@@ -5815,6 +5835,19 @@ class AiAssistantController extends Controller
         }
 
         $candidates = $query->orderBy('created_at', 'desc')->take(5)->get();
+
+        if ($explicitCode && $candidates->isEmpty()) {
+            $explicitCheckedBooking = Booking::where('booking_code', $explicitCode)->first();
+            if ($explicitCheckedBooking && \App\Services\RefundPolicyService::isCheckedIn($explicitCheckedBooking)) {
+                return [
+                    'reply' => "Dạ vé **`{$explicitCode}`** đã được **check-in lên xe thành công** nên theo quy định nhà xe **không hỗ trợ hủy vé hoặc yêu cầu hoàn tiền** nữa ạ.",
+                    'booking_state' => ['step' => ''],
+                    'suggestions' => ['Xem vé của tôi', '💬 Nhắn với Admin', "Hotline / Zalo {$hotline}"],
+                    'trips' => [],
+                    'source' => 'cancel-blocked-checked-in',
+                ];
+            }
+        }
 
         if ($candidates->isEmpty() || $isPurePolicyAsk) {
             $extraTicketsNote = $candidates->isNotEmpty()
@@ -5861,6 +5894,15 @@ class AiAssistantController extends Controller
         // Bước 2: Có đúng 1 vé -> Phân tích chi tiết quyền lợi, mốc %, số tiền thực nhận -> HỎI XÁC NHẬN
         $target = $candidates->first();
         $eval = \App\Services\RefundPolicyService::evaluate($target);
+        if (!empty($eval['is_checked_in'])) {
+            return [
+                'reply' => "Dạ vé **`{$target->booking_code}`** đã được **check-in lên xe thành công** nên theo quy định **không thể hủy vé hoặc yêu cầu hoàn tiền** nữa ạ.",
+                'booking_state' => ['step' => ''],
+                'suggestions' => ['Xem vé của tôi', '💬 Nhắn với Admin', "Hotline / Zalo {$hotline}"],
+                'trips' => [],
+                'source' => 'cancel-blocked-checked-in',
+            ];
+        }
         $routeName = $target->trip?->route?->name ?? 'Tuyến xe Kiến Trúc';
         $depTime = $target->trip?->departure_time ? Carbon::parse($target->trip->departure_time)->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') : 'Đang cập nhật';
         $seatsCsv = $target->bookingSeats->pluck('seat_number')->filter()->implode(', ') ?: 'Theo vé';
@@ -5978,6 +6020,9 @@ class AiAssistantController extends Controller
         }
         if ($booking->refund_status === 'PENDING') {
             return response()->json(['success' => false, 'message' => 'Yêu cầu hoàn tiền cho vé này đang chờ Admin duyệt.'], 422);
+        }
+        if (\App\Services\RefundPolicyService::isCheckedIn($booking)) {
+            return response()->json(['success' => false, 'message' => 'Vé đã được check-in lên xe thành công nên không thể hủy vé hoặc yêu cầu hoàn tiền nữa.'], 422);
         }
 
         $res = \App\Services\RefundPolicyService::submitRefundRequest(
@@ -6671,7 +6716,7 @@ class AiAssistantController extends Controller
             return ['exists' => false, 'released' => false];
         }
 
-        if ($booking->payment_status !== 'UNPAID') {
+        if ($booking->payment_status !== 'UNPAID' || \App\Services\RefundPolicyService::isCheckedIn($booking)) {
             return [
                 'exists' => true,
                 'released' => false,

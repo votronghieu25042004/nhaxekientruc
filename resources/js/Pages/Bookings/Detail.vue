@@ -31,15 +31,22 @@
             <span>🖨️ In Vé</span>
           </button>
 
-          <!-- NÚT HỦY VÉ & HOÀN TIỀN -->
+          <!-- NÚT HỦY VÉ & HOÀN TIỀN (Khóa khi đã Check-in lên xe / Chưa thanh toán / Đã hủy) -->
           <button
-            v-if="booking.payment_status !== 'CANCELLED' && booking.payment_status !== 'REFUNDED' && booking.refund_status !== 'PENDING' && !booking.trip_completed"
+            v-if="booking.policy_check?.is_cancellable && !booking.is_checked_in && booking.checkin_status !== 'CHECKED_IN' && booking.payment_status !== 'UNPAID' && booking.payment_status !== 'CANCELLED' && booking.payment_status !== 'REFUNDED' && booking.refund_status !== 'PENDING' && !booking.trip_completed"
             @click="openCancelModal"
             type="button"
             class="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer transition active:scale-95"
           >
             <span>🚫 Hủy Vé & Hoàn Tiền</span>
           </button>
+          <span
+            v-else-if="booking.is_checked_in || booking.checkin_status === 'CHECKED_IN'"
+            class="px-3.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs flex items-center gap-1.5"
+            title="Vé đã check-in lên xe thành công nên không hỗ trợ hủy vé hoặc hoàn tiền"
+          >
+            <span>✓ Đã Check-in Lên Xe</span>
+          </span>
 
           <Link
             v-if="!booking.has_reviewed && booking.trip_completed"
