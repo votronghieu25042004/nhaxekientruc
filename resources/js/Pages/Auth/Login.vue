@@ -29,9 +29,9 @@
               </div>
 
               <!-- Nút hỗ trợ nhanh -->
-              <a href="tel:19006067" class="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-400 border border-red-500/30 text-[11px] font-bold flex items-center gap-1">
+              <a href="tel:0906 123 931" class="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-400 border border-red-500/30 text-[11px] font-bold flex items-center gap-1">
                 <span>📞</span>
-                <span>1900 6067</span>
+                <span>0906 123 931</span>
               </a>
             </div>
           </div>
@@ -449,11 +449,11 @@
                         <!-- Hotline hỗ trợ khi tài khoản bị khóa -->
                         <div v-if="isAccountLocked" class="pt-1 flex flex-wrap items-center gap-2">
                           <a 
-                            href="tel:19006067" 
+                            href="tel:0906 123 931" 
                             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs shadow-sm transition cursor-pointer"
                           >
                             <span>📞</span>
-                            <span>Gọi Tổng Đài: 1900 6067</span>
+                            <span>Gọi Tổng Đài: 0906 123 931</span>
                           </a>
                           <a 
                             href="tel:0905123456" 
@@ -1031,7 +1031,7 @@
                   <span>🛡️</span>
                   <span>Bảo mật dữ liệu 100% chuẩn SSL / PCI-DSS</span>
                 </span>
-                <span>Tổng đài CSKH 24/7: <a href="tel:19006067" class="font-bold text-red-600 hover:underline">1900 6067</a></span>
+                <span>Tổng đài CSKH 24/7: <a href="tel:0906 123 931" class="font-bold text-red-600 hover:underline">0906 123 931</a></span>
               </div>
 
             </div>
@@ -1102,7 +1102,7 @@
         <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 text-xs text-slate-800 space-y-2 font-bold">
           <div class="flex items-center justify-between">
             <span>📞 Tổng đài 24/7:</span>
-            <a href="tel:19006067" class="text-red-600 underline font-mono text-sm">1900 6067</a>
+            <a href="tel:0906 123 931" class="text-red-600 underline font-mono text-sm">0906 123 931</a>
           </div>
           <div class="flex items-center justify-between">
             <span>📱 Hotline hỗ trợ:</span>

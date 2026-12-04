@@ -370,13 +370,13 @@
                 <div class="flex items-center gap-2">
                   <span 
                     class="px-2.5 py-0.5 rounded-full text-xs font-black border"
-                    :class="policy.refund_percent === 100 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (policy.refund_percent === 50 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-red-50 text-red-700 border-red-200')"
+                    :class="policy.refund_percent === 100 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (policy.refund_percent >= 50 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-red-50 text-red-700 border-red-200')"
                   >
-                    Hoàn {{ policy.refund_percent }}% (Phí hủy {{ policy.fee_percent }}%)
+                    Hoàn {{ policy.refund_percent }}% (Phí hủy {{ Math.max(0, 100 - (policy.refund_percent || 0)) }}%)
                   </span>
-                  <span class="font-bold text-slate-900 text-sm">{{ policy.rule_name }}</span>
+                  <span class="font-bold text-slate-900 text-sm">{{ policy.name || policy.rule_name }}</span>
                 </div>
-                <p class="text-xs text-slate-500">{{ policy.description }}</p>
+                <p class="text-xs text-slate-500">Áp dụng chung cho cả vé Cọc 30% &amp; Trả đủ 100% khi hủy trước {{ policy.hours_before }} giờ khởi hành.</p>
               </div>
 
               <!-- Input Chỉnh Sửa % Hoàn Tiền Nhanh -->
@@ -949,7 +949,7 @@ const submitVoucher = () => {
 const savePolicy = (policy) => {
   router.post(`/admin/pricing/refund-policy/${policy.id}`, {
     refund_percent: policy.refund_percent,
-    description: policy.description,
+    name: policy.name,
   });
 };
 

@@ -355,18 +355,62 @@
               </div>
             </div>
 
-            <!-- 5. Quản lý Doanh thu & Tiền Xe -->
+            <!-- 5. Quản lý Doanh thu & Tiền Xe (Dropdown: Doanh thu + Kho Hóa Đơn PDF) -->
+            <div class="relative group">
+              <button
+                type="button"
+                :class="[
+                  'px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-2xs',
+                  ($page.url.startsWith('/admin/finance') || $page.url.startsWith('/admin/invoices'))
+                    ? 'bg-emerald-600 text-white font-black'
+                    : 'text-slate-700 hover:text-emerald-700 hover:bg-emerald-50'
+                ]"
+              >
+                <span>💰</span>
+                <span>Quản Lý Doanh Thu &amp; Tiền Xe</span>
+                <svg class="w-3.5 h-3.5 opacity-75 group-hover:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+
+              <div class="absolute left-0 top-full pt-1.5 w-64 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-all duration-150 z-50">
+                <div class="bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5 space-y-0.5 text-xs">
+                  <Link href="/admin/finance" class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold transition" :class="$page.url.startsWith('/admin/finance') ? 'bg-emerald-50 text-emerald-700' : 'text-slate-700 hover:bg-slate-50'">
+                    <span class="text-base">📊</span>
+                    <div>
+                      <div>Báo Cáo Doanh Thu &amp; Tiền Xe</div>
+                      <div class="text-[10px] font-medium text-slate-400">Đối soát thu chi, VietQR &amp; cọc xe</div>
+                    </div>
+                  </Link>
+                  <Link href="/admin/invoices" class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold transition" :class="$page.url.startsWith('/admin/invoices') ? 'bg-emerald-50 text-emerald-700' : 'text-slate-700 hover:bg-slate-50'">
+                    <span class="text-base">📑</span>
+                    <div>
+                      <div>Kho Hóa Đơn &amp; Chứng Từ PDF</div>
+                      <div class="text-[10px] font-medium text-slate-400">Lưu trữ E:\nhaxekientruc\PDF</div>
+                    </div>
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            <!-- 5b. Quản lý Chat AI & CSKH -->
             <Link 
-              href="/admin/finance" 
+              href="/admin/chats" 
               :class="[
-                'px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-2xs',
-                $page.url.startsWith('/admin/finance')
-                  ? 'bg-emerald-600 text-white font-black'
-                  : 'text-slate-700 hover:text-emerald-700 hover:bg-emerald-50'
+                'px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-2xs relative',
+                $page.url.startsWith('/admin/chats')
+                  ? 'bg-rose-600 text-white font-black'
+                  : 'text-slate-700 hover:text-rose-700 hover:bg-rose-50'
               ]"
             >
-              <span>💰</span>
-              <span>Quản Lý Doanh Thu & Tiền Xe</span>
+              <span>💬</span>
+              <span>CSKH / Chat</span>
+              <span
+                v-if="chatBadgeCount > 0"
+                class="px-1.5 py-0.2 rounded-full bg-red-600 text-white text-[10px] font-black leading-tight"
+              >
+                {{ chatBadgeCount }}
+              </span>
             </Link>
 
             <!-- 6. Phân Quyền & Hệ Thống (Dropdown) -->
@@ -548,6 +592,10 @@
                   <Link href="/admin/refunds" @click="isMobileAdminOpen = false" class="flex items-center gap-3 px-3 py-2 rounded-xl transition" :class="$page.url.startsWith('/admin/refunds') ? 'bg-red-50 text-red-700 font-black' : 'text-slate-700 hover:bg-slate-50 font-bold'">
                     <span class="text-base">💸</span><span>Hoàn Tiền & Hủy Vé</span>
                   </Link>
+                  <Link href="/admin/chats" @click="isMobileAdminOpen = false" class="flex items-center justify-between px-3 py-2 rounded-xl transition" :class="$page.url.startsWith('/admin/chats') ? 'bg-red-50 text-red-700 font-black' : 'text-slate-700 hover:bg-slate-50 font-bold'">
+                    <span class="flex items-center gap-3"><span class="text-base">💬</span><span>CSKH / Chat Khách</span></span>
+                    <span v-if="chatBadgeCount > 0" class="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black">{{ chatBadgeCount }}</span>
+                  </Link>
                   <Link href="/admin/invoices"
             class="px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             :class="$page.url.startsWith('/admin/invoices') ? 'bg-[#dc2626] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'"
@@ -611,6 +659,27 @@ defineProps({
 const isDropdownOpen = ref(false);
 const isMobileAdminOpen = ref(false);
 const dropdownRef = ref(null);
+const chatBadgeCount = ref(0);
+let chatBadgeTimer = null;
+
+let badgeStopped = false;
+const refreshChatBadge = async () => {
+  if (badgeStopped) return;
+  try {
+    if (!document.hidden && !window.location.pathname.startsWith('/admin/chats')) {
+      const res = await fetch('/admin/chats/poll?badge_only=1');
+      if (res.ok) {
+        const data = await res.json();
+        chatBadgeCount.value = Number(data.unread_total || 0);
+      }
+    }
+  } catch (e) {
+  } finally {
+    if (!badgeStopped) {
+      chatBadgeTimer = setTimeout(refreshChatBadge, 15000);
+    }
+  }
+};
 
 const handleClickOutside = (event) => {
   if (dropdownRef.value && !dropdownRef.value.contains(event.target)) {
@@ -620,9 +689,12 @@ const handleClickOutside = (event) => {
 
 onMounted(() => {
   document.addEventListener('click', handleClickOutside);
+  refreshChatBadge();
 });
 
 onUnmounted(() => {
+  badgeStopped = true;
   document.removeEventListener('click', handleClickOutside);
+  if (chatBadgeTimer) clearTimeout(chatBadgeTimer);
 });
 </script>

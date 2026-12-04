@@ -39,7 +39,7 @@ class AdminController extends Controller
         \App\Services\TripScheduleService::ensureUpcomingTripsExist(3);
         session(['admin_mode' => true]);
         session()->forget(['is_real_driver_login', 'is_real_conductor_login']);
-        
+
         $today = Carbon::today('Asia/Ho_Chi_Minh');
         $activeTab = $request->query('tab', 'dashboard');
         $dateParam = $request->query('date', $today->format('Y-m-d'));
@@ -48,15 +48,15 @@ class AdminController extends Controller
 
         // ==================== 1. TOP 4 METRICS ====================
         // Tối ưu hóa truy vấn Dashboard bằng Cache ngắn hạn (30 giây)
-        $metrics = \Illuminate\Support\Facades\Cache::remember('admin_dashboard_metrics_' . $today->toDateString(), 30, function() use ($today) {
-            $totalBookingsToday = Booking::where(function($q) use ($today) {
+        $metrics = \Illuminate\Support\Facades\Cache::remember('admin_dashboard_metrics_' . $today->toDateString(), 30, function () use ($today) {
+            $totalBookingsToday = Booking::where(function ($q) use ($today) {
                 $q->whereDate('created_at', $today)
-                  ->orWhereHas('trip', function($tq) use ($today) {
-                      $tq->whereDate('departure_time', $today);
-                  });
+                    ->orWhereHas('trip', function ($tq) use ($today) {
+                        $tq->whereDate('departure_time', $today);
+                    });
             })->where('payment_status', '!=', 'REFUNDED')->count();
 
-            $totalAdvanceBookings = Booking::whereHas('trip', function($q) use ($today) {
+            $totalAdvanceBookings = Booking::whereHas('trip', function ($q) use ($today) {
                 $q->whereDate('departure_time', '>', $today);
             })->where('payment_status', '!=', 'REFUNDED')->count();
             $totalAllBookings = Booking::where('payment_status', '!=', 'REFUNDED')->count();
@@ -65,7 +65,7 @@ class AdminController extends Controller
             if ($totalRevenue == 0) {
                 $totalRevenue = Booking::where('payment_status', '!=', 'REFUNDED')->sum('total_amount');
             }
-            
+
             $totalBuses = Bus::count();
             $activeBuses = Bus::where('status', 'ACTIVE')->count();
             $busesInTransit = Trip::where('status', 'IN_TRANSIT')->count();
@@ -92,19 +92,8 @@ class AdminController extends Controller
         foreach ($unsettledTrips as $ut) {
             $cashBookings = $ut->bookings->whereNotIn('checkin_status', ['NO_SHOW', 'CANCELLED'])->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED']);
             foreach ($cashBookings as $cb) {
-                $tot = (float)$cb->total_amount;
-                $isRoadside = in_array($cb->booking_source, ['ROADSIDE', 'ROADSIDE_ON_BUS']);
-                if ($cb->payment_method === 'CASH' || $isRoadside) {
-                    if ($cb->payment_status === 'PAID' || $cb->checkin_status === 'CHECKED_IN') {
-                        $conductorCashHeld += (int)$tot;
-                    } else {
-                        $conductorCashHeld += (int)$cb->paid_amount;
-                    }
-                } elseif ($cb->payment_method === 'DEPOSIT_30' || str_contains($cb->notes ?? '', 'Cọc trước 30%')) {
-                    if ($cb->checkin_status === 'CHECKED_IN') {
-                        $conductorCashHeld += (int)max(0, $tot - round($tot * 0.3));
-                    }
-                }
+                $split = Booking::calculateCashAndOnlineSplit($cb);
+                $conductorCashHeld += (int) round($split['cash']);
             }
         }
 
@@ -208,7 +197,7 @@ class AdminController extends Controller
             ->orderBy('departure_time', 'asc')
             ->take(15)
             ->get()
-            ->map(function($t) {
+            ->map(function ($t) {
                 $occupied = $t->bookings->where('payment_status', '!=', 'REFUNDED')->sum('total_seats');
                 $total = $t->bus ? ($t->bus->total_seats ?? 36) : 36;
                 $avail = max(0, $total - $occupied);
@@ -225,7 +214,7 @@ class AdminController extends Controller
                     'dep_time_only' => Carbon::parse($t->departure_time)->format('H:i'),
                     'dep_date_only' => Carbon::parse($t->departure_time)->format('Y-m-d'),
                     'arrival_time' => Carbon::parse($t->arrival_time)->format('H:i - d/m'),
-                    'base_price' => (int)($t->base_price ?: 280000),
+                    'base_price' => (int) ($t->base_price ?: 280000),
                     'total_seats' => $total,
                     'occupied_seats' => $occupied,
                     'available_seats' => $avail,
@@ -236,7 +225,7 @@ class AdminController extends Controller
         // Sơ đồ ghế cho chuyến POS được chọn
         $posTripId = $request->query('pos_trip_id', $posTrips->first()['id'] ?? 39);
         $selectedPosTrip = Trip::with(['route.stops', 'bus', 'driver', 'conductor', 'bookings.bookingSeats'])->find($posTripId);
-        
+
         $posSeatMap = [];
         if ($selectedPosTrip) {
             // Khởi tạo 36 ghế: 18 ghế tầng 1 (A01-A18) và 18 ghế tầng 2 (B01-B18)
@@ -246,7 +235,7 @@ class AdminController extends Controller
                     'seat_number' => $codeA,
                     'floor' => 1,
                     'status' => 'AVAILABLE',
-                    'price' => (int)($selectedPosTrip->base_price ?: 280000),
+                    'price' => (int) ($selectedPosTrip->base_price ?: 280000),
                     'customer_name' => null,
                     'customer_phone' => null,
                     'is_locked' => false,
@@ -258,7 +247,7 @@ class AdminController extends Controller
                     'seat_number' => $codeB,
                     'floor' => 2,
                     'status' => 'AVAILABLE',
-                    'price' => (int)($selectedPosTrip->base_price ? $selectedPosTrip->base_price - 10000 : 270000),
+                    'price' => (int) ($selectedPosTrip->base_price ? $selectedPosTrip->base_price - 10000 : 270000),
                     'customer_name' => null,
                     'customer_phone' => null,
                     'is_locked' => false,
@@ -292,19 +281,20 @@ class AdminController extends Controller
         // ==================== 4. MODULE ĐIỀU HÀNH (DISPATCH & GANTT CHART) ====================
         $allBuses = Bus::orderBy('id', 'asc')->get();
         $allDrivers = Driver::all();
-        
+
         $dayTrips = Trip::with(['route', 'bus', 'driver', 'bookings'])
             ->whereDate('departure_time', $targetDate)
             ->orderBy('departure_time', 'asc')
             ->get()
-            ->map(function($t) {
+            ->map(function ($t) {
                 $dep = Carbon::parse($t->departure_time);
                 $arr = Carbon::parse($t->arrival_time);
-                
+
                 // Tính giờ bắt đầu (0 - 24) và độ dài chuyến
                 $startHour = $dep->hour + ($dep->minute / 60);
                 $duration = $arr->diffInMinutes($dep) / 60;
-                if ($duration <= 0) $duration = 4.5;
+                if ($duration <= 0)
+                    $duration = 4.5;
 
                 return [
                     'id' => $t->id,
@@ -342,7 +332,7 @@ class AdminController extends Controller
         foreach ($activeInTransitTrips as $at) {
             $coords = $gpsCoordinates[$idx] ?? ['lat' => 16.0544, 'lng' => 108.2022, 'location' => 'Đà Nẵng', 'speed' => 70];
             $hasSos = $activeSosList->contains('trip_id', $at->id);
-            
+
             $liveBuses[] = [
                 'trip_id' => $at->id,
                 'trip_code' => $at->trip_code,
@@ -417,27 +407,27 @@ class AdminController extends Controller
         $bookingsQuery = Booking::with(['trip.route', 'trip.bus', 'bookingSeats']);
 
         if (!empty($searchQuery)) {
-            $bookingsQuery->where(function($q) use ($searchQuery) {
+            $bookingsQuery->where(function ($q) use ($searchQuery) {
                 $q->where('booking_code', 'like', "%{$searchQuery}%")
-                  ->orWhere('customer_name', 'like', "%{$searchQuery}%")
-                  ->orWhere('customer_phone', 'like', "%{$searchQuery}%")
-                  ->orWhereHas('trip.bus', function($bq) use ($searchQuery) {
-                      $bq->where('license_plate', 'like', "%{$searchQuery}%");
-                  })
-                  ->orWhereHas('trip.route', function($rq) use ($searchQuery) {
-                      $rq->where('name', 'like', "%{$searchQuery}%");
-                  });
+                    ->orWhere('customer_name', 'like', "%{$searchQuery}%")
+                    ->orWhere('customer_phone', 'like', "%{$searchQuery}%")
+                    ->orWhereHas('trip.bus', function ($bq) use ($searchQuery) {
+                        $bq->where('license_plate', 'like', "%{$searchQuery}%");
+                    })
+                    ->orWhereHas('trip.route', function ($rq) use ($searchQuery) {
+                        $rq->where('name', 'like', "%{$searchQuery}%");
+                    });
             });
         }
 
         if ($filterType === 'TRIP_DATE') {
             $bookingsQuery->leftJoin('trips', 'bookings.trip_id', '=', 'trips.id')
-                          ->select('bookings.*');
-            
+                ->select('bookings.*');
+
             if ($bookingFilter === 'TODAY') {
-                $bookingsQuery->where(function($q) use ($today) {
+                $bookingsQuery->where(function ($q) use ($today) {
                     $q->whereDate('trips.departure_time', $today)
-                      ->orWhereDate('bookings.created_at', $today);
+                        ->orWhereDate('bookings.created_at', $today);
                 });
             } elseif ($bookingFilter === 'TOMORROW') {
                 $bookingsQuery->whereDate('trips.departure_time', Carbon::tomorrow('Asia/Ho_Chi_Minh'));
@@ -453,7 +443,7 @@ class AdminController extends Controller
             } elseif ($bookingFilter === 'CUSTOM' && $customBookingDate) {
                 $bookingsQuery->whereDate('trips.departure_time', Carbon::parse($customBookingDate));
             }
-            
+
             // Luôn sắp xếp vé mới nhất lên đầu tiên (bookings.id desc) để mọi vé khách hoặc admin vừa đặt thử
             // lập tức hiển thị ngay dòng đầu trang 1 mà không bị chìm xuống dưới các chuyến tháng sau!
             $bookingsQuery->orderBy('bookings.id', 'desc');
@@ -466,7 +456,7 @@ class AdminController extends Controller
                 $bookingsQuery->where('bookings.created_at', '>=', Carbon::today('Asia/Ho_Chi_Minh')->subDays(7));
             } elseif ($bookingFilter === 'THIS_MONTH') {
                 $bookingsQuery->whereMonth('bookings.created_at', Carbon::today('Asia/Ho_Chi_Minh')->month)
-                              ->whereYear('bookings.created_at', Carbon::today('Asia/Ho_Chi_Minh')->year);
+                    ->whereYear('bookings.created_at', Carbon::today('Asia/Ho_Chi_Minh')->year);
             } elseif ($bookingFilter === 'CUSTOM' && $customBookingDate) {
                 $bookingsQuery->whereDate('bookings.created_at', Carbon::parse($customBookingDate));
             }
@@ -477,7 +467,7 @@ class AdminController extends Controller
         $recentBookings = $bookingsQuery
             ->take($limit)
             ->get()
-            ->map(function($b) use ($today) {
+            ->map(function ($b) use ($today) {
                 $seatNames = $b->bookingSeats->pluck('seat_number')->join(', ') ?: ($b->total_seats . ' vé');
                 $d = Carbon::parse($b->created_at)->timezone('Asia/Ho_Chi_Minh');
                 $tripDep = $b->trip ? Carbon::parse($b->trip->departure_time)->timezone('Asia/Ho_Chi_Minh') : null;
@@ -533,7 +523,7 @@ class AdminController extends Controller
         $fleetRevenue = [];
         foreach ($fleetBuses as $fb) {
             $trips = $fb->trips;
-            
+
             // Tìm tuyến đường chạy nhiều nhất của xe
             $routeFrequencies = [];
             foreach ($trips as $t) {
@@ -553,8 +543,8 @@ class AdminController extends Controller
                 }
                 $tDep = Carbon::parse($t->departure_time)->timezone('Asia/Ho_Chi_Minh');
 
-                $f1Price = (float)($t->floor1_price ?: ($t->base_price ?: 150000));
-                $f2Price = (float)($t->floor2_price ?: max(50000, $f1Price - 10000));
+                $f1Price = (float) ($t->floor1_price ?: ($t->base_price ?: 150000));
+                $f2Price = (float) ($t->floor2_price ?: max(50000, $f1Price - 10000));
 
                 // Số ghế thực tế (1 khách có thể đặt 2-3 ghế) - đồng bộ với Lơ xe / Tài xế / Khách hàng
                 $realSeatCount = $validBookings->sum(fn($bk) => $bk->bookingSeats->count());
@@ -575,9 +565,9 @@ class AdminController extends Controller
                     'driver_name' => $t->driver?->name ?? 'Bác tài nhaxekientruc',
                     'driver_phone' => $t->driver?->phone ?? '0905.123.456',
                     'status' => $t->status,
-                    'tickets_count' => (int)$ticketCount,
-                    'booked_seats' => (int)$ticketCount,
-                    'revenue' => (int)$paidRev,
+                    'tickets_count' => (int) $ticketCount,
+                    'booked_seats' => (int) $ticketCount,
+                    'revenue' => (int) $paidRev,
                     'total_seats' => $fb->total_seats ?: 30,
                     'price_floor_1' => $f1Price,
                     'price_floor_2' => $f2Price,
@@ -660,8 +650,8 @@ class AdminController extends Controller
     {
         $t = Trip::with(['bookings.bookingSeats'])->findOrFail($tripId);
 
-        $f1Price = (float)($t->floor1_price ?: ($t->base_price ?: 150000));
-        $f2Price = (float)($t->floor2_price ?: max(50000, $f1Price - 10000));
+        $f1Price = (float) ($t->floor1_price ?: ($t->base_price ?: 150000));
+        $f2Price = (float) ($t->floor2_price ?: max(50000, $f1Price - 10000));
         $validBookings = $t->bookings->whereNotIn('payment_status', ['REFUNDED', 'CANCELLED']);
 
         $bookedSeatsDetails = [];
@@ -672,9 +662,9 @@ class AdminController extends Controller
             $isBoarded = in_array($t->status, ['IN_TRANSIT', 'RUNNING', 'COMPLETED', 'CLOSED', 'ARRIVED'])
                 || $bk->boarding_status === 'BOARDED'
                 || in_array(strtoupper($bk->checkin_status ?? ''), ['CHECKED_IN', 'BOARDED'])
-                || (bool)$bk->is_boarded;
+                || (bool) $bk->is_boarded;
             $boardingStatus = $isBoarded ? 'BOARDED' : ($bk->boarding_status ?: 'NOT_BOARDED');
-            $seatPrice = count($seatCodes) > 0 ? (float)($bk->total_amount / count($seatCodes)) : $f1Price;
+            $seatPrice = count($seatCodes) > 0 ? (float) ($bk->total_amount / count($seatCodes)) : $f1Price;
 
             foreach ($seatCodes as $sc) {
                 $isSeatFloor1 = str_starts_with(strtoupper($sc), 'A');
@@ -695,14 +685,14 @@ class AdminController extends Controller
                 'customer_phone' => $bk->customer_phone,
                 'seat_code' => !empty($seatCodes) ? implode(', ', $seatCodes) : ($bk->seat_code ?: 'Ghế'),
                 'total_seats' => count($seatCodes) ?: $bk->total_seats,
-                'total_amount' => (float)$bk->total_amount,
-                'paid_amount' => (float)$bk->paid_amount,
-                'remaining_amount' => max(0, (float)$bk->total_amount - (float)$bk->paid_amount),
+                'total_amount' => (float) $bk->total_amount,
+                'paid_amount' => (float) $bk->paid_amount,
+                'remaining_amount' => max(0, (float) $bk->total_amount - (float) $bk->paid_amount),
                 'seat_price' => $seatPrice,
                 'payment_status' => $bk->payment_status ?: 'PAID',
                 'boarding_status' => $boardingStatus,
                 'is_boarded' => $isBoarded,
-                'deposit_amount' => (float)$bk->paid_amount,
+                'deposit_amount' => (float) $bk->paid_amount,
                 'payment_method' => $bk->payment_method ?: 'VNPAY',
                 'notes' => $bk->notes,
             ];
@@ -711,7 +701,7 @@ class AdminController extends Controller
         return response()->json([
             'trip_id' => $t->id,
             'booked_seats' => count($bookedSeatsDetails),
-            'booked_seats_details' => (object)$bookedSeatsDetails,
+            'booked_seats_details' => (object) $bookedSeatsDetails,
             'bookings' => $bookingsFormatted,
         ]);
     }
@@ -794,7 +784,7 @@ class AdminController extends Controller
         $paidAmt = $isDeposit ? round($request->total_amount * 0.3) : $request->total_amount;
         $remainAmt = $request->total_amount - $paidAmt;
 
-        $noteText = $isDeposit 
+        $noteText = $isDeposit
             ? "Cọc trước 30% (" . number_format($paidAmt, 0, ',', '.') . "đ). Còn lại 70% (" . number_format($remainAmt, 0, ',', '.') . "đ) lơ xe thu khi check-in lên xe."
             : "Đã thanh toán đủ 100% (" . number_format($request->total_amount, 0, ',', '.') . "đ). Lên xe quét QR check-in.";
         if ($request->notes) {
@@ -850,6 +840,11 @@ class AdminController extends Controller
             'performed_by' => auth()->user()->name ?? 'Nhân viên quầy POS',
         ]);
 
+        // Tự động lưu hóa đơn PDF vé xe về thư mục PDF (E:\nhaxekientruc\PDF)
+        try {
+            \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
+        } catch (\Throwable $e) {}
+
         // Gửi email xác nhận đặt vé & mã QR check-in về Gmail khách hàng (Hỗ trợ Render qua Webhook Relay cổng 443 + Brevo + SMTP)
         if ($custEmail && filter_var($custEmail, FILTER_VALIDATE_EMAIL)) {
             \App\Services\EmailService::sendBookingConfirmation($booking, [
@@ -870,9 +865,21 @@ class AdminController extends Controller
     public function markBookingPaid(Request $request, $id)
     {
         $booking = Booking::findOrFail($id);
+        $wasPaid = ($booking->payment_status === 'PAID');
         $booking->payment_status = 'PAID';
         $booking->paid_amount = $booking->total_amount;
+        $booking->payment_confirmed_at = $booking->payment_confirmed_at ?: now();
         $booking->save();
+
+        try {
+            \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
+        } catch (\Throwable $e) {}
+
+        if (!$wasPaid && $booking->customer_email && !str_ends_with(strtolower($booking->customer_email), '@nhaxekientruc.vn') && filter_var($booking->customer_email, FILTER_VALIDATE_EMAIL)) {
+            try {
+                \App\Services\EmailService::sendBookingConfirmation($booking);
+            } catch (\Throwable $e) {}
+        }
 
         AuditLog::create([
             'trip_id' => $booking->trip_id,
@@ -931,15 +938,15 @@ class AdminController extends Controller
         // 1. Chống xung đột Xe: Kiểm tra xe có đang bận chạy chuyến khác trùng khung giờ (kèm 30 phút dọn dẹp vệ sinh xe)
         $busConflict = Trip::where('bus_id', $request->bus_id)
             ->whereIn('status', ['SCHEDULED', 'IN_TRANSIT', 'READY', 'BOARDING'])
-            ->where(function($q) use ($newDep, $newArr) {
+            ->where(function ($q) use ($newDep, $newArr) {
                 $bufDep = $newDep->copy()->subMinutes(30);
                 $bufArr = $newArr->copy()->addMinutes(30);
                 $q->whereBetween('departure_time', [$bufDep, $bufArr])
-                  ->orWhereBetween('arrival_time', [$bufDep, $bufArr])
-                  ->orWhere(function($sub) use ($bufDep, $bufArr) {
-                      $sub->where('departure_time', '<=', $bufDep)
-                          ->where('arrival_time', '>=', $bufArr);
-                  });
+                    ->orWhereBetween('arrival_time', [$bufDep, $bufArr])
+                    ->orWhere(function ($sub) use ($bufDep, $bufArr) {
+                        $sub->where('departure_time', '<=', $bufDep)
+                            ->where('arrival_time', '>=', $bufArr);
+                    });
             })
             ->with(['bus', 'route'])
             ->first();
@@ -956,15 +963,15 @@ class AdminController extends Controller
         // 2. Chống xung đột Tài xế: Kiểm tra tài xế có đang lái chuyến khác trùng khung giờ
         $driverConflict = Trip::where('driver_id', $request->driver_id)
             ->whereIn('status', ['SCHEDULED', 'IN_TRANSIT', 'READY', 'BOARDING'])
-            ->where(function($q) use ($newDep, $newArr) {
+            ->where(function ($q) use ($newDep, $newArr) {
                 $bufDep = $newDep->copy()->subMinutes(30);
                 $bufArr = $newArr->copy()->addMinutes(30);
                 $q->whereBetween('departure_time', [$bufDep, $bufArr])
-                  ->orWhereBetween('arrival_time', [$bufDep, $bufArr])
-                  ->orWhere(function($sub) use ($bufDep, $bufArr) {
-                      $sub->where('departure_time', '<=', $bufDep)
-                          ->where('arrival_time', '>=', $bufArr);
-                  });
+                    ->orWhereBetween('arrival_time', [$bufDep, $bufArr])
+                    ->orWhere(function ($sub) use ($bufDep, $bufArr) {
+                        $sub->where('departure_time', '<=', $bufDep)
+                            ->where('arrival_time', '>=', $bufArr);
+                    });
             })
             ->with(['driver', 'route'])
             ->first();
@@ -1018,7 +1025,7 @@ class AdminController extends Controller
             'repeat_days' => 'required|integer|min:1|max:30', // ví dụ 30 ngày
         ]);
 
-        $days = (int)$request->repeat_days;
+        $days = (int) $request->repeat_days;
         $createdCount = 0;
         $startDate = Carbon::today('Asia/Ho_Chi_Minh');
 
@@ -1064,7 +1071,7 @@ class AdminController extends Controller
         ]);
 
         $trip = Trip::with(['bookings', 'conductor', 'driver', 'bus'])->findOrFail($request->trip_id);
-        
+
         $closing = TripClosing::updateOrCreate(
             ['trip_id' => $trip->id],
             [
@@ -1228,8 +1235,8 @@ class AdminController extends Controller
 
             foreach ($trips as $t) {
                 $validBookings = $t->bookings->where('payment_status', '!=', 'REFUNDED');
-                $passengers = (int)$validBookings->sum('total_seats');
-                $rev = (float)$validBookings->sum('total_amount');
+                $passengers = (int) $validBookings->sum('total_seats');
+                $rev = (float) $validBookings->sum('total_amount');
                 $totalPassengers += $passengers;
                 $totalRevenue += $rev;
 
@@ -1238,14 +1245,14 @@ class AdminController extends Controller
 
                 foreach ($validBookings as $bk) {
                     $seatCodes = $bk->bookingSeats->pluck('seat_number')->toArray();
-                    $isBoarded = in_array($t->status, ['IN_TRANSIT', 'RUNNING', 'COMPLETED', 'CLOSED', 'ARRIVED']) 
-                        || $bk->boarding_status === 'BOARDED' 
+                    $isBoarded = in_array($t->status, ['IN_TRANSIT', 'RUNNING', 'COMPLETED', 'CLOSED', 'ARRIVED'])
+                        || $bk->boarding_status === 'BOARDED'
                         || in_array(strtoupper($bk->checkin_status ?? ''), ['CHECKED_IN', 'BOARDED'])
-                        || (bool)$bk->is_boarded;
+                        || (bool) $bk->is_boarded;
                     $boardingStatus = $isBoarded ? 'BOARDED' : ($bk->boarding_status ?: 'NOT_BOARDED');
-                    $f1Price = (float)($t->floor1_price ?: ($t->base_price ?: 150000));
-                    $f2Price = (float)($t->floor2_price ?: max(50000, $f1Price - 10000));
-                    $seatPrice = count($seatCodes) > 0 ? (float)($bk->total_amount / count($seatCodes)) : $f1Price;
+                    $f1Price = (float) ($t->floor1_price ?: ($t->base_price ?: 150000));
+                    $f2Price = (float) ($t->floor2_price ?: max(50000, $f1Price - 10000));
+                    $seatPrice = count($seatCodes) > 0 ? (float) ($bk->total_amount / count($seatCodes)) : $f1Price;
 
                     foreach ($seatCodes as $sc) {
                         $isSeatFloor1 = str_starts_with(strtoupper($sc), 'A');
@@ -1266,20 +1273,20 @@ class AdminController extends Controller
                         'customer_phone' => $bk->customer_phone,
                         'seat_code' => !empty($seatCodes) ? implode(', ', $seatCodes) : ($bk->seat_code ?: 'Ghế'),
                         'total_seats' => $bk->total_seats,
-                        'total_amount' => (float)$bk->total_amount,
-                        'paid_amount' => (float)$bk->paid_amount,
-                        'remaining_amount' => max(0, (float)$bk->total_amount - (float)$bk->paid_amount),
+                        'total_amount' => (float) $bk->total_amount,
+                        'paid_amount' => (float) $bk->paid_amount,
+                        'remaining_amount' => max(0, (float) $bk->total_amount - (float) $bk->paid_amount),
                         'seat_price' => $seatPrice,
                         'payment_status' => $bk->payment_status ?: 'PAID',
                         'boarding_status' => $boardingStatus,
                         'is_boarded' => $isBoarded,
-                        'deposit_amount' => (float)$bk->paid_amount,
+                        'deposit_amount' => (float) $bk->paid_amount,
                         'payment_method' => $bk->payment_method ?: 'VNPAY',
                     ];
                 }
 
-                $f1Price = (float)($t->floor1_price ?: ($t->base_price ?: 150000));
-                $f2Price = (float)($t->floor2_price ?: max(50000, $f1Price - 10000));
+                $f1Price = (float) ($t->floor1_price ?: ($t->base_price ?: 150000));
+                $f2Price = (float) ($t->floor2_price ?: max(50000, $f1Price - 10000));
                 $tripsList[] = [
                     'id' => $t->id,
                     'trip_code' => $t->trip_code,
@@ -1355,30 +1362,32 @@ class AdminController extends Controller
         $searchQuery = $request->query('q', '');
 
         $query = User::where('role', 'customer')
-            ->with(['bookings' => function($q) {
-                $q->with(['trip.route', 'trip.bus', 'trip.driver', 'bookingSeats'])
-                  ->where('payment_status', '!=', 'REFUNDED')
-                  ->orderBy('created_at', 'desc');
-            }]);
+            ->with([
+                'bookings' => function ($q) {
+                    $q->with(['trip.route', 'trip.bus', 'trip.driver', 'bookingSeats'])
+                        ->where('payment_status', '!=', 'REFUNDED')
+                        ->orderBy('created_at', 'desc');
+                }
+            ]);
 
         if ($searchQuery) {
-            $query->where(function($q) use ($searchQuery) {
+            $query->where(function ($q) use ($searchQuery) {
                 $q->where('name', 'like', "%{$searchQuery}%")
-                  ->orWhere('phone', 'like', "%{$searchQuery}%")
-                  ->orWhere('email', 'like', "%{$searchQuery}%");
+                    ->orWhere('phone', 'like', "%{$searchQuery}%")
+                    ->orWhere('email', 'like', "%{$searchQuery}%");
             });
         }
 
         $allUsers = $query->get();
 
-        $formattedCustomers = $allUsers->map(function($u) {
+        $formattedCustomers = $allUsers->map(function ($u) {
             $validBookings = $u->bookings;
             $totalTrips = $validBookings->count();
-            $totalSpent = (float)$validBookings->sum('total_amount');
+            $totalSpent = (float) $validBookings->sum('total_amount');
 
             // Điểm thưởng tích lũy: không thể vượt quá tổng chi tiêu (points <= total_spent / 1000)
-            $maxPoints = (int)($totalSpent / 1000);
-            $points = min((int)($u->reward_points > 0 ? $u->reward_points : $maxPoints), $maxPoints);
+            $maxPoints = (int) ($totalSpent / 1000);
+            $points = min((int) ($u->reward_points > 0 ? $u->reward_points : $maxPoints), $maxPoints);
             $pendingPoints = 0;
 
             // Phân hạng VIP theo số lần đi xe & tổng chi tiêu thực tế (Đồng đều và thực tế)
@@ -1397,16 +1406,16 @@ class AdminController extends Controller
             }
 
             // Danh sách lịch sử từng chuyến đi của khách
-            $history = $validBookings->map(function($b) {
+            $history = $validBookings->map(function ($b) {
                 $seatStr = $b->bookingSeats->pluck('seat_number')->join(', ') ?: ($b->total_seats . ' vé');
                 $depTime = $b->trip?->departure_time ? Carbon::parse($b->trip->departure_time)->format('H:i - d/m/Y') : Carbon::parse($b->created_at)->format('H:i - d/m/Y');
                 $isCompleted = in_array($b->trip?->status, ['COMPLETED', 'CLOSED']);
-                $pts = (int)((float)$b->total_amount / 1000);
+                $pts = (int) ((float) $b->total_amount / 1000);
 
                 return [
                     'booking_code' => $b->booking_code,
                     'route_name' => $b->trip?->route?->name ?? 'Tuyến vận tải nhaxekientruc',
-                    'amount' => (float)$b->total_amount,
+                    'amount' => (float) $b->total_amount,
                     'departure_time' => $depTime,
                     'bus_plate' => $b->trip?->bus?->license_plate ?? '43B-012.34',
                     'driver_name' => $b->trip?->driver?->name ?? 'Bác tài nhaxekientruc',
@@ -1418,7 +1427,7 @@ class AdminController extends Controller
                 ];
             })->values()->toArray();
 
-            $rawPlan = strtoupper((string)($u->membership_plan ?? ''));
+            $rawPlan = strtoupper((string) ($u->membership_plan ?? ''));
             $isCancelled = ($rawPlan === 'CANCELLED');
             $isCancelledOrStandard = ($isCancelled || $rawPlan === 'STANDARD' || $rawPlan === 'THUONG' || empty($rawPlan));
             $isUltra = !$isCancelledOrStandard && str_contains($rawPlan, 'ULTRA');
@@ -1446,8 +1455,8 @@ class AdminController extends Controller
                 'membership_discount_percent' => $discountPct,
                 'membership_registered_at' => $regDate,
                 'membership_expires_at' => $expDate,
-                'student_days_remaining' => (int)$u->student_days_remaining,
-                'is_student' => (bool)$u->is_student,
+                'student_days_remaining' => (int) $u->student_days_remaining,
+                'is_student' => (bool) $u->is_student,
                 'history' => $history,
                 'joined_at' => Carbon::parse($u->created_at)->format('d/m/Y'),
                 'latest_booking_at' => $validBookings->max('created_at') ?: $u->created_at,
@@ -1521,8 +1530,8 @@ class AdminController extends Controller
         foreach ($rawTrips as $rt) {
             $pax = $rt->bookings ? $rt->bookings->where('payment_status', '!=', 'REFUNDED')->sum('total_seats') : 0;
             $seats = $rt->bus?->total_seats ?: 30;
-            $f1 = (float)($rt->floor1_price ?: $rt->base_price);
-            $f2 = (float)($rt->floor2_price ?: max(0, $f1 - 10000));
+            $f1 = (float) ($rt->floor1_price ?: $rt->base_price);
+            $f2 = (float) ($rt->floor2_price ?: max(0, $f1 - 10000));
             $rev = $pax * (($f1 + $f2) / 2);
             $totalDailyRevenue += $rev;
             $totalDailyPax += $pax;
@@ -1553,14 +1562,15 @@ class AdminController extends Controller
             $arr = Carbon::parse($t->arrival_time);
 
             $durationHours = round($arr->diffInMinutes($dep) / 60, 1);
-            if ($durationHours <= 0) $durationHours = 4.5;
+            if ($durationHours <= 0)
+                $durationHours = 4.5;
 
             $isDeparted = $t->departed_at !== null || in_array($t->status, ['RUNNING', 'IN_TRANSIT', 'COMPLETED', 'CLOSED']);
             $actualDep = $t->departed_at ? Carbon::parse($t->departed_at)->format('H:i') : ($isDeparted ? $dep->copy()->addMinutes(5)->format('H:i') : null);
             $actualArr = in_array($t->status, ['COMPLETED', 'CLOSED']) ? ($t->completed_at ? Carbon::parse($t->completed_at)->format('H:i') : $arr->copy()->addMinutes(10)->format('H:i')) : null;
-            $delayMins = (int)($t->delay_minutes ?? 0);
+            $delayMins = (int) ($t->delay_minutes ?? 0);
 
-            $realtimeStatusDesc = match($t->status) {
+            $realtimeStatusDesc = match ($t->status) {
                 'IN_TRANSIT', 'RUNNING' => "⚡ Đang chạy • Vận tốc " . ($t->current_speed_kmh ?: 68) . " km/h • Đến dự kiến {$arr->format('H:i')}",
                 'COMPLETED', 'CLOSED' => "🏁 Đã đến bến an toàn lúc " . ($actualArr ?: $arr->format('H:i')),
                 'DELAYED' => "⚠️ Dời giờ xuất bến +{$delayMins}p so với lịch ban đầu",
@@ -1586,9 +1596,9 @@ class AdminController extends Controller
                         'customer_email' => $bkg->customer_email ?: '',
                         'seats' => $seatNums,
                         'seats_label' => implode(', ', $seatNums),
-                        'total_amount' => (float)$bkg->total_amount,
-                        'paid_amount' => (float)$bkg->paid_amount,
-                        'remaining_amount' => (float)max(0, $bkg->total_amount - $bkg->paid_amount),
+                        'total_amount' => (float) $bkg->total_amount,
+                        'paid_amount' => (float) $bkg->paid_amount,
+                        'remaining_amount' => (float) max(0, $bkg->total_amount - $bkg->paid_amount),
                         'payment_status' => $bkg->payment_status,
                         'checkin_status' => $bkg->checkin_status,
                         'is_boarded' => $isBoarded,
@@ -1597,11 +1607,11 @@ class AdminController extends Controller
                         // Reminder & AI Call tracking 
                         'reminder_sent_at' => $bkg->reminder_sent_at ? $bkg->reminder_sent_at->format('H:i d/m') : null,
                         'reminder_sent_by' => $bkg->reminder_sent_by ?? null,
-                        'ai_call_at'       => $bkg->ai_call_at ? $bkg->ai_call_at->format('H:i d/m') : null,
-                        'ai_call_by'       => $bkg->ai_call_by ?? null,
-                        'ai_call_status'   => $bkg->ai_call_status ?? null,
-                        'ai_call_audio_url'=> $bkg->ai_call_audio_url ?? null,
-                        'ai_call_script'   => $bkg->ai_call_script ?? null,
+                        'ai_call_at' => $bkg->ai_call_at ? $bkg->ai_call_at->format('H:i d/m') : null,
+                        'ai_call_by' => $bkg->ai_call_by ?? null,
+                        'ai_call_status' => $bkg->ai_call_status ?? null,
+                        'ai_call_audio_url' => $bkg->ai_call_audio_url ?? null,
+                        'ai_call_script' => $bkg->ai_call_script ?? null,
                     ];
 
                     foreach ($seatNums as $sn) {
@@ -1633,8 +1643,8 @@ class AdminController extends Controller
                 'booked_seats_count' => $paxCount,
                 'customer_count' => $stats['customer_count'],
                 'total_seats' => $totSeats,
-                'floor1_price' => (float)($t->floor1_price ?: $t->base_price),
-                'floor2_price' => (float)($t->floor2_price ?: max(0, $t->base_price - 10000)),
+                'floor1_price' => (float) ($t->floor1_price ?: $t->base_price),
+                'floor2_price' => (float) ($t->floor2_price ?: max(0, $t->base_price - 10000)),
                 'dep_time_formatted' => $dep->format('H:i'),
                 'dep_date_formatted' => $dep->format('d/m/Y'),
                 'arr_time_formatted' => $arr->format('H:i'),
@@ -1799,15 +1809,17 @@ class AdminController extends Controller
     {
         $today = Carbon::today('Asia/Ho_Chi_Minh')->toDateString();
 
-        $routes = Route::with(['stops' => function($q) {
-            $q->orderBy('stop_order', 'asc');
-        }])->get()->map(function($r) use ($today) {
+        $routes = Route::with([
+            'stops' => function ($q) {
+                $q->orderBy('stop_order', 'asc');
+            }
+        ])->get()->map(function ($r) use ($today) {
             $dailyTrips = Trip::where('route_id', $r->id)
                 ->whereDate('departure_time', $today)
                 ->orderBy('departure_time', 'asc')
                 ->with(['bus', 'driver', 'conductor'])
                 ->get()
-                ->map(function($t) {
+                ->map(function ($t) {
                     $dep = Carbon::parse($t->departure_time)->timezone('Asia/Ho_Chi_Minh');
                     $arr = Carbon::parse($t->arrival_time)->timezone('Asia/Ho_Chi_Minh');
                     return [
@@ -1824,9 +1836,9 @@ class AdminController extends Controller
                         'driver_id' => $t->driver_id,
                         'conductor_name' => $t->conductor?->name ?? 'Lơ xe nhaxekientruc',
                         'conductor_id' => $t->conductor_id,
-                        'base_price' => (float)$t->base_price,
-                        'floor1_price' => (float)$t->floor1_price,
-                        'floor2_price' => (float)$t->floor2_price,
+                        'base_price' => (float) $t->base_price,
+                        'floor1_price' => (float) $t->floor1_price,
+                        'floor2_price' => (float) $t->floor2_price,
                         'booked_seats' => $t->bookings()->count(),
                     ];
                 });
@@ -1860,7 +1872,7 @@ class AdminController extends Controller
         ]);
 
         $route = Route::findOrFail($id);
-        $newHours = (float)$request->estimated_hours;
+        $newHours = (float) $request->estimated_hours;
 
         $route->update([
             'name' => $request->name,
@@ -1878,7 +1890,7 @@ class AdminController extends Controller
 
         foreach ($futureTrips as $t) {
             $dep = Carbon::parse($t->departure_time);
-            $t->arrival_time = $dep->copy()->addMinutes((int)($newHours * 60));
+            $t->arrival_time = $dep->copy()->addMinutes((int) ($newHours * 60));
             $t->save();
         }
 
@@ -1888,7 +1900,7 @@ class AdminController extends Controller
     public function deleteRoute($id)
     {
         $route = Route::findOrFail($id);
-        $hasActiveBookings = Booking::whereHas('trip', function($q) use ($id) {
+        $hasActiveBookings = Booking::whereHas('trip', function ($q) use ($id) {
             $q->where('route_id', $id)->whereIn('status', ['OPEN_FOR_SALE', 'BOARDING', 'IN_TRANSIT']);
         })->where('payment_status', 'PAID')->exists();
 
@@ -1911,8 +1923,8 @@ class AdminController extends Controller
         $route->stops()->delete();
 
         foreach ($stops as $idx => $s) {
-            $dist = (int)($s['distance_from_start_km'] ?? 0);
-            $mins = (int)($s['estimated_minutes_from_start'] ?? round(($dist / 55) * 60));
+            $dist = (int) ($s['distance_from_start_km'] ?? 0);
+            $mins = (int) ($s['estimated_minutes_from_start'] ?? round(($dist / 55) * 60));
 
             RouteStop::create([
                 'route_id' => $route->id,
@@ -1939,10 +1951,10 @@ class AdminController extends Controller
         [$newH, $newM] = explode(':', $newTimeStr);
 
         $dep = Carbon::parse($trip->departure_time)->timezone('Asia/Ho_Chi_Minh');
-        $oldH = (int)$dep->format('H');
+        $oldH = (int) $dep->format('H');
 
-        $dep->setHour((int)$newH)->setMinute((int)$newM)->setSecond(0);
-        $durMins = $route ? (int)($route->estimated_hours * 60) : 180;
+        $dep->setHour((int) $newH)->setMinute((int) $newM)->setSecond(0);
+        $durMins = $route ? (int) ($route->estimated_hours * 60) : 180;
         $arr = $dep->copy()->addMinutes($durMins);
 
         $trip->departure_time = $dep;
@@ -1963,7 +1975,7 @@ class AdminController extends Controller
         foreach ($futureTrips as $ft) {
             $fDep = Carbon::parse($ft->departure_time)->timezone('Asia/Ho_Chi_Minh');
             if ($fDep->format('H') == $oldH) {
-                $fDep->setHour((int)$newH)->setMinute((int)$newM)->setSecond(0);
+                $fDep->setHour((int) $newH)->setMinute((int) $newM)->setSecond(0);
                 $ft->departure_time = $fDep;
                 $ft->arrival_time = $fDep->copy()->addMinutes($durMins);
                 $ft->save();
@@ -1994,10 +2006,10 @@ class AdminController extends Controller
         // Tạo chuyến cho hôm nay và 3 ngày tới
         for ($i = 0; $i < 4; $i++) {
             $date = Carbon::today('Asia/Ho_Chi_Minh')->addDays($i);
-            $dep = $date->copy()->setHour((int)$h)->setMinute((int)$m)->setSecond(0);
-            $arr = $dep->copy()->addMinutes((int)($route->estimated_hours * 60));
+            $dep = $date->copy()->setHour((int) $h)->setMinute((int) $m)->setSecond(0);
+            $arr = $dep->copy()->addMinutes((int) ($route->estimated_hours * 60));
 
-            $code = 'KT-' . $date->format('md') . '-' . str_pad($bus->id * 10 + (int)$h, 4, '0', STR_PAD_LEFT);
+            $code = 'KT-' . $date->format('md') . '-' . str_pad($bus->id * 10 + (int) $h, 4, '0', STR_PAD_LEFT);
             Trip::create([
                 'trip_code' => $code,
                 'route_id' => $route->id,
@@ -2020,14 +2032,14 @@ class AdminController extends Controller
     {
         $trip = Trip::findOrFail($tripId);
         $dep = Carbon::parse($trip->departure_time)->timezone('Asia/Ho_Chi_Minh');
-        $hour = (int)$dep->format('H');
+        $hour = (int) $dep->format('H');
         $routeId = $trip->route_id;
 
-        BookingSeat::whereIn('trip_id', function($q) use ($routeId, $hour) {
+        BookingSeat::whereIn('trip_id', function ($q) use ($routeId, $hour) {
             $q->select('id')->from('trips')->where('route_id', $routeId)->whereRaw('HOUR(departure_time) = ?', [$hour]);
         })->delete();
 
-        Booking::whereIn('trip_id', function($q) use ($routeId, $hour) {
+        Booking::whereIn('trip_id', function ($q) use ($routeId, $hour) {
             $q->select('id')->from('trips')->where('route_id', $routeId)->whereRaw('HOUR(departure_time) = ?', [$hour]);
         })->delete();
 
@@ -2082,25 +2094,35 @@ class AdminController extends Controller
 
         $count = 0;
         foreach ($trips as $t) {
-            $f1 = (float)($t->floor1_price ?: $t->base_price ?: 150000);
-            $f2 = (float)($t->floor2_price ?: $t->base_price ?: 140000);
-            $val = (float)$validated['amount'];
+            $f1 = (float) ($t->floor1_price ?: $t->base_price ?: 150000);
+            $f2 = (float) ($t->floor2_price ?: $t->base_price ?: 140000);
+            $val = (float) $validated['amount'];
 
             if ($validated['type'] === 'add_amount') {
-                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor1') $f1 += $val;
-                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor2') $f2 += $val;
+                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor1')
+                    $f1 += $val;
+                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor2')
+                    $f2 += $val;
             } elseif ($validated['type'] === 'sub_amount') {
-                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor1') $f1 = max(50000, $f1 - $val);
-                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor2') $f2 = max(50000, $f2 - $val);
+                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor1')
+                    $f1 = max(50000, $f1 - $val);
+                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor2')
+                    $f2 = max(50000, $f2 - $val);
             } elseif ($validated['type'] === 'add_percent') {
-                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor1') $f1 = round($f1 * (1 + $val / 100), -3);
-                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor2') $f2 = round($f2 * (1 + $val / 100), -3);
+                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor1')
+                    $f1 = round($f1 * (1 + $val / 100), -3);
+                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor2')
+                    $f2 = round($f2 * (1 + $val / 100), -3);
             } elseif ($validated['type'] === 'sub_percent') {
-                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor1') $f1 = max(50000, round($f1 * (1 - $val / 100), -3));
-                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor2') $f2 = max(50000, round($f2 * (1 - $val / 100), -3));
+                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor1')
+                    $f1 = max(50000, round($f1 * (1 - $val / 100), -3));
+                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor2')
+                    $f2 = max(50000, round($f2 * (1 - $val / 100), -3));
             } elseif ($validated['type'] === 'fixed_price') {
-                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor1') $f1 = $val;
-                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor2') $f2 = $val;
+                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor1')
+                    $f1 = $val;
+                if ($validated['target_floor'] === 'all' || $validated['target_floor'] === 'floor2')
+                    $f2 = $val;
             }
 
             $t->floor1_price = $f1;
@@ -2126,19 +2148,19 @@ class AdminController extends Controller
         if ($request->has('driver_id') && $request->driver_id) {
             $driverId = $request->input('driver_id');
             $driverConflict = Trip::where('id', '!=', $trip->id)
-                ->where(function($q) use ($driverId) {
+                ->where(function ($q) use ($driverId) {
                     $q->where('driver_id', $driverId)->orWhere('second_driver_id', $driverId);
                 })
                 ->whereIn('status', ['SCHEDULED', 'IN_TRANSIT', 'READY', 'BOARDING', 'RUNNING'])
-                ->where(function($q) use ($newDep, $newArr) {
+                ->where(function ($q) use ($newDep, $newArr) {
                     $bufDep = $newDep->copy()->subHours(2);
                     $bufArr = $newArr->copy()->addHours(2);
                     $q->whereBetween('departure_time', [$bufDep, $bufArr])
-                      ->orWhereBetween('arrival_time', [$bufDep, $bufArr])
-                      ->orWhere(function($sub) use ($bufDep, $bufArr) {
-                          $sub->where('departure_time', '<=', $bufDep)
-                              ->where('arrival_time', '>=', $bufArr);
-                      });
+                        ->orWhereBetween('arrival_time', [$bufDep, $bufArr])
+                        ->orWhere(function ($sub) use ($bufDep, $bufArr) {
+                            $sub->where('departure_time', '<=', $bufDep)
+                                ->where('arrival_time', '>=', $bufArr);
+                        });
                 })
                 ->with(['driver', 'route'])
                 ->first();
@@ -2162,15 +2184,15 @@ class AdminController extends Controller
             $busConflict = Trip::where('id', '!=', $trip->id)
                 ->where('bus_id', $busId)
                 ->whereIn('status', ['SCHEDULED', 'IN_TRANSIT', 'READY', 'BOARDING', 'RUNNING'])
-                ->where(function($q) use ($newDep, $newArr) {
+                ->where(function ($q) use ($newDep, $newArr) {
                     $bufDep = $newDep->copy()->subMinutes(45);
                     $bufArr = $newArr->copy()->addMinutes(45);
                     $q->whereBetween('departure_time', [$bufDep, $bufArr])
-                      ->orWhereBetween('arrival_time', [$bufDep, $bufArr])
-                      ->orWhere(function($sub) use ($bufDep, $bufArr) {
-                          $sub->where('departure_time', '<=', $bufDep)
-                              ->where('arrival_time', '>=', $bufArr);
-                      });
+                        ->orWhereBetween('arrival_time', [$bufDep, $bufArr])
+                        ->orWhere(function ($sub) use ($bufDep, $bufArr) {
+                            $sub->where('departure_time', '<=', $bufDep)
+                                ->where('arrival_time', '>=', $bufArr);
+                        });
                 })
                 ->with(['bus', 'route'])
                 ->first();
@@ -2240,8 +2262,9 @@ class AdminController extends Controller
         ]);
 
         $status = in_array($request->input('status'), ['ACTIVE', 'MAINTENANCE']) ? $request->input('status') : 'ACTIVE';
-        $floors = (int)$request->input('floors', 2);
-        if ($floors < 1) $floors = 1;
+        $floors = (int) $request->input('floors', 2);
+        if ($floors < 1)
+            $floors = 1;
 
         Bus::create([
             'license_plate' => trim($validated['license_plate']),
@@ -2329,8 +2352,8 @@ class AdminController extends Controller
     public function deleteBus($id)
     {
         $bus = Bus::findOrFail($id);
-        
-        $hasPaidBookings = Booking::whereHas('trip', function($q) use ($bus) {
+
+        $hasPaidBookings = Booking::whereHas('trip', function ($q) use ($bus) {
             $q->where('bus_id', $bus->id)->where('departure_time', '>=', now());
         })->where('payment_status', 'PAID')->exists();
 
@@ -2349,9 +2372,9 @@ class AdminController extends Controller
     {
         $today = Carbon::today('Asia/Ho_Chi_Minh');
 
-        $drivers = Driver::all()->map(function($d) use ($today) {
+        $drivers = Driver::all()->map(function ($d) use ($today) {
             $expiry = $d->license_expires_at ? Carbon::parse($d->license_expires_at) : null;
-            $daysLeft = $expiry ? (int)$today->diffInDays($expiry, false) : 999;
+            $daysLeft = $expiry ? (int) $today->diffInDays($expiry, false) : 999;
             $isExpired = $daysLeft < 0;
             $isExpiringSoon = $daysLeft >= 0 && $daysLeft <= 30;
 
@@ -2381,7 +2404,7 @@ class AdminController extends Controller
         });
 
         // Danh sách Lơ Xe (Conductors / Phụ xe)
-        $conductors = User::whereIn('role', ['conductor', 'staff'])->get()->map(function($u) {
+        $conductors = User::whereIn('role', ['conductor', 'staff'])->get()->map(function ($u) {
             return [
                 'id' => $u->id,
                 'name' => $u->name,
@@ -2453,10 +2476,14 @@ class AdminController extends Controller
             'years_experience' => $request->input('years_experience', $driver->years_experience),
         ];
 
-        if ($request->filled('name')) $updateData['name'] = $request->name;
-        if ($request->filled('phone')) $updateData['phone'] = $request->phone;
-        if ($request->filled('email')) $updateData['email'] = $request->email;
-        if ($request->filled('cccd_number')) $updateData['cccd_number'] = $request->cccd_number;
+        if ($request->filled('name'))
+            $updateData['name'] = $request->name;
+        if ($request->filled('phone'))
+            $updateData['phone'] = $request->phone;
+        if ($request->filled('email'))
+            $updateData['email'] = $request->email;
+        if ($request->filled('cccd_number'))
+            $updateData['cccd_number'] = $request->cccd_number;
         if ($request->filled('license_expires_at')) {
             $updateData['license_expires_at'] = Carbon::parse($request->license_expires_at)->format('Y-m-d');
         }
@@ -2469,7 +2496,7 @@ class AdminController extends Controller
     public function uploadDriverDocs(Request $request, $id)
     {
         $driver = Driver::findOrFail($id);
-        
+
         // Cập nhật đường dẫn ảnh hoặc file upload
         if ($request->hasFile('avatar')) {
             $path = $request->file('avatar')->store('drivers/avatars', 'public');
@@ -2525,7 +2552,7 @@ class AdminController extends Controller
             $query->where('route_id', $selectedRouteId);
         }
 
-        $trips = $query->orderBy('departure_time', 'asc')->get()->map(function($t) {
+        $trips = $query->orderBy('departure_time', 'asc')->get()->map(function ($t) {
             $occupied = $t->bookings ? $t->bookings->where('payment_status', '!=', 'REFUNDED')->sum('total_seats') : 0;
             $total = $t->bus ? ($t->bus->total_seats ?? 36) : 36;
             $avail = max(0, $total - $occupied);
@@ -2544,9 +2571,9 @@ class AdminController extends Controller
                 'raw_departure_time' => Carbon::parse($t->departure_time)->toDateTimeString(),
                 'dep_time_only' => Carbon::parse($t->departure_time)->format('H:i'),
                 'arrival_time' => Carbon::parse($t->arrival_time)->format('H:i - d/m/Y'),
-                'base_price' => (int)($t->base_price ?: 280000),
-                'floor1_price' => (int)($t->floor1_price ?: ($t->base_price ?: 280000)),
-                'floor2_price' => (int)($t->floor2_price ?: (($t->base_price ?: 280000) - 10000)),
+                'base_price' => (int) ($t->base_price ?: 280000),
+                'floor1_price' => (int) ($t->floor1_price ?: ($t->base_price ?: 280000)),
+                'floor2_price' => (int) ($t->floor2_price ?: (($t->base_price ?: 280000) - 10000)),
                 'total_seats' => $total,
                 'occupied_seats' => $occupied,
                 'available_seats' => $avail,
@@ -2561,7 +2588,7 @@ class AdminController extends Controller
                 ->orderBy('departure_time', 'asc')
                 ->take(10)
                 ->get()
-                ->map(function($t) {
+                ->map(function ($t) {
                     $occupied = $t->bookings ? $t->bookings->where('payment_status', '!=', 'REFUNDED')->sum('total_seats') : 0;
                     $total = $t->bus ? ($t->bus->total_seats ?? 36) : 36;
                     return [
@@ -2579,9 +2606,9 @@ class AdminController extends Controller
                         'raw_departure_time' => Carbon::parse($t->departure_time)->toDateTimeString(),
                         'dep_time_only' => Carbon::parse($t->departure_time)->format('H:i'),
                         'arrival_time' => Carbon::parse($t->arrival_time)->format('H:i - d/m/Y'),
-                        'base_price' => (int)($t->base_price ?: 280000),
-                        'floor1_price' => (int)($t->floor1_price ?: ($t->base_price ?: 280000)),
-                        'floor2_price' => (int)($t->floor2_price ?: (($t->base_price ?: 280000) - 10000)),
+                        'base_price' => (int) ($t->base_price ?: 280000),
+                        'floor1_price' => (int) ($t->floor1_price ?: ($t->base_price ?: 280000)),
+                        'floor2_price' => (int) ($t->floor2_price ?: (($t->base_price ?: 280000) - 10000)),
                         'total_seats' => $total,
                         'occupied_seats' => $occupied,
                         'available_seats' => max(0, $total - $occupied),
@@ -2596,9 +2623,9 @@ class AdminController extends Controller
         // Mặc định chọn chuyến: Nếu là hôm nay, ưu tiên chọn chuyến sắp chạy/đang đón khách (>= giờ hiện tại 13:00)
         $defaultTrip = null;
         if ($targetDate->isSameDay($today)) {
-            $defaultTrip = $trips->first(function($t) use ($now) {
+            $defaultTrip = $trips->first(function ($t) use ($now) {
                 return in_array($t['status'], ['BOARDING', 'READY', 'OPEN_FOR_SALE']) || Carbon::parse($t['raw_departure_time'])->greaterThanOrEqualTo($now);
-            }) ?? $trips->first(function($t) {
+            }) ?? $trips->first(function ($t) {
                 return $t['status'] === 'IN_TRANSIT';
             }) ?? $trips->first();
         } else {
@@ -2619,7 +2646,7 @@ class AdminController extends Controller
                         'seat_number' => $codeA,
                         'floor' => 1,
                         'status' => 'AVAILABLE',
-                        'price' => (int)($dbTrip->floor1_price ?: ($dbTrip->base_price ?: 280000)),
+                        'price' => (int) ($dbTrip->floor1_price ?: ($dbTrip->base_price ?: 280000)),
                         'customer_name' => null,
                         'customer_phone' => null,
                         'is_locked' => false,
@@ -2631,7 +2658,7 @@ class AdminController extends Controller
                         'seat_number' => $codeB,
                         'floor' => 2,
                         'status' => 'AVAILABLE',
-                        'price' => (int)($dbTrip->floor2_price ?: (($dbTrip->base_price ?: 280000) - 10000)),
+                        'price' => (int) ($dbTrip->floor2_price ?: (($dbTrip->base_price ?: 280000) - 10000)),
                         'customer_name' => null,
                         'customer_phone' => null,
                         'is_locked' => false,
@@ -2667,10 +2694,10 @@ class AdminController extends Controller
                                 $seatMap[$bs->seat_number]['boarding_status'] = $isWithin15MinOrPast ? 'BOARDED' : ($b->boarding_status ?: ($b->checkin_status === 'boarded' ? 'BOARDED' : 'NOT_BOARDED'));
                                 $seatMap[$bs->seat_number]['payment_method'] = $b->payment_method ?: 'VNPAY';
                                 $seatMap[$bs->seat_number]['checkin_status'] = $isWithin15MinOrPast ? 'boarded' : $b->checkin_status;
-                                $seatMap[$bs->seat_number]['deposit_amount'] = (float)($b->deposit_amount ?: 0);
-                                $seatMap[$bs->seat_number]['remaining_amount'] = $isWithin15MinOrPast ? 0 : (float)($b->remaining_amount ?: 0);
-                                $seatMap[$bs->seat_number]['total_amount'] = (float)$b->total_amount;
-                                $seatMap[$bs->seat_number]['paid_amount'] = $isWithin15MinOrPast ? (float)$b->total_amount : (float)($b->paid_amount ?: $b->total_amount);
+                                $seatMap[$bs->seat_number]['deposit_amount'] = (float) ($b->deposit_amount ?: 0);
+                                $seatMap[$bs->seat_number]['remaining_amount'] = $isWithin15MinOrPast ? 0 : (float) ($b->remaining_amount ?: 0);
+                                $seatMap[$bs->seat_number]['total_amount'] = (float) $b->total_amount;
+                                $seatMap[$bs->seat_number]['paid_amount'] = $isWithin15MinOrPast ? (float) $b->total_amount : (float) ($b->paid_amount ?: $b->total_amount);
                                 $seatMap[$bs->seat_number]['voucher_code'] = $b->voucher_code;
                                 $seatMap[$bs->seat_number]['booking_source'] = $b->booking_source ?: ($b->payment_method === 'CASH' ? 'POS_COUNTER' : 'ONLINE_WEB');
                                 $seatMap[$bs->seat_number]['pickup_stop'] = $b->pickupStop?->stop_name ?? 'Điểm đón ban đầu';
@@ -2702,9 +2729,9 @@ class AdminController extends Controller
                     'conductor_name' => $dbTrip->conductor?->name ?? 'Lơ xe nhaxekientruc',
                     'departure_time' => Carbon::parse($dbTrip->departure_time)->format('H:i - d/m/Y'),
                     'arrival_time' => Carbon::parse($dbTrip->arrival_time)->format('H:i - d/m/Y'),
-                    'base_price' => (int)($dbTrip->base_price ?: 280000),
-                    'floor1_price' => (int)($dbTrip->floor1_price ?: $dbTrip->base_price),
-                    'floor2_price' => (int)($dbTrip->floor2_price ?: ($dbTrip->base_price - 10000)),
+                    'base_price' => (int) ($dbTrip->base_price ?: 280000),
+                    'floor1_price' => (int) ($dbTrip->floor1_price ?: $dbTrip->base_price),
+                    'floor2_price' => (int) ($dbTrip->floor2_price ?: ($dbTrip->base_price - 10000)),
                     'status' => $dbTrip->status,
                     'is_completed' => $isTripCompleted,
                     'stops' => $dbTrip->route?->stops ?? [],
@@ -2818,7 +2845,7 @@ class AdminController extends Controller
                 'departure_time' => $depTime->format('H:i - d/m/Y'),
                 'departure_date' => $depTime->format('Y-m-d'),
                 'arrival_time' => Carbon::parse($at->arrival_time)->timezone('Asia/Ho_Chi_Minh')->format('H:i - d/m/Y'),
-                'stops' => $at->route?->stops ? $at->route->stops->map(function($s) {
+                'stops' => $at->route?->stops ? $at->route->stops->map(function ($s) {
                     return [
                         'id' => $s->id,
                         'stop_name' => $s->stop_name,
@@ -2848,7 +2875,7 @@ class AdminController extends Controller
             ->orderBy('created_at', 'desc')
             ->take(80)
             ->get()
-            ->map(function($ev) {
+            ->map(function ($ev) {
                 $plate = $ev->trip?->bus?->license_plate;
                 $busId = $ev->trip?->bus_id;
                 if (!$plate) {
@@ -2997,10 +3024,10 @@ class AdminController extends Controller
             'target_audience' => $targetAudience,
             'min_order_value' => $request->input('min_order_value', 0),
             'max_discount' => $request->input('max_discount', 100000),
-            'min_seat_price' => $request->filled('min_seat_price') ? (float)$request->input('min_seat_price') : 0,
-            'max_seat_price' => $request->filled('max_seat_price') ? (float)$request->input('max_seat_price') : null,
+            'min_seat_price' => $request->filled('min_seat_price') ? (float) $request->input('min_seat_price') : 0,
+            'max_seat_price' => $request->filled('max_seat_price') ? (float) $request->input('max_seat_price') : null,
             'usage_limit' => $validated['usage_limit'],
-            'max_uses_per_user' => (int)$request->input('max_uses_per_user', $defaultMaxPerUser),
+            'max_uses_per_user' => (int) $request->input('max_uses_per_user', $defaultMaxPerUser),
             'usage_count' => 0,
             'valid_until' => $validated['valid_until'],
             'is_active' => true,
@@ -3048,10 +3075,10 @@ class AdminController extends Controller
             'target_audience' => $targetAudience,
             'min_order_value' => $request->input('min_order_value', 0),
             'max_discount' => $request->input('max_discount', 100000),
-            'min_seat_price' => $request->filled('min_seat_price') ? (float)$request->input('min_seat_price') : 0,
-            'max_seat_price' => $request->filled('max_seat_price') ? (float)$request->input('max_seat_price') : null,
+            'min_seat_price' => $request->filled('min_seat_price') ? (float) $request->input('min_seat_price') : 0,
+            'max_seat_price' => $request->filled('max_seat_price') ? (float) $request->input('max_seat_price') : null,
             'usage_limit' => $validated['usage_limit'],
-            'max_uses_per_user' => (int)$request->input('max_uses_per_user', $voucher->max_uses_per_user ?: $defaultMaxPerUser),
+            'max_uses_per_user' => (int) $request->input('max_uses_per_user', $voucher->max_uses_per_user ?: $defaultMaxPerUser),
             'valid_until' => $validated['valid_until'],
             'description' => $validated['description'] ?? '',
         ]);
@@ -3071,9 +3098,10 @@ class AdminController extends Controller
     public function updateRefundPolicy(Request $request, $id)
     {
         $policy = CancellationPolicy::findOrFail($id);
-        $policy->refund_percent = $request->input('refund_percent', $policy->refund_percent);
-        $policy->fee_percent = 100 - (float)$policy->refund_percent;
-        $policy->description = $request->input('description', $policy->description);
+        $policy->refund_percent = max(0, min(100, (float) $request->input('refund_percent', $policy->refund_percent)));
+        if ($request->filled('name')) {
+            $policy->name = (string) $request->input('name');
+        }
         $policy->save();
 
         return back()->with('success', 'Đã cập nhật chính sách hoàn tiền hủy vé thành công!');
@@ -3126,9 +3154,9 @@ class AdminController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $std = (float)($request->input('fuel_rate_standard', 22.0));
-        $dist = (float)$validated['distance_km'];
-        $liters = (float)$validated['liters_filled'];
+        $std = (float) ($request->input('fuel_rate_standard', 22.0));
+        $dist = (float) $validated['distance_km'];
+        $liters = (float) $validated['liters_filled'];
         $rateActual = $dist > 0 ? round(($liters / $dist) * 100, 1) : $std;
         $discrepancy = round($liters - (($dist * $std) / 100), 1);
 
@@ -3229,7 +3257,7 @@ class AdminController extends Controller
             ->where('payment_status', '!=', 'REFUNDED');
 
         if ($filterType === 'departure_time') {
-            $bookingQuery->whereHas('trip', function($q) use ($startDate, $endDate) {
+            $bookingQuery->whereHas('trip', function ($q) use ($startDate, $endDate) {
                 $q->whereBetween('departure_time', [$startDate, $endDate]);
             });
         } else {
@@ -3241,19 +3269,19 @@ class AdminController extends Controller
         // 2. Query Bookings kỳ trước để so sánh đối soát
         $prevBookingQuery = Booking::where('payment_status', '!=', 'REFUNDED');
         if ($filterType === 'departure_time') {
-            $prevBookingQuery->whereHas('trip', function($q) use ($prevStartDate, $prevEndDate) {
+            $prevBookingQuery->whereHas('trip', function ($q) use ($prevStartDate, $prevEndDate) {
                 $q->whereBetween('departure_time', [$prevStartDate, $prevEndDate]);
             });
         } else {
             $prevBookingQuery->whereBetween('created_at', [$prevStartDate, $prevEndDate]);
         }
-        $prevTotalRevenue = (float)$prevBookingQuery->sum('total_amount');
+        $prevTotalRevenue = (float) $prevBookingQuery->sum('total_amount');
 
         // Doanh thu kỳ hiện tại
-        $totalRevenue = (float)$allBookings->sum('total_amount');
-        $totalPaidOnline = (float)$allBookings->where('payment_status', 'PAID')->sum('total_amount');
-        $totalCash = (float)max(0, $totalRevenue - $totalPaidOnline);
-        $totalSeatsSold = (int)$allBookings->sum('total_seats');
+        $totalRevenue = (float) $allBookings->sum('total_amount');
+        $totalPaidOnline = (float) $allBookings->where('payment_status', 'PAID')->sum('total_amount');
+        $totalCash = (float) max(0, $totalRevenue - $totalPaidOnline);
+        $totalSeatsSold = (int) $allBookings->sum('total_seats');
 
         // Chênh lệch doanh thu so với kỳ trước
         $diffAmount = $totalRevenue - $prevTotalRevenue;
@@ -3264,7 +3292,7 @@ class AdminController extends Controller
         $fleetRevenueList = [];
 
         foreach ($buses as $bus) {
-            $busBookings = $allBookings->filter(function($b) use ($bus) {
+            $busBookings = $allBookings->filter(function ($b) use ($bus) {
                 return $b->trip && $b->trip->bus_id == $bus->id;
             });
 
@@ -3274,10 +3302,10 @@ class AdminController extends Controller
                 ->get();
 
             $tripsCount = $busTrips->count();
-            $seatsSold = (int)$busBookings->sum('total_seats');
-            $busRev = (float)$busBookings->sum('total_amount');
-            $onlineRev = (float)$busBookings->where('payment_status', 'PAID')->sum('total_amount');
-            $cashRev = (float)max(0, $busRev - $onlineRev);
+            $seatsSold = (int) $busBookings->sum('total_seats');
+            $busRev = (float) $busBookings->sum('total_amount');
+            $onlineRev = (float) $busBookings->where('payment_status', 'PAID')->sum('total_amount');
+            $cashRev = (float) max(0, $busRev - $onlineRev);
 
             $busCapacity = $tripsCount > 0 ? ($tripsCount * ($bus->total_seats ?: 34)) : ($bus->total_seats ?: 34);
             $occupancyRate = $busCapacity > 0 ? min(100, round(($seatsSold / $busCapacity) * 100, 1)) : 0;
@@ -3300,7 +3328,7 @@ class AdminController extends Controller
         }
 
         // Sắp xếp doanh thu xe giảm dần
-        usort($fleetRevenueList, function($a, $b) {
+        usort($fleetRevenueList, function ($a, $b) {
             return $b['total_revenue'] <=> $a['total_revenue'];
         });
 
@@ -3309,15 +3337,15 @@ class AdminController extends Controller
             ->whereBetween('departure_time', [$startDate, $endDate]);
 
         if ($selectedBusId !== 'all' && is_numeric($selectedBusId)) {
-            $tripsQuery->where('bus_id', (int)$selectedBusId);
+            $tripsQuery->where('bus_id', (int) $selectedBusId);
         }
 
-        $dayTrips = $tripsQuery->orderBy('departure_time', 'asc')->get()->map(function($t) {
+        $dayTrips = $tripsQuery->orderBy('departure_time', 'asc')->get()->map(function ($t) {
             $validBookings = $t->bookings ? $t->bookings->where('payment_status', '!=', 'REFUNDED') : collect();
-            $tSeats = (int)$validBookings->sum('total_seats');
-            $tRev = (float)$validBookings->sum('total_amount');
-            $tOnline = (float)$validBookings->where('payment_status', 'PAID')->sum('total_amount');
-            $tCash = (float)max(0, $tRev - $tOnline);
+            $tSeats = (int) $validBookings->sum('total_seats');
+            $tRev = (float) $validBookings->sum('total_amount');
+            $tOnline = (float) $validBookings->where('payment_status', 'PAID')->sum('total_amount');
+            $tCash = (float) max(0, $tRev - $tOnline);
             $capacity = $t->bus ? ($t->bus->total_seats ?: 34) : 34;
             $occ = $capacity > 0 ? min(100, round(($tSeats / $capacity) * 100, 1)) : 0;
 
@@ -3347,8 +3375,8 @@ class AdminController extends Controller
         for ($i = 6; $i >= 0; $i--) {
             $d = Carbon::today('Asia/Ho_Chi_Minh')->subDays($i)->format('Y-m-d');
             $dayBks = Booking::where('payment_status', '!=', 'REFUNDED')->whereDate('created_at', $d)->get();
-            $dRev = (float)$dayBks->sum('total_amount');
-            $dSeats = (int)$dayBks->sum('total_seats');
+            $dRev = (float) $dayBks->sum('total_amount');
+            $dSeats = (int) $dayBks->sum('total_seats');
             $dailyHistory[] = [
                 'date' => $d,
                 'date_formatted' => Carbon::parse($d)->format('d/m (D)'),
@@ -3376,8 +3404,8 @@ class AdminController extends Controller
             'period' => $period,
             'total_trips' => count($dayTrips),
             'active_buses_count' => count(array_filter($fleetRevenueList, fn($x) => $x['total_revenue'] > 0)),
-            'total_expenses' => (float)$tripClosings->sum('total_expenses') ?: 2850000,
-            'net_profit' => max(0, $totalRevenue - ((float)$tripClosings->sum('total_expenses') ?: 2850000)),
+            'total_expenses' => (float) $tripClosings->sum('total_expenses') ?: 2850000,
+            'net_profit' => max(0, $totalRevenue - ((float) $tripClosings->sum('total_expenses') ?: 2850000)),
         ];
 
         return Inertia::render('Admin/Finance', [
@@ -3400,7 +3428,7 @@ class AdminController extends Controller
     public function collectConductorCash(Request $request)
     {
         $closingId = $request->input('closing_id');
-        $actualSubmitted = (float)$request->input('actual_cash_submitted', 0);
+        $actualSubmitted = (float) $request->input('actual_cash_submitted', 0);
         $tripId = $request->input('trip_id');
 
         if ($closingId) {
@@ -3411,10 +3439,10 @@ class AdminController extends Controller
 
         if (isset($closing) && $closing) {
             if ($actualSubmitted <= 0) {
-                $actualSubmitted = (float)$closing->expected_cash_from_conductor;
+                $actualSubmitted = (float) $closing->expected_cash_from_conductor;
             }
             $closing->actual_cash_submitted = $actualSubmitted;
-            $closing->cash_discrepancy = $actualSubmitted - (float)$closing->expected_cash_from_conductor;
+            $closing->cash_discrepancy = $actualSubmitted - (float) $closing->expected_cash_from_conductor;
             $closing->audit_status = 'AUDITED_OK';
             $closing->audited_by = auth()->user()->name ?? 'Trần Thu Hà (Kế Toán Trưởng)';
             $closing->audited_at = now();
@@ -3532,10 +3560,11 @@ class AdminController extends Controller
                 'severity' => 'MEDIUM',
                 'ip_address' => $request->ip(),
             ]);
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+        }
 
         $message = ($newStatus === 'LOCKED')
-            ? "Đã KHÓA tài khoản [{$user->name}] thành công! Khi khách đăng nhập, hệ thống sẽ chặn và hiển thị thông báo liên hệ Hotline nhà xe 1900 6067."
+            ? "Đã KHÓA tài khoản [{$user->name}] thành công! Khi khách đăng nhập, hệ thống sẽ chặn và hiển thị thông báo liên hệ Hotline nhà xe 0906 123 931."
             : "Đã MỞ KHÓA tài khoản [{$user->name}] thành công! Khách hàng có thể đăng nhập bình thường.";
 
         if ($request->header('X-Inertia')) {
@@ -3583,8 +3612,8 @@ class AdminController extends Controller
 
         $isSelf = ($user->id === Auth::id());
         $userName = $user->name;
-        $userEmail = strtolower(trim((string)$user->email));
-        $userPhone = preg_replace('/[^0-9]/', '', (string)$user->phone);
+        $userEmail = strtolower(trim((string) $user->email));
+        $userPhone = preg_replace('/[^0-9]/', '', (string) $user->phone);
         $userId = $user->id;
 
         try {
@@ -3597,7 +3626,8 @@ class AdminController extends Controller
                 'severity' => 'HIGH',
                 'ip_address' => $request->ip(),
             ]);
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+        }
 
         try {
             // 1. Gỡ ràng buộc liên kết lơ xe trên các chuyến xe (trips)
@@ -3621,10 +3651,10 @@ class AdminController extends Controller
 
             // 4. Tìm và xóa sạch tất cả đơn đặt vé (bookings), ghế ngồi (booking_seats), đánh giá (reviews) thuộc về user này
             $userBookings = Booking::where('user_id', $userId)
-                ->when($userEmail, function($q) use ($userEmail) {
+                ->when($userEmail, function ($q) use ($userEmail) {
                     $q->orWhereRaw('LOWER(TRIM(customer_email)) = ?', [$userEmail]);
                 })
-                ->when($userPhone, function($q) use ($userPhone) {
+                ->when($userPhone, function ($q) use ($userPhone) {
                     $q->orWhereRaw("REPLACE(REPLACE(REPLACE(customer_phone, '.', ''), ' ', ''), '-', '') = ?", [$userPhone]);
                 })
                 ->get();
@@ -3651,7 +3681,8 @@ class AdminController extends Controller
             // 6. Xóa các phiên đăng nhập (sessions)
             try {
                 \Illuminate\Support\Facades\DB::table('sessions')->where('user_id', $userId)->delete();
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             \Illuminate\Support\Facades\DB::table('membership_subscriptions')->where('user_id', $userId)->delete();
 
@@ -3661,7 +3692,10 @@ class AdminController extends Controller
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error("[DELETE_USER_DATA_ERR] " . $e->getMessage());
             // Đảm bảo vẫn xóa user nếu có thể
-            try { \Illuminate\Support\Facades\DB::table('users')->where('id', $userId)->delete(); } catch (\Throwable $ex) {}
+            try {
+                \Illuminate\Support\Facades\DB::table('users')->where('id', $userId)->delete();
+            } catch (\Throwable $ex) {
+            }
         }
 
         $message = "Đã XÓA VĨNH VIỄN tài khoản [{$userName}] cùng toàn bộ vé xe và dữ liệu liên quan thành công!";
@@ -3727,12 +3761,12 @@ class AdminController extends Controller
         $query = \App\Models\AuditLog::query()->orderBy('created_at', 'desc');
 
         if ($search) {
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('user_name', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%")
-                  ->orWhere('action', 'like', "%{$search}%")
-                  ->orWhere('entity_id', 'like', "%{$search}%")
-                  ->orWhere('bus_plate', 'like', "%{$search}%");
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhere('action', 'like', "%{$search}%")
+                    ->orWhere('entity_id', 'like', "%{$search}%")
+                    ->orWhere('bus_plate', 'like', "%{$search}%");
             });
         }
 
@@ -3822,101 +3856,94 @@ class AdminController extends Controller
         $statusFilter = $request->query('status', 'all'); // 'all', 'pending', 'refunded', 'rejected'
         $policies = CancellationPolicy::orderBy('hours_before', 'desc')->get();
 
-        // Query bookings that are cancelled or refunded or have cancellation notes
+        // Query bookings that are cancelled, refunded, have refund_status, or cancellation notes
         $query = Booking::with(['trip.route', 'trip.bus', 'user', 'bookingSeats'])
-            ->where(function($q) {
+            ->where(function ($q) {
                 $q->whereIn('payment_status', ['REFUNDED', 'CANCELLED'])
-                  ->orWhereIn('checkin_status', ['CANCELLED', 'NO_SHOW'])
-                  ->orWhereNotNull('cancelled_at')
-                  ->orWhereNotNull('cancel_reason');
+                    ->orWhereIn('checkin_status', ['CANCELLED', 'NO_SHOW'])
+                    ->orWhereNotNull('refund_status')
+                    ->orWhereNotNull('cancelled_at')
+                    ->orWhereNotNull('cancel_reason');
             });
 
         if (!empty($search)) {
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('booking_code', 'like', "%{$search}%")
-                  ->orWhere('customer_name', 'like', "%{$search}%")
-                  ->orWhere('customer_phone', 'like', "%{$search}%")
-                  ->orWhere('customer_email', 'like', "%{$search}%");
+                    ->orWhere('customer_name', 'like', "%{$search}%")
+                    ->orWhere('customer_phone', 'like', "%{$search}%")
+                    ->orWhere('customer_email', 'like', "%{$search}%");
             });
         }
 
         // Apply status tabs
         if ($statusFilter === 'refunded') {
-            $query->where(function($q) {
+            $query->where(function ($q) {
                 $q->where('payment_status', 'REFUNDED')
-                  ->orWhere('refund_status', 'APPROVED');
+                    ->orWhere('refund_status', 'APPROVED');
             });
         } elseif ($statusFilter === 'pending') {
-            $query->where(function($q) {
+            $query->where(function ($q) {
                 $q->where('refund_status', 'PENDING')
-                  ->orWhere(function($sub) {
-                      $sub->where('payment_status', '!=', 'REFUNDED')
-                          ->where(function($s2) {
-                              $s2->whereNull('refund_status')->orWhere('refund_status', '!=', 'REJECTED');
-                          })
-                          ->where(function($s3) {
-                              $s3->whereNull('notes')->orWhere('notes', 'not like', '%Từ chối hoàn tiền%');
-                          });
-                  });
+                    ->orWhere(function ($sub) {
+                        $sub->where('payment_status', '!=', 'REFUNDED')
+                            ->where(function ($s2) {
+                                $s2->whereNull('refund_status')->orWhere('refund_status', '!=', 'REJECTED');
+                            })
+                            ->where(function ($s3) {
+                                $s3->whereNull('notes')->orWhere('notes', 'not like', '%Từ chối hoàn tiền%');
+                            });
+                    });
             });
         } elseif ($statusFilter === 'rejected') {
-            $query->where(function($q) {
+            $query->where(function ($q) {
                 $q->where('refund_status', 'REJECTED')
-                  ->orWhere('notes', 'like', '%Từ chối hoàn tiền%');
+                    ->orWhere('notes', 'like', '%Từ chối hoàn tiền%');
             });
         }
 
         $allRefundRecords = $query->orderBy('updated_at', 'desc')->paginate(20)->withQueryString();
 
-        // Calculate refund details for each record based on departure time and policies
-        $items = $allRefundRecords->getCollection()->map(function($booking) use ($policies) {
-            $depTime = $booking->trip && $booking->trip->departure_time 
-                ? Carbon::parse($booking->trip->departure_time) 
+        // Calculate refund details using unified RefundPolicyService (with actual request/cancel time)
+        $items = $allRefundRecords->getCollection()->map(function ($booking) {
+            $depTime = $booking->trip && $booking->trip->departure_time
+                ? Carbon::parse($booking->trip->departure_time)->timezone('Asia/Ho_Chi_Minh')
                 : null;
-            
-            $cancelTime = $booking->cancelled_at 
-                ? Carbon::parse($booking->cancelled_at) 
-                : Carbon::parse($booking->updated_at);
 
-            $hoursBefore = $depTime ? $cancelTime->diffInHours($depTime, false) : 0;
-            if ($depTime && $cancelTime->gt($depTime)) {
-                $hoursBefore = -1; // Cancellation after departure
-            }
+            $refTime = $booking->refund_requested_at
+                ? Carbon::parse($booking->refund_requested_at)->timezone('Asia/Ho_Chi_Minh')
+                : ($booking->cancelled_at
+                    ? Carbon::parse($booking->cancelled_at)->timezone('Asia/Ho_Chi_Minh')
+                    : Carbon::parse($booking->updated_at)->timezone('Asia/Ho_Chi_Minh'));
 
-            // Determine policy
-            $applicablePolicy = null;
-            foreach ($policies as $pol) {
-                if ($hoursBefore >= $pol->hours_before) {
-                    $applicablePolicy = $pol;
-                    break;
-                }
-            }
-            if (!$applicablePolicy) {
-                $applicablePolicy = $policies->last();
-            }
-
-            $refundPercent = $applicablePolicy ? $applicablePolicy->refund_percent : 0;
-            $feePercent = 100 - $refundPercent;
-            $paid = (float)($booking->paid_amount ?: $booking->total_amount);
-            $calculatedRefundAmount = round($paid * ($refundPercent / 100));
-            $finalRefundAmount = (float)($booking->refund_amount ?: $calculatedRefundAmount);
-            $feeAmount = $paid - $finalRefundAmount;
+            $eval = \App\Services\RefundPolicyService::evaluate($booking, $refTime);
+            $hoursBefore = $eval['hours_until_dep'];
+            $refundPercent = $eval['refund_percent'];
+            $feePercent = $eval['fee_percent'];
+            $paid = $eval['paid_amount'];
+            $calculatedRefundAmount = $eval['refund_amount'];
+            $finalRefundAmount = $booking->refund_amount !== null
+                ? (float) $booking->refund_amount
+                : (float) $calculatedRefundAmount;
+            $feeAmount = max(0, $paid - $finalRefundAmount);
 
             $bankName = $booking->refund_bank_name;
             $accountNumber = $booking->refund_account_number;
             $accountName = $booking->refund_account_name;
             $qrCode = $booking->refund_qr_code;
 
-            // Tự sinh VietQR chuẩn nếu khách đã cung cấp STK mà chưa có QR ảnh
+            // Tự sinh VietQR chuẩn theo mã ngân hàng nếu khách cung cấp STK ngân hàng mà chưa có QR ảnh
             if ($bankName && $accountNumber && empty($qrCode)) {
-                $cleanAcc = preg_replace('/[^0-9]/', '', $accountNumber);
-                $cleanBank = trim($bankName);
-                $qrCode = "https://img.vietqr.io/image/{$cleanBank}-{$cleanAcc}-compact2.png?amount={$finalRefundAmount}&addInfo=HOAN+VE+{$booking->booking_code}";
+                $qrCode = \App\Services\RefundPolicyService::buildRefundQrUrl(
+                    $bankName,
+                    $accountNumber,
+                    $accountName,
+                    $finalRefundAmount,
+                    $booking->booking_code
+                );
             }
 
             $isRefunded = ($booking->payment_status === 'REFUNDED' || $booking->refund_status === 'APPROVED');
             $isRejected = ($booking->refund_status === 'REJECTED' || str_contains($booking->notes ?? '', 'Từ chối hoàn tiền'));
-            $isPending = (!$isRefunded && !$isRejected);
 
             return [
                 'id' => $booking->id,
@@ -3926,11 +3953,15 @@ class AdminController extends Controller
                 'customer_email' => $booking->customer_email,
                 'trip_code' => $booking->trip ? $booking->trip->trip_code : 'N/A',
                 'route_name' => $booking->trip && $booking->trip->route ? $booking->trip->route->name : 'N/A',
+                'seats' => $booking->bookingSeats ? $booking->bookingSeats->pluck('seat_number')->filter()->values()->all() : [],
                 'departure_time' => $depTime ? $depTime->format('d/m/Y H:i') : 'N/A',
-                'cancelled_at' => $cancelTime->format('d/m/Y H:i'),
+                'cancelled_at' => $refTime->format('d/m/Y H:i'),
                 'hours_before' => round($hoursBefore, 1),
-                'total_amount' => (float)$booking->total_amount,
+                'total_amount' => (float) $booking->total_amount,
                 'paid_amount' => $paid,
+                'is_deposit' => ($booking->payment_status === 'DEPOSIT_PAID' || ($paid > 0 && $paid < (float) $booking->total_amount)),
+                'voucher_code' => $booking->voucher_code,
+                'discount_amount' => (float) ($booking->discount_amount ?? 0),
                 'payment_method' => $booking->payment_method,
                 'payment_status' => $booking->payment_status,
                 'checkin_status' => $booking->checkin_status,
@@ -3940,16 +3971,19 @@ class AdminController extends Controller
                 'fee_percent' => $feePercent,
                 'refund_amount' => $finalRefundAmount,
                 'fee_amount' => $feeAmount,
+                'policy_code' => $eval['policy_code'],
+                'policy_label' => $eval['policy_label'],
+                'is_grace_period' => $eval['is_grace_period'],
+                'is_overdue' => (!$eval['is_eligible'] || $refundPercent === 0),
                 'status_badge' => $isRefunded ? 'REFUNDED' : ($isRejected ? 'REJECTED' : 'PENDING'),
-                // Chi tiết tài khoản ngân hàng & QR code khách gửi
                 'refund_status' => $booking->refund_status ?: ($isRefunded ? 'APPROVED' : ($isRejected ? 'REJECTED' : 'PENDING')),
                 'refund_bank_name' => $bankName,
                 'refund_account_number' => $accountNumber,
                 'refund_account_name' => $accountName,
                 'refund_qr_code' => $qrCode,
                 'refund_reason' => $booking->refund_reason ?: $booking->cancel_reason,
-                'refund_requested_at' => $booking->refund_requested_at ? Carbon::parse($booking->refund_requested_at)->format('d/m/Y H:i') : null,
-                'refund_processed_at' => $booking->refund_processed_at ? Carbon::parse($booking->refund_processed_at)->format('d/m/Y H:i') : null,
+                'refund_requested_at' => $booking->refund_requested_at ? Carbon::parse($booking->refund_requested_at)->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : null,
+                'refund_processed_at' => $booking->refund_processed_at ? Carbon::parse($booking->refund_processed_at)->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : null,
                 'refund_processed_by' => $booking->refund_processed_by,
                 'refund_admin_notes' => $booking->refund_admin_notes,
             ];
@@ -3958,44 +3992,44 @@ class AdminController extends Controller
         $allRefundRecords->setCollection($items);
 
         // KPI summary
-        $totalCancelledCount = Booking::where(function($q) {
+        $totalCancelledCount = Booking::where(function ($q) {
             $q->whereIn('payment_status', ['REFUNDED', 'CANCELLED'])
-              ->orWhereIn('checkin_status', ['CANCELLED', 'NO_SHOW'])
-              ->orWhereNotNull('cancelled_at')
-              ->orWhereNotNull('refund_status');
+                ->orWhereIn('checkin_status', ['CANCELLED', 'NO_SHOW'])
+                ->orWhereNotNull('cancelled_at')
+                ->orWhereNotNull('refund_status');
         })->count();
 
-        $totalRefundedCount = Booking::where(function($q) {
+        $totalRefundedCount = Booking::where(function ($q) {
             $q->where('payment_status', 'REFUNDED')
-              ->orWhere('refund_status', 'APPROVED');
+                ->orWhere('refund_status', 'APPROVED');
         })->count();
 
-        $totalRefundedAmount = Booking::where(function($q) {
+        $totalRefundedAmount = Booking::where(function ($q) {
             $q->where('payment_status', 'REFUNDED')
-              ->orWhere('refund_status', 'APPROVED');
+                ->orWhere('refund_status', 'APPROVED');
         })->sum('refund_amount');
 
         if (!$totalRefundedAmount) {
             $totalRefundedAmount = Booking::where('payment_status', 'REFUNDED')->sum('paid_amount');
         }
-        
-        $pendingCount = Booking::where(function($q) {
+
+        $pendingCount = Booking::where(function ($q) {
             $q->where('refund_status', 'PENDING')
-              ->orWhere(function($sub) {
-                  $sub->whereIn('payment_status', ['CANCELLED'])
-                      ->where('payment_status', '!=', 'REFUNDED')
-                      ->where(function($s2) {
-                          $s2->whereNull('refund_status')->orWhere('refund_status', '!=', 'REJECTED');
-                      })
-                      ->where(function($s3) {
-                          $s3->whereNull('notes')->orWhere('notes', 'not like', '%Từ chối hoàn tiền%');
-                      });
-              });
+                ->orWhere(function ($sub) {
+                    $sub->whereIn('payment_status', ['CANCELLED'])
+                        ->where('payment_status', '!=', 'REFUNDED')
+                        ->where(function ($s2) {
+                            $s2->whereNull('refund_status')->orWhere('refund_status', '!=', 'REJECTED');
+                        })
+                        ->where(function ($s3) {
+                            $s3->whereNull('notes')->orWhere('notes', 'not like', '%Từ chối hoàn tiền%');
+                        });
+                });
         })->count();
 
-        $rejectedCount = Booking::where(function($q) {
+        $rejectedCount = Booking::where(function ($q) {
             $q->where('refund_status', 'REJECTED')
-              ->orWhere('notes', 'like', '%Từ chối hoàn tiền%');
+                ->orWhere('notes', 'like', '%Từ chối hoàn tiền%');
         })->count();
 
         return Inertia::render('Admin/Refunds', [
@@ -4035,10 +4069,10 @@ class AdminController extends Controller
         $booking->refund_processed_at = now();
         $booking->refund_processed_by = $adminName;
 
-        $detailedAdminNote = "Đã duyệt hoàn " . number_format($refundAmount, 0, ',', '.') . "đ qua " . ($booking->refund_bank_name ?: $paymentMethod) . 
+        $detailedAdminNote = "Đã duyệt hoàn " . number_format($refundAmount, 0, ',', '.') . "đ qua " . ($booking->refund_bank_name ?: $paymentMethod) .
             ($booking->refund_account_number ? " (STK: {$booking->refund_account_number} - {$booking->refund_account_name})" : "") .
-            ($txCode ? " [Mã GD: {$txCode}]" : "") . 
-            ($adminNoteText ? " [Ghi chú: {$adminNoteText}]" : "") . 
+            ($txCode ? " [Mã GD: {$txCode}]" : "") .
+            ($adminNoteText ? " [Ghi chú: {$adminNoteText}]" : "") .
             " bởi {$adminName} lúc " . now()->format('d/m/Y H:i');
 
         $booking->refund_admin_notes = $detailedAdminNote;
@@ -4056,7 +4090,7 @@ class AdminController extends Controller
         ]);
 
         // Gửi email thông báo DUYỆT HOÀN TIỀN THÀNH CÔNG về Gmail của khách hàng qua Relay HTTPS 443
-        \App\Services\EmailService::sendRefundApproved($booking, [
+        $refundReceiptData = [
             'refundAmount' => $refundAmount,
             'paymentMethod' => $booking->refund_bank_name ? 'Chuyển khoản Ngân hàng' : ($booking->payment_method ?: 'Ví điện tử'),
             'bankName' => $booking->refund_bank_name ?: 'Chuyển khoản theo yêu cầu',
@@ -4064,7 +4098,11 @@ class AdminController extends Controller
             'accountName' => $booking->refund_account_name ?: $booking->customer_name,
             'txCode' => $txCode,
             'adminNotes' => $adminNoteText,
-        ]);
+        ];
+        try {
+            \App\Services\PdfTicketService::saveRefundReceiptToPdfFolder($booking, $refundReceiptData);
+        } catch (\Throwable $e) {}
+        \App\Services\EmailService::sendRefundApproved($booking, $refundReceiptData);
 
         return back()->with('success', "Đã duyệt hoàn tiền " . number_format($refundAmount, 0, ',', '.') . "đ cho vé #{$booking->booking_code} và gửi thông báo về Gmail thành công!");
     }
@@ -4152,24 +4190,27 @@ class AdminController extends Controller
         // 1. Hóa đơn Vé xe điện tử
         if ($type === 'ALL' || $type === 'TICKET') {
             $ticketQuery = Booking::with(['trip.route', 'user'])
-                ->whereIn('payment_status', ['PAID', 'DEPOSIT_PAID'])
+                ->whereIn('payment_status', ['PAID', 'DEPOSIT_PAID', 'PARTIALLY_PAID'])
                 ->where('payment_status', '!=', 'CANCELLED');
 
             if ($q) {
-                $ticketQuery->where(function($sub) use ($q) {
+                $ticketQuery->where(function ($sub) use ($q) {
                     $sub->where('booking_code', 'like', "%{$q}%")
                         ->orWhere('customer_name', 'like', "%{$q}%")
                         ->orWhere('customer_phone', 'like', "%{$q}%");
                 });
             }
-            if ($dateFrom) $ticketQuery->whereDate('created_at', '>=', $dateFrom);
-            if ($dateTo) $ticketQuery->whereDate('created_at', '<=', $dateTo);
+            if ($dateFrom)
+                $ticketQuery->whereDate('created_at', '>=', $dateFrom);
+            if ($dateTo)
+                $ticketQuery->whereDate('created_at', '<=', $dateTo);
 
-            $paidBookings = $ticketQuery->orderBy('created_at', 'desc')->take(60)->get();
+            $paidBookings = $ticketQuery->orderBy('created_at', 'desc')->take(80)->get();
 
             foreach ($paidBookings as $b) {
-                $pdfFile = "ve-{$b->booking_code}.pdf";
-                $hasPdf = file_exists("{$pdfDir}/{$pdfFile}");
+                $cleanCode = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) $b->booking_code));
+                $pdfFile = file_exists("{$pdfDir}/ve-{$cleanCode}.pdf") ? "ve-{$cleanCode}.pdf" : "ve-{$b->booking_code}.pdf";
+                $hasPdf = file_exists("{$pdfDir}/{$pdfFile}") || file_exists("{$pdfDir}/ve-{$cleanCode}.html");
                 $invoices[] = [
                     'id' => 'ticket_' . $b->id,
                     'code' => $b->booking_code,
@@ -4179,8 +4220,8 @@ class AdminController extends Controller
                     'customer_name' => $b->customer_name,
                     'customer_phone' => $b->customer_phone,
                     'service_name' => $b->trip?->route?->name ?? 'Tuyến liên tỉnh',
-                    'amount' => (float)($b->paid_amount ?: $b->total_amount),
-                    'payment_method' => $b->payment_status === 'PAID' ? 'VietQR (100%)' : 'Cọc 30%',
+                    'amount' => (float) ($b->paid_amount ?: $b->total_amount),
+                    'payment_method' => $b->payment_status === 'PAID' ? 'VietQR / Đủ 100%' : 'Cọc 30%',
                     'created_at' => $b->created_at ? $b->created_at->format('d/m/Y H:i') : '',
                     'has_pdf' => $hasPdf,
                     'filename' => $pdfFile,
@@ -4198,19 +4239,19 @@ class AdminController extends Controller
                     ->select('membership_subscriptions.*', 'users.name as user_name', 'users.phone as user_phone');
 
                 if ($q) {
-                    $subQuery->where(function($sub) use ($q) {
+                    $subQuery->where(function ($sub) use ($q) {
                         $sub->where('users.name', 'like', "%{$q}%")
                             ->orWhere('users.phone', 'like', "%{$q}%")
                             ->orWhere('membership_subscriptions.plan_code', 'like', "%{$q}%");
                     });
                 }
 
-                $subs = $subQuery->orderBy('membership_subscriptions.created_at', 'desc')->take(30)->get();
+                $subs = $subQuery->orderBy('membership_subscriptions.created_at', 'desc')->take(40)->get();
 
                 foreach ($subs as $s) {
                     $code = 'HV' . str_pad($s->id, 6, '0', STR_PAD_LEFT);
                     $pdfFile = "hoa-don-hoi-vien-{$code}.pdf";
-                    $hasPdf = file_exists("{$pdfDir}/{$pdfFile}");
+                    $hasPdf = file_exists("{$pdfDir}/{$pdfFile}") || file_exists("{$pdfDir}/hoa-don-hoi-vien-{$code}.html");
                     $invoices[] = [
                         'id' => 'membership_' . $s->id,
                         'code' => $code,
@@ -4219,8 +4260,8 @@ class AdminController extends Controller
                         'badge_class' => 'bg-purple-100 text-purple-800 border-purple-300',
                         'customer_name' => $s->user_name,
                         'customer_phone' => $s->user_phone,
-                        'service_name' => $s->plan_name,
-                        'amount' => (float)$s->price,
+                        'service_name' => $s->plan_name ?? ($s->plan_code ?? 'Gói Hội Viên'),
+                        'amount' => (float) $s->price,
                         'payment_method' => 'VietQR Tự Động',
                         'created_at' => Carbon::parse($s->created_at)->format('d/m/Y H:i'),
                         'has_pdf' => $hasPdf,
@@ -4229,30 +4270,32 @@ class AdminController extends Controller
                         'download_url' => "/admin/invoices/{$code}/download",
                     ];
                 }
-            } catch (\Exception $ex) {}
+            } catch (\Exception $ex) {
+            }
         }
 
         // 3. Biên lai Hoàn tiền vé
         if ($type === 'ALL' || $type === 'REFUND') {
             $refundQuery = Booking::with(['trip.route', 'user'])
-                ->where(function($q) {
+                ->where(function ($q) {
                     $q->whereIn('refund_status', ['APPROVED', 'COMPLETED'])
-                      ->orWhere('payment_status', 'REFUNDED');
+                        ->orWhere('payment_status', 'REFUNDED');
                 });
 
             if ($q) {
-                $refundQuery->where(function($sub) use ($q) {
+                $refundQuery->where(function ($sub) use ($q) {
                     $sub->where('booking_code', 'like', "%{$q}%")
                         ->orWhere('customer_name', 'like', "%{$q}%")
                         ->orWhere('customer_phone', 'like', "%{$q}%");
                 });
             }
 
-            $refunds = $refundQuery->orderBy('updated_at', 'desc')->take(30)->get();
+            $refunds = $refundQuery->orderBy('updated_at', 'desc')->take(40)->get();
 
             foreach ($refunds as $b) {
-                $pdfFile = "hoa-don-hoan-tien-{$b->booking_code}.pdf";
-                $hasPdf = file_exists("{$pdfDir}/{$pdfFile}");
+                $cleanCode = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) $b->booking_code));
+                $pdfFile = "bien-nhan-hoan-tien-{$cleanCode}.pdf";
+                $hasPdf = file_exists("{$pdfDir}/{$pdfFile}") || file_exists("{$pdfDir}/bien-nhan-hoan-tien-{$cleanCode}.html") || file_exists("{$pdfDir}/hoa-don-hoan-tien-{$b->booking_code}.pdf");
                 $invoices[] = [
                     'id' => 'refund_' . $b->id,
                     'code' => 'HT-' . $b->booking_code,
@@ -4262,7 +4305,7 @@ class AdminController extends Controller
                     'customer_name' => $b->customer_name,
                     'customer_phone' => $b->customer_phone,
                     'service_name' => 'Hoàn hủy vé: ' . ($b->trip?->route?->name ?? 'Tuyến liên tỉnh'),
-                    'amount' => (float)($b->refund_amount ?: $b->paid_amount),
+                    'amount' => (float) ($b->refund_amount ?: $b->paid_amount),
                     'payment_method' => $b->refund_bank_name ?: 'Chuyển khoản hoàn',
                     'created_at' => $b->updated_at ? $b->updated_at->format('d/m/Y H:i') : '',
                     'has_pdf' => $hasPdf,
@@ -4274,7 +4317,7 @@ class AdminController extends Controller
         }
 
         // Sắp xếp lại theo thời gian mới nhất
-        usort($invoices, function($a, $b) {
+        usort($invoices, function ($a, $b) {
             return strcmp($b['created_at'], $a['created_at']);
         });
 
@@ -4298,38 +4341,62 @@ class AdminController extends Controller
      */
     public function viewInvoicePdf($code)
     {
-        $code = str_replace('HT-', '', $code);
+        $isRefundPrefix = str_starts_with(strtoupper((string) $code), 'HT-');
+        $rawCode = str_ireplace('HT-', '', (string) $code);
+        $cleanCode = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $rawCode));
         $dir = \App\Services\PdfTicketService::getPdfStorageDirectory();
 
-        // Thử tìm file PDF
-        $candidates = [
-            "{$dir}/ve-{$code}.pdf",
-            "{$dir}/hoa-don-hoi-vien-{$code}.pdf",
-            "{$dir}/hoa-don-hoan-tien-{$code}.pdf",
-        ];
+        $candidates = $isRefundPrefix
+            ? [
+                "{$dir}/bien-nhan-hoan-tien-{$cleanCode}.pdf",
+                "{$dir}/hoa-don-hoan-tien-{$rawCode}.pdf",
+            ]
+            : [
+                "{$dir}/ve-{$cleanCode}.pdf",
+                "{$dir}/ve-{$rawCode}.pdf",
+                "{$dir}/hoa-don-hoi-vien-{$rawCode}.pdf",
+                "{$dir}/bien-nhan-hoan-tien-{$cleanCode}.pdf",
+            ];
         foreach ($candidates as $pdf) {
             if (file_exists($pdf)) {
                 return response()->file($pdf, ['Content-Type' => 'application/pdf']);
             }
         }
 
-        // Thử tìm file HTML
-        $htmlCandidates = [
-            "{$dir}/ve-{$code}.html",
-            "{$dir}/hoa-don-hoi-vien-{$code}.html",
-            "{$dir}/hoa-don-hoan-tien-{$code}.html",
-        ];
+        $htmlCandidates = $isRefundPrefix
+            ? [
+                "{$dir}/bien-nhan-hoan-tien-{$cleanCode}.html",
+                "{$dir}/hoa-don-hoan-tien-{$rawCode}.html",
+            ]
+            : [
+                "{$dir}/ve-{$cleanCode}.html",
+                "{$dir}/ve-{$rawCode}.html",
+                "{$dir}/hoa-don-hoi-vien-{$rawCode}.html",
+                "{$dir}/bien-nhan-hoan-tien-{$cleanCode}.html",
+            ];
         foreach ($htmlCandidates as $html) {
             if (file_exists($html)) {
                 return response(file_get_contents($html))->header('Content-Type', 'text/html; charset=utf-8');
             }
         }
 
-        // Nếu chưa sinh, tự động kết xuất vé từ Booking
-        $booking = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'bookingSeats'])->where('booking_code', $code)->first();
+        // Nếu chưa sinh trên ổ đĩa, tự động kết xuất và lưu lại vào thư mục PDF
+        $booking = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'bookingSeats'])->where('booking_code', $rawCode)->first();
         if ($booking) {
-            $html = \App\Services\PdfTicketService::generateTicketHtml($booking);
-            return response($html)->header('Content-Type', 'text/html; charset=utf-8');
+            $saved = $isRefundPrefix
+                ? \App\Services\PdfTicketService::saveRefundReceiptToPdfFolder($booking, [
+                    'refundAmount' => $booking->refund_amount ?: $booking->paid_amount,
+                    'bankName' => $booking->refund_bank_name ?: 'Chuyển khoản ngân hàng',
+                    'accountNumber' => $booking->refund_account_number ?: 'Tài khoản gốc',
+                    'accountName' => $booking->refund_account_name ?: $booking->customer_name,
+                ])
+                : \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
+            $path = $saved['pdf_path'] ?? ($saved['html_path'] ?? null);
+            if ($path && file_exists($path)) {
+                return str_ends_with($path, '.pdf')
+                    ? response()->file($path, ['Content-Type' => 'application/pdf'])
+                    : response(file_get_contents($path))->header('Content-Type', 'text/html; charset=utf-8');
+            }
         }
 
         abort(404, 'Không tìm thấy chứng từ hóa đơn.');
@@ -4340,25 +4407,41 @@ class AdminController extends Controller
      */
     public function downloadInvoicePdf($code)
     {
-        $rawCode = str_replace('HT-', '', $code);
+        $isRefundPrefix = str_starts_with(strtoupper((string) $code), 'HT-');
+        $rawCode = str_ireplace('HT-', '', (string) $code);
+        $cleanCode = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $rawCode));
         $dir = \App\Services\PdfTicketService::getPdfStorageDirectory();
 
-        $candidates = [
-            "{$dir}/ve-{$rawCode}.pdf",
-            "{$dir}/hoa-don-hoi-vien-{$rawCode}.pdf",
-            "{$dir}/hoa-don-hoan-tien-{$rawCode}.pdf",
-        ];
+        $candidates = $isRefundPrefix
+            ? [
+                "{$dir}/bien-nhan-hoan-tien-{$cleanCode}.pdf",
+                "{$dir}/hoa-don-hoan-tien-{$rawCode}.pdf",
+            ]
+            : [
+                "{$dir}/ve-{$cleanCode}.pdf",
+                "{$dir}/ve-{$rawCode}.pdf",
+                "{$dir}/hoa-don-hoi-vien-{$rawCode}.pdf",
+                "{$dir}/bien-nhan-hoan-tien-{$cleanCode}.pdf",
+            ];
         foreach ($candidates as $pdf) {
             if (file_exists($pdf)) {
                 return response()->download($pdf);
             }
         }
 
-        $booking = Booking::where('booking_code', $rawCode)->first();
+        $booking = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'bookingSeats'])->where('booking_code', $rawCode)->first();
         if ($booking) {
-            $pdfPath = \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
-            if ($pdfPath && file_exists($pdfPath)) {
-                return response()->download($pdfPath);
+            $saved = $isRefundPrefix
+                ? \App\Services\PdfTicketService::saveRefundReceiptToPdfFolder($booking, [
+                    'refundAmount' => $booking->refund_amount ?: $booking->paid_amount,
+                    'bankName' => $booking->refund_bank_name ?: 'Chuyển khoản ngân hàng',
+                    'accountNumber' => $booking->refund_account_number ?: 'Tài khoản gốc',
+                    'accountName' => $booking->refund_account_name ?: $booking->customer_name,
+                ])
+                : \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
+            $path = $saved['pdf_path'] ?? ($saved['html_path'] ?? null);
+            if ($path && file_exists($path)) {
+                return response()->download($path);
             }
         }
 

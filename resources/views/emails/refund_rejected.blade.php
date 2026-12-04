@@ -117,7 +117,7 @@
                             <!-- HƯỚNG DẪN KHIẾU NẠI / HỖ TRỢ -->
                             <div style="background-color: #f8fafc; border-radius: 12px; padding: 14px 16px; border: 1px solid #e2e8f0; margin-bottom: 22px;">
                                 <p style="margin: 0; font-size: 12px; color: #475569; line-height: 1.6;">
-                                    Nếu có bất kỳ thắc mắc hoặc cần khiếu nại thêm về lý do từ chối, quý khách vui lòng liên hệ trực tiếp tổng đài chăm sóc khách hàng 24/7 theo số <strong style="color: #b91c1c;">1900 6067</strong> và đọc mã vé <strong>#{{ $bookingCode }}</strong> để được nhân viên hỗ trợ trực tiếp.
+                                    Nếu có bất kỳ thắc mắc hoặc cần khiếu nại thêm về lý do từ chối, quý khách vui lòng liên hệ trực tiếp tổng đài chăm sóc khách hàng 24/7 theo số <strong style="color: #b91c1c;">0906 123 931</strong> và đọc mã vé <strong>#{{ $bookingCode }}</strong> để được nhân viên hỗ trợ trực tiếp.
                                 </p>
                             </div>
 
@@ -145,7 +145,7 @@
                                 Bến xe Trung tâm Đà Nẵng: 185 Tôn Đức Thắng, Hòa Minh, Liên Chiểu, TP. Đà Nẵng
                             </p>
                             <div style="font-size: 12px; color: #334155; margin-bottom: 12px;">
-                                Tổng đài 24/7: <a href="tel:19006067" style="color: #b91c1c; font-weight: 900; text-decoration: none;">1900 6067</a> &nbsp;|&nbsp; 
+                                Tổng đài 24/7: <a href="tel:0906 123 931" style="color: #b91c1c; font-weight: 900; text-decoration: none;">0906 123 931</a> &nbsp;|&nbsp; 
                                 Hotline xe: <a href="tel:0905123456" style="color: #b91c1c; font-weight: 800; text-decoration: none;">0905 123 456</a>
                             </div>
                             <p style="margin: 0; font-size: 10.5px; color: #94a3b8; line-height: 1.4;">

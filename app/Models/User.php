@@ -47,8 +47,9 @@ class User extends Authenticatable {
         }
         $expireDate = $this->membership_expires_at ?? $this->student_discount_expires_at;
         if (!$expireDate) return 0;
-        $diff = now()->diffInDays($expireDate, false);
-        return max(0, (int) ceil($diff));
+        $today = \Carbon\Carbon::today('Asia/Ho_Chi_Minh');
+        $expDay = \Carbon\Carbon::parse($expireDate, 'Asia/Ho_Chi_Minh')->startOfDay();
+        return max(0, (int) $today->diffInDays($expDay, false));
     }
 
     /**

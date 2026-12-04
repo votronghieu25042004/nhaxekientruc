@@ -98,7 +98,7 @@
           <div v-if="showForgot" class="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 space-y-1 animate-in fade-in">
             <p class="font-bold">📞 Hỗ trợ lấy lại mật khẩu nhaxekientruc:</p>
             <p class="text-[11px] text-amber-800">
-              Vui lòng gọi Tổng đài 24/7: <a href="tel:19006067" class="font-bold underline text-red-700">1900 6067</a> hoặc Hotline: <a href="tel:0905123456" class="font-bold underline text-red-700">0905 123 456</a> để được hỗ trợ cấp lại mật khẩu.
+              Vui lòng gọi Tổng đài 24/7: <a href="tel:0906 123 931" class="font-bold underline text-red-700">0906 123 931</a> hoặc Hotline: <a href="tel:0905123456" class="font-bold underline text-red-700">0905 123 456</a> để được hỗ trợ cấp lại mật khẩu.
             </p>
           </div>
 

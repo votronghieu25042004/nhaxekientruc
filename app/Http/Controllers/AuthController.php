@@ -74,12 +74,12 @@ class AuthController extends Controller
         if ($user) {
             if ($user->status === 'LOCKED') {
                 return back()->withErrors([
-                    'email' => '⛔ Tài khoản của bạn đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 1900 6067 hoặc SĐT: 0905 123 456 để được hỗ trợ mở khóa tài khoản!'
+                    'email' => '⛔ Tài khoản của bạn đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 0906 123 931 hoặc SĐT: 0905 123 456 để được hỗ trợ mở khóa tài khoản!'
                 ]);
             }
             if ($user->status === 'DELETED') {
                 return back()->withErrors([
-                    'email' => '⛔ Tài khoản của bạn đã bị XÓA hoặc vô hiệu hóa khỏi hệ thống. Xin vui lòng liên hệ Hotline: 1900 6067 để được giải quyết!'
+                    'email' => '⛔ Tài khoản của bạn đã bị XÓA hoặc vô hiệu hóa khỏi hệ thống. Xin vui lòng liên hệ Hotline: 0906 123 931 để được giải quyết!'
                 ]);
             }
         }
@@ -177,52 +177,275 @@ class AuthController extends Controller
     }
 
     /**
-     * Gửi mã OTP về Gmail hoặc Số điện thoại (qua Zalo)
+     * Gửi OTP thật qua Email (Resend -> Brevo -> Google Webhook -> SMTP).
+     */
+    private function sendRealEmailOtp(string $email, string $otp, string $subject): bool
+    {
+        $resendKey = env('RESEND_API_KEY');
+        if (!empty($resendKey)) {
+            try {
+                $res = \Illuminate\Support\Facades\Http::withToken($resendKey)->timeout(6)->post('https://api.resend.com/emails', [
+                    'from' => env('MAIL_FROM_ADDRESS', 'onboarding@resend.dev'),
+                    'to' => [$email],
+                    'subject' => $subject,
+                    'html' => view('emails.register_otp', ['otp' => $otp, 'email' => $email])->render(),
+                ]);
+                if ($res->successful()) {
+                    return true;
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        $brevoKey = env('BREVO_API_KEY');
+        if (!empty($brevoKey)) {
+            try {
+                $res = \Illuminate\Support\Facades\Http::withHeaders([
+                    'api-key' => $brevoKey,
+                    'Content-Type' => 'application/json; charset=utf-8',
+                ])->timeout(6)->post('https://api.brevo.com/v3/smtp/email', [
+                    'sender' => ['name' => 'Nhà Xe Kiến Trúc', 'email' => env('MAIL_FROM_ADDRESS', 'volananh2k4@gmail.com')],
+                    'to' => [['email' => $email]],
+                    'subject' => $subject,
+                    'htmlContent' => view('emails.register_otp', ['otp' => $otp, 'email' => $email])->render(),
+                ]);
+                if ($res->successful()) {
+                    return true;
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        $webhookUrl = env('EMAIL_WEBHOOK_URL', 'https://script.google.com/macros/s/AKfycbzApD7OrDIllIWztGiO_Ory8m-eYOYLCvjUclzeThdOhz4pWTf8fUgPU67vuYIhwvCI/exec');
+        if (!empty($webhookUrl)) {
+            try {
+                $res = \Illuminate\Support\Facades\Http::withHeaders([
+                    'Content-Type' => 'application/json; charset=utf-8',
+                    'Accept' => 'application/json',
+                ])->timeout(12)->post($webhookUrl, [
+                    'to' => $email,
+                    'subject' => $subject,
+                    'html' => view('emails.register_otp', ['otp' => $otp, 'email' => $email])->render(),
+                ]);
+                if ($res->successful()) {
+                    return true;
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        try {
+            Mail::send('emails.register_otp', ['otp' => $otp, 'email' => $email], function ($message) use ($email, $subject) {
+                $message->to($email)->subject($subject);
+            });
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning("[EMAIL_OTP_FAILED] {$email}: " . $e->getMessage());
+        }
+        return false;
+    }
+
+    /**
+     * Gửi OTP thật qua SMS Brandname + tự động kiểm tra trạng thái nhà mạng & gọi Voice OTP dự phòng.
+     * Trả về ['sent' => bool, 'channel' => 'sms'|'voice'|'none', 'detail' => string].
+     */
+    private function sendRealSmsOtpWithChannel(string $cleanPhone, string $otp, string $method = 'sms'): array
+    {
+        $esmsEnabled = env('ESMS_ENABLED', true);
+        $esmsApiKey = env('ESMS_API_KEY', '5ADB13F158CB8ECD01BDF4CAFBB04D');
+        $esmsSecretKey = env('ESMS_SECRET_KEY', '94FFA280E5A94C1076CAAB9D15CCFA');
+        if (!$esmsEnabled || empty($esmsApiKey) || empty($esmsSecretKey)) {
+            return ['sent' => false, 'channel' => 'none', 'detail' => 'eSMS chưa được bật'];
+        }
+
+        $triggerVoiceOtp = function () use ($esmsApiKey, $esmsSecretKey, $cleanPhone, $otp): bool {
+            try {
+                $voiceRes = \Illuminate\Support\Facades\Http::timeout(12)->withoutVerifying()->get('http://voiceapi.esms.vn/MainService.svc/json/VoiceOTP', [
+                    'ApiKey' => $esmsApiKey,
+                    'SecretKey' => $esmsSecretKey,
+                    'Phone' => $cleanPhone,
+                    'Code' => $otp,
+                    'Speed' => '-1',
+                    'MaxRepeat' => '3',
+                    'Voice' => 'female',
+                ]);
+                $ok = $voiceRes->successful() && ((string) $voiceRes->json('CodeResult') === '100');
+                Log::info($ok ? "[ESMS_VOICE_OTP_OK] {$cleanPhone}" : "[ESMS_VOICE_OTP_FAIL] {$cleanPhone}: " . $voiceRes->body());
+                return $ok;
+            } catch (\Throwable $e) {
+                Log::warning("[ESMS_VOICE_OTP_ERR] {$cleanPhone}: " . $e->getMessage());
+                return false;
+            }
+        };
+
+        if ($method === 'voice') {
+            if ($triggerVoiceOtp()) {
+                return ['sent' => true, 'channel' => 'voice', 'detail' => 'voice_requested'];
+            }
+        }
+
+        try {
+            $smsRes = \Illuminate\Support\Facades\Http::timeout(10)->get('http://rest.esms.vn/MainService.svc/json/SendMultipleMessage_V4_get', [
+                'ApiKey' => $esmsApiKey,
+                'SecretKey' => $esmsSecretKey,
+                'Phone' => $cleanPhone,
+                'Content' => "{$otp} la ma xac minh dang ky Baotrixemay cua ban",
+                'Brandname' => 'Baotrixemay',
+                'SmsType' => '2',
+                'IsUnicode' => '0',
+                'Sandbox' => '0',
+                'RequestId' => \Illuminate\Support\Str::uuid()->toString(),
+            ]);
+
+            if ($smsRes->successful() && ((string) $smsRes->json('CodeResult') === '100')) {
+                $smsId = (string) ($smsRes->json('SMSID') ?? '');
+                $carrierRejected = false;
+
+                // Kiểm tra thực tế sau 1.8–3s xem nhà mạng đích (VinaPhone/Viettel...) có từ chối Brandname không
+                if ($smsId !== '') {
+                    for ($attempt = 0; $attempt < 2; $attempt++) {
+                        usleep($attempt === 0 ? 1800000 : 1200000);
+                        try {
+                            $stRes = \Illuminate\Support\Facades\Http::timeout(6)->get('http://rest.esms.vn/MainService.svc/json/GetSendStatus', [
+                                'RefId' => $smsId,
+                                'ApiKey' => $esmsApiKey,
+                                'SecretKey' => $esmsSecretKey,
+                            ]);
+                            if ($stRes->successful()) {
+                                $failedCnt = (int) ($stRes->json('SendFailed') ?? 0);
+                                $successCnt = (int) ($stRes->json('SendSuccess') ?? 0);
+                                if ($failedCnt > 0) {
+                                    $carrierRejected = true;
+                                    Log::warning("[ESMS_SMS_CARRIER_REJECTED] {$cleanPhone} (SMSID {$smsId}): " . $stRes->body());
+                                    break;
+                                }
+                                if ($successCnt > 0) {
+                                    Log::info("[ESMS_SMS_OTP_DELIVERED] {$cleanPhone} (SMSID {$smsId})");
+                                    return ['sent' => true, 'channel' => 'sms', 'detail' => 'sms_delivered'];
+                                }
+                            }
+                        } catch (\Throwable $se) {}
+                    }
+                }
+
+                if (!$carrierRejected) {
+                    Log::info("[ESMS_SMS_OTP_QUEUED] {$cleanPhone} (SMSID {$smsId})");
+                    return ['sent' => true, 'channel' => 'sms', 'detail' => 'sms_queued'];
+                }
+            } else {
+                Log::warning("[ESMS_SMS_OTP_FAIL] {$cleanPhone}: " . $smsRes->body());
+            }
+        } catch (\Throwable $e) {
+            Log::warning("[ESMS_SMS_OTP_ERR] {$cleanPhone}: " . $e->getMessage());
+        }
+
+        // SMS bị nhà mạng từ chối hoặc lỗi -> Tự động chuyển sang Cuộc gọi tổng đài Voice OTP (chạy mọi nhà mạng!)
+        if ($triggerVoiceOtp()) {
+            return ['sent' => true, 'channel' => 'voice', 'detail' => 'voice_fallback_after_sms_reject'];
+        }
+
+        return ['sent' => false, 'channel' => 'none', 'detail' => 'both_failed'];
+    }
+
+    private function sendRealSmsOtp(string $cleanPhone, string $otp, string $method = 'sms'): bool
+    {
+        return (bool) ($this->sendRealSmsOtpWithChannel($cleanPhone, $otp, $method)['sent'] ?? false);
+    }
+
+    /**
+     * Gửi mã OTP thật về Gmail hoặc Số điện thoại (SMS/Voice)
      */
     public function sendOtp(Request $request)
     {
         $request->validate([
             'target' => 'required|string',
-            'type' => 'required|in:email,phone'
+            'type' => 'required|in:email,phone',
         ]);
 
-        $target = trim($request->target);
+        $rawTarget = trim($request->target);
         $type = $request->type;
-        $otp = sprintf("%06d", mt_rand(100000, 999999));
+        $isJsonReq = !$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax() || $request->isJson());
 
+        if ($type === 'email') {
+            $target = strtolower($rawTarget);
+            if (!filter_var($target, FILTER_VALIDATE_EMAIL)) {
+                return $isJsonReq
+                    ? response()->json(['success' => false, 'message' => 'Địa chỉ Email/Gmail không đúng định dạng!'], 422)
+                    : back()->withErrors(['target' => 'Địa chỉ Email/Gmail không đúng định dạng!']);
+            }
+            $existing = User::whereRaw('LOWER(TRIM(email)) = ?', [$target])->first();
+        } else {
+            $cleanPhone = preg_replace('/[^0-9]/', '', $rawTarget);
+            if (str_starts_with($cleanPhone, '84') && strlen($cleanPhone) === 11) {
+                $cleanPhone = '0' . substr($cleanPhone, 2);
+            }
+            if (!preg_match('/^0[35789][0-9]{8}$/', $cleanPhone)) {
+                return $isJsonReq
+                    ? response()->json(['success' => false, 'message' => 'Số điện thoại không hợp lệ (cần đúng 10 số Việt Nam).'], 422)
+                    : back()->withErrors(['target' => 'Số điện thoại không hợp lệ!']);
+            }
+            $target = $cleanPhone;
+            $existing = User::whereRaw("REPLACE(REPLACE(REPLACE(phone, '.', ''), ' ', ''), '-', '') = ?", [$cleanPhone])
+                ->orWhere('phone', $cleanPhone)
+                ->orWhere('email', $cleanPhone . '@nhaxekientruc.vn')
+                ->first();
+        }
+
+        if ($request->boolean('login_only')) {
+            if (!$existing) {
+                $err = $type === 'email'
+                    ? "Gmail {$target} chưa có tài khoản trên hệ thống. Anh/chị chuyển sang tab Đăng ký mới nhé!"
+                    : "Số điện thoại {$target} chưa có tài khoản trên hệ thống. Anh/chị chuyển sang tab Đăng ký mới nhé!";
+                return $isJsonReq
+                    ? response()->json(['success' => false, 'code' => 'NOT_REGISTERED', 'message' => $err], 404)
+                    : back()->withErrors(['target' => $err]);
+            }
+            if ($existing->status === 'LOCKED') {
+                return $isJsonReq
+                    ? response()->json(['success' => false, 'message' => '⛔ Tài khoản đã bị KHÓA. Liên hệ Hotline 0906 123 931!'], 403)
+                    : back()->withErrors(['target' => '⛔ Tài khoản đã bị KHÓA!']);
+            }
+            if ($existing->status === 'DELETED') {
+                return $isJsonReq
+                    ? response()->json(['success' => false, 'message' => '⛔ Tài khoản đã bị XÓA hoặc vô hiệu hóa!'], 403)
+                    : back()->withErrors(['target' => '⛔ Tài khoản đã bị XÓA!']);
+            }
+        }
+
+        $otp = sprintf("%06d", mt_rand(100000, 999999));
         session([
             'auth_otp' => $otp,
             'auth_target' => $target,
             'auth_type' => $type,
-            'auth_otp_expires_at' => now()->addMinutes(10)
+            'auth_otp_expires_at' => now()->addMinutes(10),
         ]);
+        \Illuminate\Support\Facades\Cache::put("auth_otp_{$target}", $otp, now()->addMinutes(15));
 
         if ($type === 'email') {
-            try {
-                Mail::send('emails.register_otp', ['otp' => $otp, 'email' => $target], function ($message) use ($target, $otp) {
-                    $message->to($target)
-                            ->subject("[nhaxekientruc] Mã xác thực OTP đăng nhập tài khoản của bạn: {$otp}");
-                });
-                $msg = "Mã xác thực OTP đã được gửi về hộp thư Gmail {$target}. Vui lòng kiểm tra hộp thư đến (Inbox) hoặc Spam!";
-            } catch (\Throwable $e) {
-                Log::error("Lỗi gửi Gmail OTP tới {$target}: " . $e->getMessage());
-                $msg = "Đã tạo mã OTP cho Gmail {$target}: [ {$otp} ]. Vui lòng kiểm tra email!";
-            }
+            $sent = $this->sendRealEmailOtp($target, $otp, "[nhaxekientruc] Mã xác thực OTP đăng nhập tài khoản của bạn: {$otp}");
+            $msg = $sent
+                ? "Mã xác thực OTP 6 số đã được gửi về Gmail {$target}. Vui lòng kiểm tra hộp thư đến (hoặc Spam)!"
+                : "Không thể kết nối máy chủ Gmail lúc này. Anh/chị vui lòng thử lại hoặc đăng nhập bằng mật khẩu/SĐT!";
         } else {
-            // Chuẩn hóa số điện thoại Việt Nam
-            $msg = "Mã xác thực OTP đã được gửi tới số điện thoại {$target}. Vui lòng kiểm tra tin nhắn và nhập mã!";
+            $smsRes = $this->sendRealSmsOtpWithChannel($target, $otp, strtolower($request->input('method', 'sms')));
+            if (empty($smsRes['sent'])) {
+                $errSms = "Không thể gửi mã OTP qua SMS hoặc Cuộc gọi tới {$target} lúc này. Quý khách vui lòng kiểm tra lại số điện thoại hoặc thử lại sau ít phút!";
+                return $isJsonReq
+                    ? response()->json(['success' => false, 'message' => $errSms], 502)
+                    : back()->withErrors(['target' => $errSms]);
+            }
+            $msg = ($smsRes['channel'] ?? '') === 'voice'
+                ? "Tổng đài AI đang gọi điện thoại tới số {$target} để đọc mã OTP 6 số (do nhà mạng số này chưa hỗ trợ SMS Brandname). Quý khách vui lòng nghe máy!"
+                : "Mã xác thực OTP 6 số đã được gửi qua SMS tới số điện thoại {$target}. Vui lòng kiểm tra tin nhắn!";
         }
 
-        if ($request->wantsJson() || $request->ajax()) {
+        if ($isJsonReq) {
             return response()->json([
                 'success' => true,
-                'channel' => ($type === 'phone' ? 'zalo' : 'gmail'),
+                'channel' => ($type === 'phone' ? 'sms' : 'gmail'),
                 'target' => $target,
                 'message' => $msg,
             ]);
         }
 
-        return back()->with('success', $msg)->with('auth_otp_code', $otp)->with('auth_channel', $type === 'phone' ? 'zalo' : 'gmail');
+        return back()->with('success', $msg)->with('auth_channel', $type === 'phone' ? 'sms' : 'gmail');
     }
 
     /**
@@ -235,58 +458,90 @@ class AuthController extends Controller
             'target' => 'required|string',
         ]);
 
-        $target = trim($request->target);
-        $savedOtp = session('auth_otp') ?? \Illuminate\Support\Facades\Cache::get("auth_otp_{$target}");
-        $inputOtp = trim($request->otp);
-
-        if (!$savedOtp || $inputOtp !== (string)$savedOtp) {
-            if ($request->wantsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => 'Mã OTP không đúng hoặc đã hết hạn. Vui lòng thử lại.'], 422);
+        $rawTarget = trim($request->target);
+        $isEmail = str_contains($rawTarget, '@');
+        if ($isEmail) {
+            $target = strtolower($rawTarget);
+        } else {
+            $target = preg_replace('/[^0-9]/', '', $rawTarget);
+            if (str_starts_with($target, '84') && strlen($target) === 11) {
+                $target = '0' . substr($target, 2);
             }
-            return back()->withErrors(['otp' => 'Mã OTP không đúng hoặc đã hết hạn. Vui lòng thử lại.']);
         }
 
-        $isEmail = str_contains($request->target, '@');
-        $user = $isEmail 
-            ? User::where('email', $request->target)->first()
-            : User::where('phone', $request->target)->first();
+        $isJsonReq = !$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax() || $request->isJson());
+        $savedOtp = \Illuminate\Support\Facades\Cache::get("auth_otp_{$target}")
+            ?: (session('auth_target') === $target ? session('auth_otp') : null)
+            ?: session('auth_otp');
+        $inputOtp = trim($request->otp);
+
+        if (!$savedOtp || $inputOtp !== (string) $savedOtp) {
+            $err = 'Mã OTP không đúng hoặc đã hết hạn. Vui lòng kiểm tra lại!';
+            return $isJsonReq
+                ? response()->json(['success' => false, 'message' => $err], 422)
+                : back()->withErrors(['otp' => $err]);
+        }
+
+        $user = $isEmail
+            ? User::whereRaw('LOWER(TRIM(email)) = ?', [$target])->first()
+            : User::whereRaw("REPLACE(REPLACE(REPLACE(phone, '.', ''), ' ', ''), '-', '') = ?", [$target])
+                ->orWhere('phone', $target)
+                ->orWhere('email', $target . '@nhaxekientruc.vn')
+                ->first();
 
         if ($user) {
             if ($user->status === 'LOCKED') {
-                return back()->withErrors([
-                    'otp' => '⛔ Tài khoản của bạn đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 1900 6067 hoặc SĐT: 0905 123 456 để được hỗ trợ mở khóa tài khoản!'
-                ]);
+                $err = '⛔ Tài khoản của bạn đã bị KHÓA. Xin vui lòng liên hệ Hotline: 0906 123 931!';
+                return $isJsonReq ? response()->json(['success' => false, 'message' => $err], 403) : back()->withErrors(['otp' => $err]);
             }
             if ($user->status === 'DELETED') {
-                return back()->withErrors([
-                    'otp' => '⛔ Tài khoản của bạn đã bị XÓA hoặc vô hiệu hóa khỏi hệ thống. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 1900 6067 để được giải quyết!'
-                ]);
+                $err = '⛔ Tài khoản của bạn đã bị XÓA hoặc vô hiệu hóa. Xin vui lòng liên hệ Hotline: 0906 123 931!';
+                return $isJsonReq ? response()->json(['success' => false, 'message' => $err], 403) : back()->withErrors(['otp' => $err]);
             }
         }
 
         if (!$user) {
-            $name = $isEmail ? explode('@', $request->target)[0] : 'Khách hàng ' . substr($request->target, -4);
+            if ($request->boolean('login_only')) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'NOT_REGISTERED',
+                    'message' => 'Tài khoản chưa tồn tại trên hệ thống. Vui lòng chọn tab Đăng ký để tạo tài khoản!',
+                ], 404);
+            }
+            $name = $isEmail ? explode('@', $target)[0] : 'Khách hàng ' . substr($target, -4);
             $user = User::create([
                 'name' => ucfirst($name),
-                'email' => $isEmail ? $request->target : $request->target . '@nhaxekientruc.vn',
-                'phone' => $isEmail ? '090' . mt_rand(1000000, 9999999) : $request->target,
+                'email' => $isEmail ? $target : $target . '@nhaxekientruc.vn',
+                'phone' => $isEmail ? null : $target,
                 'role' => 'customer',
                 'status' => 'ACTIVE',
                 'password' => Hash::make('123456'),
             ]);
         }
 
-// Đã bỏ tự động lưu PDF khi đăng ký tài khoản mới theo yêu cầu
+        session()->forget(['auth_otp', 'auth_target', 'auth_type', 'auth_otp_expires_at']);
+        \Illuminate\Support\Facades\Cache::forget("auth_otp_{$target}");
+
+        if ($request->boolean('forgot_password')) {
+            session([
+                'auth_otp_verified' => true,
+                'auth_otp_verified_target' => $target,
+            ]);
+            \Illuminate\Support\Facades\Cache::put("auth_otp_verified_{$target}", $user->id, now()->addMinutes(15));
+        }
 
         Auth::login($user, true);
         if ($request->hasSession()) {
             $request->session()->regenerate();
         }
 
-        if ($request->wantsJson() || $request->ajax()) {
+        if ($isJsonReq) {
             return response()->json([
                 'success' => true,
-                'message' => "Đăng nhập thành công! Chào mừng bạn {$user->name}.",
+                'requires_password_reset' => $request->boolean('forgot_password'),
+                'message' => $request->boolean('forgot_password')
+                    ? "Xác thực OTP thành công cho {$user->name}! Anh/chị đặt mật khẩu mới bên dưới nhé."
+                    : "Đăng nhập thành công! Chào mừng bạn {$user->name}.",
                 'user' => $user,
             ]);
         }
@@ -332,7 +587,7 @@ class AuthController extends Controller
             $typeLabel = $isEmail ? "Địa chỉ Gmail [{$identifier}]" : "Số điện thoại [{$cleanPhone}]";
             $message = "⚠️ {$typeLabel} đã tồn tại trên hệ thống!";
             if ($existing->status === 'LOCKED') {
-                $message = "⛔ Tài khoản gắn với {$typeLabel} đã bị KHÓA. Xin vui lòng liên hệ CSKH 1900 6067.";
+                $message = "⛔ Tài khoản gắn với {$typeLabel} đã bị KHÓA. Xin vui lòng liên hệ CSKH 0906 123 931.";
             } elseif ($existing->status === 'DELETED') {
                 $message = "⛔ Tài khoản gắn với {$typeLabel} đã bị XÓA khỏi hệ thống.";
             }
@@ -378,9 +633,9 @@ class AuthController extends Controller
             if ($existing) {
                 $err = "⚠️ Địa chỉ Gmail [{$identifier}] đã tồn tại trên hệ thống!";
                 if ($existing->status === 'LOCKED') {
-                    $err = '⛔ Tài khoản gắn với Email này đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 1900 6067 hoặc SĐT: 0905 123 456 để được hỗ trợ!';
+                    $err = '⛔ Tài khoản gắn với Email này đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 0906 123 931 hoặc SĐT: 0905 123 456 để được hỗ trợ!';
                 } elseif ($existing->status === 'DELETED') {
-                    $err = '⛔ Tài khoản gắn với Email này đã bị XÓA khỏi hệ thống. Xin vui lòng liên hệ Hotline: 1900 6067 để được giải quyết!';
+                    $err = '⛔ Tài khoản gắn với Email này đã bị XÓA khỏi hệ thống. Xin vui lòng liên hệ Hotline: 0906 123 931 để được giải quyết!';
                 }
                 return $isJsonReq 
                     ? response()->json(['success' => false, 'code' => 'ALREADY_EXISTS', 'is_already_registered' => true, 'message' => $err], 422) 
@@ -404,9 +659,9 @@ class AuthController extends Controller
             if ($existing) {
                 $err = "⚠️ Số điện thoại [{$cleanPhone}] đã tồn tại trên hệ thống!";
                 if ($existing->status === 'LOCKED') {
-                    $err = '⛔ Tài khoản gắn với số điện thoại này đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 1900 6067 hoặc SĐT: 0905 123 456 để được hỗ trợ!';
+                    $err = '⛔ Tài khoản gắn với số điện thoại này đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 0906 123 931 hoặc SĐT: 0905 123 456 để được hỗ trợ!';
                 } elseif ($existing->status === 'DELETED') {
-                    $err = '⛔ Tài khoản gắn với số điện thoại này đã bị XÓA khỏi hệ thống. Xin vui lòng liên hệ Hotline: 1900 6067 để được giải quyết!';
+                    $err = '⛔ Tài khoản gắn với số điện thoại này đã bị XÓA khỏi hệ thống. Xin vui lòng liên hệ Hotline: 0906 123 931 để được giải quyết!';
                 }
                 return $isJsonReq 
                     ? response()->json(['success' => false, 'code' => 'ALREADY_EXISTS', 'is_already_registered' => true, 'message' => $err], 422) 
@@ -827,16 +1082,18 @@ class AuthController extends Controller
 
         Log::info("[REGISTER_OTP_VERIFY_SUCCESS] Xác thực OTP thành công cho {$rawIdentifier}");
 
-        $finalIdentifier = !empty($cleanPhone) ? $cleanPhone : $cleanEmail;
+        $isEmailTarget = str_contains($rawIdentifier, '@');
+        $finalIdentifier = $isEmailTarget ? $cleanEmail : (!empty($cleanPhone) ? $cleanPhone : $cleanEmail);
         session([
             'register_otp_verified' => true,
             'register_verified_identifier' => $finalIdentifier,
         ]);
+        \Illuminate\Support\Facades\Cache::put("register_verified_{$finalIdentifier}", true, now()->addMinutes(25));
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
-                'message' => 'Xác thực OTP thành công! Vui lòng thiết lập thông tin và mật khẩu tài khoản.',
+                'message' => 'Xác thực OTP thành công! Vui lòng thiết lập mật khẩu (Họ tên không bắt buộc) để hoàn tất.',
             ]);
         }
 
@@ -845,12 +1102,12 @@ class AuthController extends Controller
 
     public function register(Request $request)
     {
+        $isJsonReq = !$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax() || $request->isJson());
         $request->validate([
-            'name' => 'required|string|max:255',
+            'name' => 'nullable|string|max:255',
             'identifier' => 'required|string',
             'password' => 'required|min:6|confirmed',
         ], [
-            'name.required' => 'Vui lòng nhập họ và tên của bạn!',
             'identifier.required' => 'Vui lòng nhập số điện thoại hoặc Gmail!',
             'password.required' => 'Vui lòng nhập mật khẩu!',
             'password.min' => 'Mật khẩu phải từ 6 ký tự trở lên!',
@@ -858,20 +1115,26 @@ class AuthController extends Controller
         ]);
 
         $identifier = trim($request->input('identifier'));
-        $name = trim($request->input('name'));
+        $rawName = trim((string) $request->input('name', ''));
         $password = (string)$request->input('password');
 
         $isEmail = str_contains($identifier, '@');
         if ($isEmail) {
             $cleanEmail = strtolower(trim($identifier));
             if (!filter_var($cleanEmail, FILTER_VALIDATE_EMAIL)) {
-                return back()->withErrors(['identifier' => 'Địa chỉ Gmail/Email không đúng định dạng!']);
+                return $isJsonReq
+                    ? response()->json(['success' => false, 'message' => 'Địa chỉ Gmail/Email không đúng định dạng!'], 422)
+                    : back()->withErrors(['identifier' => 'Địa chỉ Gmail/Email không đúng định dạng!']);
             }
             if (User::whereRaw('LOWER(TRIM(email)) = ?', [$cleanEmail])->exists()) {
-                return back()->withErrors(['identifier' => "Địa chỉ Gmail [{$cleanEmail}] này đã được sử dụng. Vui lòng chuyển sang tab Đăng Nhập!"]);
+                $err = "Địa chỉ Gmail [{$cleanEmail}] này đã được sử dụng. Vui lòng chuyển sang tab Đăng Nhập!";
+                return $isJsonReq
+                    ? response()->json(['success' => false, 'message' => $err], 422)
+                    : back()->withErrors(['identifier' => $err]);
             }
             $email = $cleanEmail;
             $phone = null;
+            $normIdentifier = $cleanEmail;
         } else {
             // Chuẩn hóa và kiểm tra số điện thoại Việt Nam chuẩn 10 số (+84 hoặc 03, 05, 07, 08, 09)
             $cleanPhone = preg_replace('/[^0-9]/', '', $identifier);
@@ -879,21 +1142,45 @@ class AuthController extends Controller
                 $cleanPhone = '0' . substr($cleanPhone, 2);
             }
             if (!preg_match('/^0[35789][0-9]{8}$/', $cleanPhone)) {
-                return back()->withErrors(['identifier' => 'Số điện thoại không hợp lệ! Vui lòng nhập đúng chuẩn Việt Nam (10 số, bắt đầu bằng 03, 05, 07, 08, 09 hoặc +84).']);
+                $err = 'Số điện thoại không hợp lệ! Vui lòng nhập đúng chuẩn Việt Nam (10 số, bắt đầu bằng 03, 05, 07, 08, 09 hoặc +84).';
+                return $isJsonReq
+                    ? response()->json(['success' => false, 'message' => $err], 422)
+                    : back()->withErrors(['identifier' => $err]);
             }
             if (User::whereRaw("REPLACE(REPLACE(REPLACE(phone, '.', ''), ' ', ''), '-', '') = ?", [$cleanPhone])
                 ->orWhere('phone', $cleanPhone)
                 ->orWhere('email', $cleanPhone . '@nhaxekientruc.vn')
                 ->exists()) {
-                return back()->withErrors(['identifier' => "Số điện thoại [{$cleanPhone}] này đã được đăng ký tài khoản. Vui lòng chuyển sang tab Đăng Nhập!"]);
+                $err = "Số điện thoại [{$cleanPhone}] này đã được đăng ký tài khoản. Vui lòng chuyển sang tab Đăng Nhập!";
+                return $isJsonReq
+                    ? response()->json(['success' => false, 'message' => $err], 422)
+                    : back()->withErrors(['identifier' => $err]);
             }
             $phone = $cleanPhone;
             $email = $cleanPhone . '@nhaxekientruc.vn';
+            $normIdentifier = $cleanPhone;
+        }
+
+        if ($request->boolean('require_otp')) {
+            $verifiedViaSession = session('register_otp_verified') && session('register_verified_identifier') === $normIdentifier;
+            $verifiedViaCache = (bool) \Illuminate\Support\Facades\Cache::get("register_verified_{$normIdentifier}");
+            if (!$verifiedViaSession && !$verifiedViaCache) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vui lòng xác thực mã OTP 6 số trước khi hoàn tất đăng ký tài khoản!',
+                ], 422);
+            }
         }
 
         $isStudentParam = $request->boolean('is_student');
         $isStudentEmail = str_contains(strtolower($email), '.edu.vn') || str_contains(strtolower($email), 'sinhvien');
         $isStudent = $isStudentParam || $isStudentEmail;
+
+        $name = $rawName !== ''
+            ? $rawName
+            : ($isEmail
+                ? (ucfirst(preg_replace('/[^a-zA-Z0-9À-ỹ._\s]/u', '', strstr($email, '@', true) ?: '')) ?: 'Khách hàng')
+                : ('Khách ' . substr($phone, -4)));
 
         $user = User::create([
             'name' => $name,
@@ -913,12 +1200,23 @@ class AuthController extends Controller
             'membership_expires_at' => $isStudent ? now()->addYear() : null,
         ]);
 
+        \Illuminate\Support\Facades\Cache::forget("register_verified_{$normIdentifier}");
         Auth::login($user, true);
-        $request->session()->regenerate();
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
 
         $welcomeMsg = $isStudent
-            ? "🎉 Chào mừng {$user->name}! Bạn đã được kích hoạt Gói PRO (Giảm 30% giá vé suốt 365 ngày) với mã ưu đãi PRO30!"
+            ? "🎉 Chào mừng {$user->name}! Tài khoản Sinh viên đã được kích hoạt 4 mã ưu đãi: SINHVIEN0DONG (100% tối đa 1 ghế, không giới hạn thời hạn), SINHVIEN30 (-30% tối đa 150 lần trong 365 ngày), CHAOBAOMOI (-10% x 2 lần) và SINHVIEN10 (-10% x 20 lần)!"
             : "Chào mừng {$user->name}! Tài khoản nhaxekientruc của bạn đã được khởi tạo thành công.";
+
+        if ($isJsonReq) {
+            return response()->json([
+                'success' => true,
+                'message' => $welcomeMsg,
+                'user' => $user->fresh(),
+            ]);
+        }
 
         return redirect()->intended('/')->with('success', $welcomeMsg);
     }
@@ -955,14 +1253,14 @@ class AuthController extends Controller
 
         // 2. Kiểm tra trạng thái khóa / xóa
         if ($user->status === 'LOCKED') {
-            $msg = '⛔ Tài khoản Google (' . $email . ') của bạn đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 1900 6067 hoặc SĐT: 0905 123 456 để được hỗ trợ mở khóa!';
+            $msg = '⛔ Tài khoản Google (' . $email . ') của bạn đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 0906 123 931 hoặc SĐT: 0905 123 456 để được hỗ trợ mở khóa!';
             if ($request->wantsJson() || $request->ajax() || $request->header('X-Inertia')) {
                 return response()->json(['success' => false, 'message' => $msg], 403);
             }
             return redirect()->route('login')->withErrors(['email' => $msg]);
         }
         if ($user->status === 'DELETED') {
-            $msg = '⛔ Tài khoản Google (' . $email . ') của bạn đã bị XÓA khỏi hệ thống. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 1900 6067 để được giải quyết!';
+            $msg = '⛔ Tài khoản Google (' . $email . ') của bạn đã bị XÓA khỏi hệ thống. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 0906 123 931 để được giải quyết!';
             if ($request->wantsJson() || $request->ajax() || $request->header('X-Inertia')) {
                 return response()->json(['success' => false, 'message' => $msg], 403);
             }
@@ -1040,7 +1338,73 @@ class AuthController extends Controller
     }
 
     /**
-     * Gửi mã OTP cập nhật bổ sung Email (gửi thật về Gmail) hoặc SĐT (gửi qua Zalo)
+     * Đặt lại mật khẩu mới sau khi đã xác thực OTP quên mật khẩu (SMS/Email)
+     */
+    public function resetPasswordByOtp(Request $request)
+    {
+        $request->validate([
+            'target' => 'nullable|string',
+            'new_password' => 'required|string|min:6|confirmed',
+        ], [
+            'new_password.required' => 'Vui lòng nhập mật khẩu mới!',
+            'new_password.min' => 'Mật khẩu mới phải từ 6 ký tự trở lên!',
+            'new_password.confirmed' => 'Mật khẩu xác nhận không trùng khớp!',
+        ]);
+
+        $rawTarget = trim((string) $request->input('target', ''));
+        $isEmail = str_contains($rawTarget, '@');
+        $target = $isEmail
+            ? strtolower($rawTarget)
+            : preg_replace('/[^0-9]/', '', $rawTarget);
+        if (!$isEmail && str_starts_with($target, '84') && strlen($target) === 11) {
+            $target = '0' . substr($target, 2);
+        }
+
+        $user = Auth::user();
+        if (!$user && $target !== '') {
+            $verifiedId = \Illuminate\Support\Facades\Cache::get("auth_otp_verified_{$target}")
+                ?: (session('auth_otp_verified') && session('auth_otp_verified_target') === $target ? true : null);
+            if ($verifiedId) {
+                $user = is_numeric($verifiedId)
+                    ? User::find((int) $verifiedId)
+                    : ($isEmail
+                        ? User::whereRaw('LOWER(TRIM(email)) = ?', [$target])->first()
+                        : User::whereRaw("REPLACE(REPLACE(REPLACE(phone, '.', ''), ' ', ''), '-', '') = ?", [$target])
+                            ->orWhere('phone', $target)
+                            ->orWhere('email', $target . '@nhaxekientruc.vn')
+                            ->first());
+            }
+        }
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Phiên xác thực OTP quên mật khẩu đã hết hạn. Vui lòng gửi lại OTP!',
+            ], 401);
+        }
+
+        $user->password = Hash::make($request->input('new_password'));
+        $user->save();
+
+        if ($target !== '') {
+            \Illuminate\Support\Facades\Cache::forget("auth_otp_verified_{$target}");
+        }
+        session()->forget(['auth_otp_verified', 'auth_otp_verified_target']);
+
+        Auth::login($user, true);
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => "Đã cập nhật mật khẩu mới thành công cho {$user->name}!",
+            'user' => $user->fresh(),
+        ]);
+    }
+
+    /**
+     * Gửi mã OTP cập nhật bổ sung Email (Gmail / .edu.vn) hoặc SĐT (SMS/Voice thật)
      */
     public function sendProfileOtp(Request $request)
     {
@@ -1049,18 +1413,23 @@ class AuthController extends Controller
             'value' => 'required|string',
         ]);
 
+        $user = Auth::user();
+        $isInertia = (bool) $request->header('X-Inertia');
+        if (!$user) {
+            return $isInertia ? back()->withErrors(['otp_error' => 'Vui lòng đăng nhập.']) : response()->json(['success' => false, 'message' => 'Vui lòng đăng nhập.'], 401);
+        }
+
         $type = $request->input('type');
         $val = trim($request->input('value'));
         $otp = sprintf("%06d", mt_rand(100000, 999999));
-        $isInertia = (bool)$request->header('X-Inertia');
-        $isJson = !$isInertia && ($request->wantsJson() || $request->ajax() || $request->isJson() || str_contains($request->header('Accept', ''), 'application/json'));
 
         if ($type === 'email') {
-            if (!preg_match('/^[a-zA-Z0-9._%+-]+@gmail\.com$/i', $val)) {
-                $err = 'Địa chỉ Email bắt buộc phải có đuôi @gmail.com!';
+            $cleanEmail = strtolower($val);
+            if (!preg_match('/^[a-zA-Z0-9._%+-]+@(gmail\.com|[a-zA-Z0-9.-]+\.edu\.vn)$/i', $cleanEmail)) {
+                $err = 'Vui lòng nhập địa chỉ Gmail (@gmail.com) hoặc email sinh viên (.edu.vn) hợp lệ!';
                 return $isInertia ? back()->withErrors(['otp_error' => $err]) : response()->json(['success' => false, 'message' => $err], 422);
             }
-            if (User::where('email', $val)->where('id', '!=', Auth::id())->exists()) {
+            if (User::whereRaw('LOWER(TRIM(email)) = ?', [$cleanEmail])->where('id', '!=', $user->id)->exists()) {
                 $err = 'Email này đã được liên kết với một tài khoản khác!';
                 return $isInertia ? back()->withErrors(['otp_error' => $err]) : response()->json(['success' => false, 'message' => $err], 422);
             }
@@ -1068,79 +1437,27 @@ class AuthController extends Controller
             session([
                 'profile_update_otp' => $otp,
                 'profile_update_type' => 'email',
-                'profile_update_value' => $val,
+                'profile_update_value' => $cleanEmail,
                 'profile_update_expires_at' => now()->addMinutes(10),
             ]);
-            \Illuminate\Support\Facades\Cache::put("profile_otp_{$val}", $otp, now()->addMinutes(15));
+            \Illuminate\Support\Facades\Cache::put("profile_otp_{$cleanEmail}", $otp, now()->addMinutes(15));
+            \Illuminate\Support\Facades\Cache::put("profile_otp_meta_{$user->id}", ['type' => 'email', 'value' => $cleanEmail, 'otp' => $otp], now()->addMinutes(15));
 
-            $mailSent = false;
-            $resendKey = env('RESEND_API_KEY');
-            $brevoKey = env('BREVO_API_KEY');
-            $webhookUrl = env('EMAIL_WEBHOOK_URL', 'https://script.google.com/macros/s/AKfycbzApD7OrDIllIWztGiO_Ory8m-eYOYLCvjUclzeThdOhz4pWTf8fUgPU67vuYIhwvCI/exec');
-
-            // 1. Thử Resend API (cổng 443 - không bị chặn trên Render)
-            if (!empty($resendKey)) {
-                try {
-                    $res = \Illuminate\Support\Facades\Http::withToken($resendKey)->timeout(6)->post('https://api.resend.com/emails', [
-                        'from' => env('MAIL_FROM_ADDRESS', 'onboarding@resend.dev'),
-                        'to' => [$val],
-                        'subject' => "[nhaxekientruc] Mã xác thực OTP liên kết Gmail: {$otp}",
-                        'html' => view('emails.register_otp', ['otp' => $otp, 'email' => $val])->render(),
-                    ]);
-                    if ($res->successful()) $mailSent = true;
-                } catch (\Throwable $e) {}
-            }
-
-            // 2. Thử Brevo API (cổng 443)
-            if (!$mailSent && !empty($brevoKey)) {
-                try {
-                    $res = \Illuminate\Support\Facades\Http::withHeaders([
-                        'api-key' => $brevoKey,
-                        'Content-Type' => 'application/json; charset=utf-8',
-                    ])->timeout(6)->post('https://api.brevo.com/v3/smtp/email', [
-                        'sender' => ['name' => 'Nhà Xe Kiến Trúc', 'email' => env('MAIL_FROM_ADDRESS', 'volananh2k4@gmail.com')],
-                        'to' => [['email' => $val]],
-                        'subject' => "[nhaxekientruc] Mã xác thực OTP liên kết Gmail: {$otp}",
-                        'htmlContent' => view('emails.register_otp', ['otp' => $otp, 'email' => $val])->render(),
-                    ]);
-                    if ($res->successful()) $mailSent = true;
-                } catch (\Throwable $e) {}
-            }
-
-            // 3. Thử Google Apps Script Webhook Relay (cổng 443)
-            if (!$mailSent && !empty($webhookUrl)) {
-                try {
-                    $res = \Illuminate\Support\Facades\Http::withHeaders([
-                        'Content-Type' => 'application/json; charset=utf-8',
-                        'Accept' => 'application/json',
-                    ])->timeout(12)->post($webhookUrl, [
-                        'to' => $val,
-                        'subject' => "[nhaxekientruc] Mã xác thực OTP liên kết Gmail: {$otp}",
-                        'html' => view('emails.register_otp', ['otp' => $otp, 'email' => $val])->render(),
-                    ]);
-                    if ($res->successful()) $mailSent = true;
-                } catch (\Throwable $e) {}
-            }
-
-            // 4. Thử SMTP
-            if (!$mailSent) {
-                try {
-                    \Illuminate\Support\Facades\Mail::send('emails.register_otp', ['otp' => $otp, 'email' => $val], function ($message) use ($val, $otp) {
-                        $message->to($val)->subject("[nhaxekientruc] Mã xác thực OTP liên kết Gmail: {$otp}");
-                    });
-                    $mailSent = true;
-                } catch (\Throwable $e) {}
-            }
-
-            $msg = "Mã xác thực OTP đã được gửi về Gmail {$val}. Quý khách vui lòng kiểm tra hộp thư đến (hoặc Thư rác/Spam) và nhập mã!";
-            return $isInertia ? back()->with('otp_notice', $msg) : response()->json(['success' => true, 'message' => $msg]);
+            $this->sendRealEmailOtp($cleanEmail, $otp, "[nhaxekientruc] Mã xác thực OTP liên kết Gmail: {$otp}");
+            $msg = "Mã xác thực OTP 6 số đã được gửi về hộp thư {$cleanEmail}. Quý khách vui lòng kiểm tra Hộp thư đến (hoặc Spam) và nhập mã!";
+            return $isInertia ? back()->with('otp_notice', $msg) : response()->json(['success' => true, 'message' => $msg, 'value' => $cleanEmail]);
         } else {
-            // Chuẩn hóa SĐT
             $cleanPhone = preg_replace('/[^0-9]/', '', $val);
-            if (str_starts_with($val, '+84')) {
+            if (str_starts_with($cleanPhone, '84') && strlen($cleanPhone) === 11) {
                 $cleanPhone = '0' . substr($cleanPhone, 2);
             }
-            if (User::where('phone', $cleanPhone)->where('id', '!=', Auth::id())->exists()) {
+            if (!preg_match('/^0[35789][0-9]{8}$/', $cleanPhone)) {
+                $err = 'Số điện thoại không hợp lệ! Vui lòng nhập đúng 10 số Việt Nam (03, 05, 07, 08, 09).';
+                return $isInertia ? back()->withErrors(['otp_error' => $err]) : response()->json(['success' => false, 'message' => $err], 422);
+            }
+            if (User::where(function ($q) use ($cleanPhone) {
+                $q->where('phone', $cleanPhone)->orWhereRaw("REPLACE(REPLACE(REPLACE(phone, '.', ''), ' ', ''), '-', '') = ?", [$cleanPhone]);
+            })->where('id', '!=', $user->id)->exists()) {
                 $err = 'Số điện thoại này đã được liên kết với tài khoản khác!';
                 return $isInertia ? back()->withErrors(['otp_error' => $err]) : response()->json(['success' => false, 'message' => $err], 422);
             }
@@ -1152,82 +1469,23 @@ class AuthController extends Controller
                 'profile_update_expires_at' => now()->addMinutes(10),
             ]);
             \Illuminate\Support\Facades\Cache::put("profile_otp_{$cleanPhone}", $otp, now()->addMinutes(15));
+            \Illuminate\Support\Facades\Cache::put("profile_otp_meta_{$user->id}", ['type' => 'phone', 'value' => $cleanPhone, 'otp' => $otp], now()->addMinutes(15));
 
             $method = strtolower($request->input('method', 'sms'));
-            $esmsEnabled = env('ESMS_ENABLED', true);
-            $esmsApiKey = env('ESMS_API_KEY', '5ADB13F158CB8ECD01BDF4CAFBB04D');
-            $esmsSecretKey = env('ESMS_SECRET_KEY', '94FFA280E5A94C1076CAAB9D15CCFA');
-            $phoneSent = false;
-
-            // 1. Nếu người dùng chọn Voice Call (Chỉ khi bật ESMS_ENABLED=true)
-            if ($esmsEnabled && $method === 'voice' && !empty($esmsApiKey) && !empty($esmsSecretKey)) {
-                try {
-                    $voiceUrl = "http://voiceapi.esms.vn/MainService.svc/json/VoiceOTP";
-                    $voiceRes = \Illuminate\Support\Facades\Http::timeout(12)
-                        ->withoutVerifying()
-                        ->get($voiceUrl, [
-                            'ApiKey' => $esmsApiKey,
-                            'SecretKey' => $esmsSecretKey,
-                            'Phone' => $cleanPhone,
-                            'Code' => $otp,
-                            'Speed' => '-1',
-                            'MaxRepeat' => '3',
-                            'Voice' => 'female',
-                        ]);
-                    if ($voiceRes->successful() && ($voiceRes->json('CodeResult') == '100')) {
-                        $phoneSent = true;
-                        $msg = "Tổng đài AI đang kết nối cuộc gọi đọc mã OTP 6 số tới {$cleanPhone}.";
-                    }
-                } catch (\Throwable $ve) {}
-
-                // Gửi kèm ngay 1 tin nhắn SMS viễn thông chuẩn để người dùng luôn nhận được mã
-                try {
-                    $smsUrl = "http://rest.esms.vn/MainService.svc/json/SendMultipleMessage_V4_post_json/";
-                    $smsRes = \Illuminate\Support\Facades\Http::timeout(10)->post($smsUrl, [
-                        'ApiKey' => $esmsApiKey,
-                        'SecretKey' => $esmsSecretKey,
-                        'Phone' => $cleanPhone,
-                        'Content' => "{$otp} la ma xac minh dang ky Baotrixemay cua ban",
-                        'Brandname' => 'Baotrixemay',
-                        'SmsType' => '2',
-                        'IsUnicode' => '0',
-                    ]);
-                    if ($smsRes->successful() && ($smsRes->json('CodeResult') == '100')) {
-                        $phoneSent = true;
-                        if (empty($msg)) {
-                            $msg = "Mã xác thực OTP đã được gửi qua tin nhắn SMS tới số {$cleanPhone}. Quý khách vui lòng kiểm tra hộp thư tin nhắn!";
-                        }
-                    }
-                } catch (\Throwable $se) {}
+            $smsRes = $this->sendRealSmsOtpWithChannel($cleanPhone, $otp, $method);
+            if (empty($smsRes['sent'])) {
+                $errSms = "Không thể gửi mã OTP tới số {$cleanPhone} lúc này. Quý khách vui lòng bấm 'Gọi đọc OTP' hoặc thử lại sau ít phút!";
+                return $isInertia
+                    ? back()->withErrors(['otp_error' => $errSms])
+                    : response()->json(['success' => false, 'message' => $errSms], 502);
             }
+            $msg = ($smsRes['channel'] ?? '') === 'voice'
+                ? "Tổng đài AI đang gọi điện thoại tới số {$cleanPhone} để đọc mã OTP 6 số (tự động chuyển cuộc gọi vì nhà mạng chưa nhận SMS Brandname). Quý khách vui lòng nghe máy!"
+                : "Mã xác thực OTP 6 số đã được gửi qua tin nhắn SMS tới số {$cleanPhone}. Quý khách vui lòng kiểm tra tin nhắn!";
 
-            // 2. Nếu chọn SMS hoặc Voice chưa kích hoạt: gửi SMS viễn thông eSMS (Chỉ khi bật ESMS_ENABLED=true)
-            if (!$phoneSent && $esmsEnabled && !empty($esmsApiKey) && !empty($esmsSecretKey)) {
-                try {
-                    $smsGetUrl = "http://rest.esms.vn/MainService.svc/json/SendMultipleMessage_V4_get";
-                    $smsRes = \Illuminate\Support\Facades\Http::timeout(10)->get($smsGetUrl, [
-                        'ApiKey' => $esmsApiKey,
-                        'SecretKey' => $esmsSecretKey,
-                        'Phone' => $cleanPhone,
-                        'Content' => "{$otp} la ma xac minh dang ky Baotrixemay cua ban",
-                        'Brandname' => 'Baotrixemay',
-                        'SmsType' => '2',
-                        'IsUnicode' => '0',
-                        'Sandbox' => '0',
-                        'RequestId' => \Illuminate\Support\Str::uuid()->toString(),
-                    ]);
-                    if ($smsRes->successful() && ($smsRes->json('CodeResult') == '100')) {
-                        $phoneSent = true;
-                        $msg = "Mã xác thực OTP đã được gửi qua tin nhắn SMS tới số {$cleanPhone}. Quý khách vui lòng kiểm tra hộp thư tin nhắn!";
-                    }
-                } catch (\Throwable $se) {}
-            }
-
-            if (!$phoneSent && !isset($msg)) {
-                $msg = "Mã xác thực OTP đã được gửi tới số điện thoại {$cleanPhone}!";
-            }
-
-            return $isInertia ? back()->with('otp_notice', $msg) : response()->json(['success' => true, 'message' => $msg]);
+            return $isInertia
+                ? back()->with('otp_notice', $msg)
+                : response()->json(['success' => true, 'channel' => $smsRes['channel'], 'message' => $msg, 'value' => $cleanPhone]);
         }
     }
 
@@ -1238,7 +1496,6 @@ class AuthController extends Controller
     {
         $user = Auth::user();
         $isInertia = (bool)$request->header('X-Inertia');
-        $isJson = !$isInertia && ($request->wantsJson() || $request->ajax() || $request->isJson() || str_contains($request->header('Accept', ''), 'application/json'));
 
         if (!$user) {
             $err = 'Vui lòng đăng nhập.';
@@ -1250,15 +1507,16 @@ class AuthController extends Controller
         ]);
 
         $inputOtp = trim($request->input('otp', ''));
-        $savedType = session('profile_update_type');
-        $savedValue = session('profile_update_value');
-        $savedOtp = session('profile_update_otp');
+        $meta = \Illuminate\Support\Facades\Cache::get("profile_otp_meta_{$user->id}");
+        $savedType = session('profile_update_type') ?: ($meta['type'] ?? null);
+        $savedValue = session('profile_update_value') ?: ($meta['value'] ?? null);
+        $savedOtp = session('profile_update_otp') ?: ($meta['otp'] ?? null);
 
         if (empty($savedOtp) && !empty($savedValue)) {
             $savedOtp = \Illuminate\Support\Facades\Cache::get("profile_otp_{$savedValue}");
         }
 
-        if (empty($inputOtp) || $inputOtp !== (string)$savedOtp) {
+        if (empty($inputOtp) || empty($savedOtp) || $inputOtp !== (string)$savedOtp) {
             $err = 'Mã OTP không chính xác hoặc đã hết hạn. Vui lòng kiểm tra lại!';
             return $isInertia ? back()->withErrors(['otp_verify_error' => $err]) : response()->json(['success' => false, 'message' => $err], 422);
         }
@@ -1266,18 +1524,30 @@ class AuthController extends Controller
         if ($savedType === 'email') {
             $user->email = $savedValue;
             $user->email_verified_at = now();
+            if (str_contains(strtolower($savedValue), '.edu.vn') && !$user->is_student) {
+                $user->is_student = true;
+                $user->student_registered_at = $user->student_registered_at ?? now();
+                $user->student_discount_expires_at = $user->student_discount_expires_at ?? now()->addYear();
+                if (in_array(strtoupper((string) $user->membership_plan), ['', 'STANDARD', 'THUONG'])) {
+                    $user->membership_plan = 'PRO';
+                    $user->membership_discount_percent = 30;
+                    $user->membership_expires_at = now()->addYear();
+                }
+            }
             $user->save();
             session()->forget(['profile_update_otp', 'profile_update_type', 'profile_update_value']);
             \Illuminate\Support\Facades\Cache::forget("profile_otp_{$savedValue}");
-            $msg = "Cập nhật và liên kết Gmail {$savedValue} thành công!";
-            return $isInertia ? back()->with('success', $msg) : response()->json(['success' => true, 'message' => $msg, 'email' => $savedValue]);
+            \Illuminate\Support\Facades\Cache::forget("profile_otp_meta_{$user->id}");
+            $msg = "Cập nhật và liên kết Email {$savedValue} thành công!";
+            return $isInertia ? back()->with('success', $msg) : response()->json(['success' => true, 'message' => $msg, 'email' => $savedValue, 'user' => $user->fresh()]);
         } elseif ($savedType === 'phone') {
             $user->phone = $savedValue;
             $user->save();
             session()->forget(['profile_update_otp', 'profile_update_type', 'profile_update_value']);
             \Illuminate\Support\Facades\Cache::forget("profile_otp_{$savedValue}");
+            \Illuminate\Support\Facades\Cache::forget("profile_otp_meta_{$user->id}");
             $msg = "Cập nhật và xác thực Số điện thoại {$savedValue} thành công!";
-            return $isInertia ? back()->with('success', $msg) : response()->json(['success' => true, 'message' => $msg, 'phone' => $savedValue]);
+            return $isInertia ? back()->with('success', $msg) : response()->json(['success' => true, 'message' => $msg, 'phone' => $savedValue, 'user' => $user->fresh()]);
         }
 
         $err = 'Yêu cầu không hợp lệ.';
@@ -1342,12 +1612,12 @@ class AuthController extends Controller
         if ($user) {
             if ($user->status === 'LOCKED') {
                 return redirect()->route('login')->withErrors([
-                    'email' => '⛔ Tài khoản của bạn đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 1900 6067 hoặc SĐT: 0905 123 456 để được hỗ trợ mở khóa tài khoản!'
+                    'email' => '⛔ Tài khoản của bạn đã bị KHÓA. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 0906 123 931 hoặc SĐT: 0905 123 456 để được hỗ trợ mở khóa tài khoản!'
                 ]);
             }
             if ($user->status === 'DELETED') {
                 return redirect()->route('login')->withErrors([
-                    'email' => '⛔ Tài khoản của bạn đã bị XÓA khỏi hệ thống. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 1900 6067 để được giải quyết!'
+                    'email' => '⛔ Tài khoản của bạn đã bị XÓA khỏi hệ thống. Xin vui lòng liên hệ nhà xe nhaxekientruc qua Hotline: 0906 123 931 để được giải quyết!'
                 ]);
             }
             Auth::login($user, true);

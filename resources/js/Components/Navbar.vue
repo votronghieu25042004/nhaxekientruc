@@ -643,7 +643,7 @@
             <!-- Footer Drawer -->
             <div class="p-3.5 bg-slate-50 border-t border-slate-200 text-center space-y-1">
               <div class="flex justify-center gap-2.5 text-xs font-bold text-slate-700">
-                <a href="tel:19006067" class="text-red-600 hover:underline">📞 1900 6067</a>
+                <a href="tel:0906 123 931" class="text-red-600 hover:underline">📞 0906 123 931</a>
                 <span>•</span>
                 <a href="tel:0905123456" class="text-slate-600 hover:underline">0905 123 456</a>
               </div>

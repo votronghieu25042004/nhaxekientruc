@@ -686,7 +686,7 @@ const showDeleteUserModal = ref(false)
 
 const toggleUserStatus = (u) => {
   const actionText = u.status === 'LOCKED' ? 'Mở khóa' : 'Khóa'
-  if (!confirm(`Xác nhận ${actionText} quyền truy cập của tài khoản ${u.name} (${u.phone || u.email})?\n\n${u.status !== 'LOCKED' ? 'Khi bị khóa, tài khoản này sẽ không thể đăng nhập và sẽ nhận thông báo liên hệ Hotline: 1900 6067.' : 'Tài khoản sẽ được mở khóa và đăng nhập lại bình thường.'}`)) return
+  if (!confirm(`Xác nhận ${actionText} quyền truy cập của tài khoản ${u.name} (${u.phone || u.email})?\n\n${u.status !== 'LOCKED' ? 'Khi bị khóa, tài khoản này sẽ không thể đăng nhập và sẽ nhận thông báo liên hệ Hotline: 0906 123 931.' : 'Tài khoản sẽ được mở khóa và đăng nhập lại bình thường.'}`)) return
   router.post(`/admin/roles/users/${u.id}/toggle-status`, {}, {
     preserveScroll: true,
   })

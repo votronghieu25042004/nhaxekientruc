@@ -313,7 +313,7 @@
 
             <div class="p-3 bg-slate-100 rounded-2xl text-[11px] text-slate-600 flex items-center justify-between">
               <span>Cần hỗ trợ đổi chuyến gấp?</span>
-              <a href="tel:19006067" class="text-red-600 font-bold hover:underline">📞 Tổng đài: 1900 6067</a>
+              <a href="tel:0906 123 931" class="text-red-600 font-bold hover:underline">📞 Tổng đài: 0906 123 931</a>
             </div>
           </div>
 
@@ -574,7 +574,7 @@
         <!-- Modal Footer -->
         <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between flex-shrink-0">
           <div class="text-[11px] text-slate-500 hidden sm:block">
-            Tổng đài chăm sóc khách hàng: <strong class="text-red-600 font-mono">1900 6067</strong>
+            Tổng đài chăm sóc khách hàng: <strong class="text-red-600 font-mono">0906 123 931</strong>
           </div>
           <button 
             type="button" 

@@ -308,8 +308,8 @@
                                 Bến xe Trung tâm Đà Nẵng: 185 Tôn Đức Thắng, Hòa Minh, Liên Chiểu, TP. Đà Nẵng
                             </p>
                             <div style="font-size: 12px; color: #334155; margin-bottom: 12px;">
-                                Tổng đài 24/7: <a href="tel:19006067"
-                                    style="color: #b91c1c; font-weight: 900; text-decoration: none;">1900 6067</a>
+                                Tổng đài 24/7: <a href="tel:0906 123 931"
+                                    style="color: #b91c1c; font-weight: 900; text-decoration: none;">0906 123 931</a>
                                 &nbsp;|&nbsp;
                                 Hotline xe: <a href="tel:0905123456"
                                     style="color: #b91c1c; font-weight: 800; text-decoration: none;">0905 123 456</a>

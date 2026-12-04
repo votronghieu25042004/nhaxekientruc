@@ -9,6 +9,7 @@ use App\Http\Controllers\ScannerController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\AiAssistantController;
+use App\Http\Controllers\AdminChatController;
 
 /*
 |--------------------------------------------------------------------------
@@ -37,6 +38,7 @@ Route::get('auth/fast-login/{role}', [AuthController::class, 'fastLoginGet'])->n
 // 1.2 OTP & Quick Authentication
 Route::post('auth/send-otp', [AuthController::class, 'sendOtp'])->name('auth.sendOtp');
 Route::post('auth/verify-otp', [AuthController::class, 'verifyOtp'])->name('auth.verifyOtp');
+Route::post('auth/reset-password-otp', [AuthController::class, 'resetPasswordByOtp'])->name('auth.resetPasswordOtp');
 
 // 1.3 User Profile, Password & Linking Account (Gmail / Phone via OTP)
 Route::post('user/profile', [AuthController::class, 'updateProfile'])->name('user.profile.update');
@@ -99,6 +101,8 @@ Route::post('conductor/scan-qr', [ConductorController::class, 'scanQr'])->name('
 Route::post('conductor/bookings/{id}/no-show', [ConductorController::class, 'markNoShow'])->name('conductor.noShow');
 Route::post('conductor/bookings/{id}/release-seat', [ConductorController::class, 'releaseNoShowSeat'])->name('conductor.releaseSeat');
 Route::post('conductor/bookings/{id}/collect-payment', [ConductorController::class, 'collectPayment'])->name('conductor.collectPayment');
+Route::get('conductor/bookings/{id}/remaining-qr', [ConductorController::class, 'remainingQr'])->name('conductor.remainingQr');
+Route::get('conductor/bookings/{id}/check-remaining-payment', [ConductorController::class, 'checkRemainingPayment'])->name('conductor.checkRemainingPayment');
 Route::post('conductor/trips/{id}/expense', [ConductorController::class, 'storeExpense'])->name('conductor.expense.store');
 Route::post('conductor/trips/{id}/expenses', [ConductorController::class, 'storeExpense']);
 Route::post('conductor/trips/{id}/incident', [ConductorController::class, 'reportIncident'])->name('conductor.incident.store');
@@ -111,14 +115,16 @@ Route::get('driver/history', [DriverController::class, 'history'])->name('driver
 Route::get('api/driver/reviews', [DriverController::class, 'reviewsApi'])->name('api.driver.reviews');
 Route::get('api/driver/history-trips', [DriverController::class, 'historyTripsApi'])->name('api.driver.historyTrips');
 
-    // Bác tài hỗ trợ Check-in & Bán vé tại chỗ / Đón dọc đường (giống lơ xe khi rảnh)
-    Route::post('driver/scan-qr', [ConductorController::class, 'scanQr'])->name('driver.scanQr');
-    Route::post('driver/bookings/{id}/checkin', [ConductorController::class, 'checkinManual'])->name('driver.checkin');
-    Route::post('driver/bookings/{id}/change-seat', [ConductorController::class, 'changeSeat'])->name('driver.changeSeat');
-    Route::post('driver/bookings/{id}/no-show', [ConductorController::class, 'markNoShow'])->name('driver.noShow');
-    Route::post('driver/bookings/{id}/release-seat', [ConductorController::class, 'releaseNoShowSeat'])->name('driver.releaseSeat');
-    Route::post('driver/bookings/{id}/collect-payment', [ConductorController::class, 'collectPayment'])->name('driver.collectPayment');
-    Route::post('driver/trips/{id}/roadside-ticket', [ConductorController::class, 'createRoadsideTicket'])->name('driver.ticket.create');
+// Bác tài hỗ trợ Check-in & Bán vé tại chỗ / Đón dọc đường (giống lơ xe khi rảnh)
+Route::post('driver/scan-qr', [ConductorController::class, 'scanQr'])->name('driver.scanQr');
+Route::post('driver/bookings/{id}/checkin', [ConductorController::class, 'checkinManual'])->name('driver.checkin');
+Route::post('driver/bookings/{id}/change-seat', [ConductorController::class, 'changeSeat'])->name('driver.changeSeat');
+Route::post('driver/bookings/{id}/no-show', [ConductorController::class, 'markNoShow'])->name('driver.noShow');
+Route::post('driver/bookings/{id}/release-seat', [ConductorController::class, 'releaseNoShowSeat'])->name('driver.releaseSeat');
+Route::post('driver/bookings/{id}/collect-payment', [ConductorController::class, 'collectPayment'])->name('driver.collectPayment');
+Route::get('driver/bookings/{id}/remaining-qr', [ConductorController::class, 'remainingQr'])->name('driver.remainingQr');
+Route::get('driver/bookings/{id}/check-remaining-payment', [ConductorController::class, 'checkRemainingPayment'])->name('driver.checkRemainingPayment');
+Route::post('driver/trips/{id}/roadside-ticket', [ConductorController::class, 'createRoadsideTicket'])->name('driver.ticket.create');
 
 Route::post('driver/trips/{id}/accept', [DriverController::class, 'acceptTrip'])->name('driver.trip.accept');
 Route::post('driver/trips/{id}/reject', [DriverController::class, 'rejectTrip'])->name('driver.trip.reject');
@@ -213,6 +219,13 @@ Route::prefix('admin')->group(function () {
     Route::post('refunds/{id}/approve', [AdminController::class, 'approveRefund'])->name('admin.refunds.approve');
     Route::post('refunds/{id}/reject', [AdminController::class, 'rejectRefund'])->name('admin.refunds.reject');
 
+    // Live Chat & AI Support Management (Quản lý Chat AI & Nhắn tin 2 chiều với Khách)
+    Route::get('chats', [AdminChatController::class, 'index'])->name('admin.chats');
+    Route::get('chats/poll', [AdminChatController::class, 'poll'])->name('admin.chats.poll');
+    Route::get('chats/{id}/messages', [AdminChatController::class, 'messages'])->name('admin.chats.messages');
+    Route::post('chats/{id}/reply', [AdminChatController::class, 'reply'])->name('admin.chats.reply');
+    Route::post('chats/{id}/mode', [AdminChatController::class, 'toggleMode'])->name('admin.chats.mode');
+
     // Fleet & Inventory (Vật tư & Chi phí đội xe)
     Route::get('fleet-inventory', [AdminController::class, 'fleetInventoryScreen'])->name('admin.fleetInventory');
     Route::post('fleet-inventory/maintenance', [AdminController::class, 'storeMaintenanceRecord'])->name('admin.fleetInventory.storeMaintenance');
@@ -265,6 +278,11 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('api/ai/chat', [AiAssistantController::class, 'chat']);
     Route::post('api/ai/instant-book', [AiAssistantController::class, 'instantBook'])->name('ai.instant-book');
     Route::post('api/ai/confirm-payment', [AiAssistantController::class, 'confirmPayment'])->name('ai.confirm-payment');
+    Route::post('api/ai/cancel-hold', [AiAssistantController::class, 'cancelHoldBooking'])->name('ai.cancel-hold');
+    Route::post('api/ai/submit-refund', [AiAssistantController::class, 'submitCancelRefund'])->name('ai.submit-refund');
+    Route::get('api/ai/support-thread', [AiAssistantController::class, 'getSupportThread'])->name('ai.support-thread');
+    Route::post('api/ai/request-human', [AiAssistantController::class, 'requestHumanSupport'])->name('ai.request-human');
+    Route::post('api/ai/resume-ai', [AiAssistantController::class, 'resumeAiSupport'])->name('ai.resume-ai');
     Route::post('ai/auto-notify', [AiAssistantController::class, 'autoNotify'])->name('ai.autoNotify');
     Route::post('api/ai/auto-notify', [AiAssistantController::class, 'autoNotify']);
 });

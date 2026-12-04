@@ -654,8 +654,17 @@ class TripController extends Controller
 
         $request->validate([
             'customer_name' => 'required|string|max:255',
-            'customer_phone' => 'required|string|min:9|max:20',
-            'customer_email' => 'required|email|max:255',
+            'customer_phone' => ['required', 'string', 'min:9', 'max:20'],
+            'customer_email' => [
+                'required',
+                'email',
+                'max:255',
+                function ($attribute, $value, $fail) {
+                    if (str_ends_with(strtolower(trim((string) $value)), '@nhaxekientruc.vn')) {
+                        $fail('Quý khách bắt buộc phải liên kết & xác minh Gmail thật (không dùng email tạm) để nhận mã vé QR!');
+                    }
+                },
+            ],
             'seat_numbers' => 'required|array|min:1',
             'pickup_stop_name' => 'required|string',
             'dropoff_stop_name' => 'required|string',
@@ -786,12 +795,12 @@ class TripController extends Controller
         $userEmail = strtolower($authUser?->email ?? $request->input('customer_email', ''));
         $isStudent = str_contains($userEmail, '.edu.vn') || str_contains($userEmail, 'sinhvien') || ($authUser && $authUser->is_student);
 
-        if (in_array(strtoupper($voucherCode), ['SINHVIEN100', 'SINHVIEN0DONG', 'SV0DONG', 'TET0DONG', 'VE0DONG']) || ($isStudent && $authUser && !$authUser->student_first_trip_used && in_array(strtoupper($voucherCode), ['SINHVIEN', 'SINHVIEN30']))) {
+        if (!$voucher && (in_array(strtoupper($voucherCode), ['SINHVIEN100', 'SINHVIEN0DONG', 'SV0DONG', 'TET0DONG', 'VE0DONG']) || ($isStudent && $authUser && !$authUser->student_first_trip_used && in_array(strtoupper($voucherCode), ['SINHVIEN', 'SINHVIEN30'])))) {
             if (!$isStudent) {
-                return back()->withErrors(['voucher' => 'Mã giảm giá 100% chuyến đầu chỉ dành riêng cho sinh viên đã xác minh!']);
+                return back()->withErrors(['voucher' => 'Mã giảm giá 100% chỉ dành riêng cho sinh viên đã xác minh!']);
             }
-            if ($totalSeatCount > 1) {
-                return back()->withErrors(['voucher' => 'Ưu đãi chuyến xe đầu tiên chỉ áp dụng cho tối đa 1 ghế. Quý khách vui lòng chọn đúng 1 ghế!']);
+            if ($totalSeatCount > 1 && in_array(strtoupper($voucherCode), ['SINHVIEN100', 'SINHVIEN0DONG', 'SV0DONG', 'TET0DONG', 'VE0DONG'])) {
+                return back()->withErrors(['voucher' => 'Mã vé 0-Đồng (SINHVIEN0DONG) chỉ áp dụng khi đặt 1 ghế ạ. Với đơn nhiều ghế, Quý khách có thể chọn mã ưu đãi khác (như SINHVIEN30) hoặc đặt riêng 1 ghế nếu muốn dùng vé 0đ!']);
             }
             if ($userId) {
                 $hasUsedFirstTrip = (bool)$authUser->student_first_trip_used || Booking::where('user_id', $userId)
@@ -799,12 +808,13 @@ class TripController extends Controller
                     ->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED'])
                     ->exists();
                 if ($hasUsedFirstTrip && !in_array(strtoupper($voucherCode), ['SINHVIEN', 'SINHVIEN30', 'SINHVIEN10', 'SV10', 'PRO30'])) {
-                    return back()->withErrors(['voucher' => 'Tài khoản đã sử dụng chuyến xe miễn phí 100% lần đầu tiên rồi. Vui lòng sử dụng mã SINHVIEN30 (Giảm 30%) hoặc SINHVIEN10 (Giảm 10%) cho các chuyến tiếp theo!']);
+                    return back()->withErrors(['voucher' => 'Tài khoản đã sử dụng mã vé 0đ rồi. Vui lòng sử dụng mã SINHVIEN30 (Giảm 30%) hoặc SINHVIEN10 (Giảm 10%) cho chuyến đi này!']);
                 }
             }
 
-            // Giảm 100% nhưng tối đa trong 350.000 VNĐ
-            $studentDiscount = min($totalAmount, 350000);
+            // Giảm 100% tối đa cho đúng 1 ghế (giới hạn 500.000đ)
+            $oneSeatFare = (float) ($trip->floor1_price ?? $seatPrice);
+            $studentDiscount = min($totalAmount, $oneSeatFare, 500000);
             $totalAmount = max(0, $totalAmount - $studentDiscount);
             $discountAmount += $studentDiscount;
 
@@ -812,7 +822,12 @@ class TripController extends Controller
                 $authUser->student_first_trip_used = true;
                 $authUser->save();
             }
-        } elseif (in_array(strtoupper($voucherCode), ['SINHVIEN', 'SINHVIEN30', 'SVVN', 'SV2026', 'PRO30', 'ULTRA40', 'ECO20']) || ($isStudent && empty($voucherCode) && $authUser?->is_membership_active)) {
+        } elseif ($voucher && in_array(strtoupper((string)$voucher->code), ['SINHVIEN100', 'SINHVIEN0DONG', 'SV0DONG', 'TET0DONG', 'VE0DONG'])) {
+            if ($authUser) {
+                $authUser->student_first_trip_used = true;
+                $authUser->save();
+            }
+        } elseif (!$voucher && (in_array(strtoupper($voucherCode), ['SINHVIEN', 'SINHVIEN30', 'SVVN', 'SV2026', 'PRO30', 'ULTRA40', 'ECO20']) || ($isStudent && empty($voucherCode) && $authUser?->is_membership_active))) {
             $isCancelled = strtoupper((string)($authUser?->membership_plan ?? '')) === 'CANCELLED';
             if ($isCancelled) {
                 return back()->withErrors(['voucher' => 'Gói ưu đãi hội viên của bạn đã bị hủy, mã này không còn khả dụng!']);
@@ -922,7 +937,8 @@ class TripController extends Controller
             'total_amount' => $totalAmount,
             'paid_amount' => $paidAmount,
             'payment_status' => $paymentStatus,
-            'payment_method' => $isDeposit ? 'DEPOSIT_30' : $request->input('payment_method', 'VIETQR'),
+            'payment_method' => $totalAmount == 0 ? 'VOUCHER_100' : ($isDeposit ? 'DEPOSIT_30' : $request->input('payment_method', 'VIETQR')),
+            'payment_confirmed_at' => $totalAmount == 0 ? now() : null,
             'payment_ref_code' => 'VE' . $bookingCode,
             'checkin_status' => 'PENDING',
             'qr_token' => $seatQrToken,
@@ -961,6 +977,17 @@ class TripController extends Controller
 
         AuditLog::log('CREATE_ONLINE_BOOKING', "Khách {$request->customer_name} ({$request->customer_phone}) đặt vé {$booking->booking_code} ({$totalSeatCount} ghế: {$seatsStr}, {$totalAmount}đ, Cọc: {$paidAmount}đ" . ($voucher ? ", Voucher {$voucher->code}" : "") . "). Mã QR: {$seatQrToken}", 'Booking', $booking->id);
 
+        if (in_array($paymentStatus, ['PAID', 'DEPOSIT_PAID', 'PARTIALLY_PAID'])) {
+            try {
+                \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
+            } catch (\Throwable $e) {}
+            if ($booking->customer_email && filter_var($booking->customer_email, FILTER_VALIDATE_EMAIL)) {
+                try {
+                    \App\Services\EmailService::sendBookingConfirmation($booking);
+                } catch (\Throwable $e) {}
+            }
+        }
+
         // CHÚ Ý: KHÔNG gửi email khi đơn vé đang UNPAID (chưa thanh toán).
         // Email vé điện tử & mã QR check-in sẽ CHỈ được gửi khi khách quét mã chuyển khoản thành công (payment_status = PAID).
 
@@ -971,7 +998,11 @@ class TripController extends Controller
         if ($pointsDiscount > 0) {
             $successMsg .= "Đã đổi {$pointsRedeemed} điểm thưởng giảm " . number_format($pointsDiscount) . "đ trực tiếp vào tiền vé. ";
         }
-        $successMsg .= "Vui lòng quét mã QR để thanh toán. Vé điện tử và mã QR lên xe sẽ được gửi về Gmail {$request->customer_email} ngay khi thanh toán thành công.";
+        if ($totalAmount == 0) {
+            $successMsg .= "Xác nhận thanh toán 0đ thành công! Vé điện tử và mã QR lên xe đã được gửi về Gmail {$request->customer_email}.";
+        } else {
+            $successMsg .= "Vui lòng quét mã QR để thanh toán. Vé điện tử và mã QR lên xe sẽ được gửi về Gmail {$request->customer_email} ngay khi thanh toán thành công.";
+        }
 
         return redirect()->route('booking.payment', ['code' => $bookingCode])
             ->with('success', $successMsg);
@@ -991,17 +1022,42 @@ class TripController extends Controller
             'bookingSeats',
         ])->where('booking_code', $code)->firstOrFail();
 
+        // Tự động giải phóng nếu đơn UNPAID đã quá hạn giữ chỗ 5 phút
+        if ($booking->payment_status === 'UNPAID' && $booking->created_at && Carbon::parse($booking->created_at)->lt(now()->subMinutes(5))) {
+            \App\Services\SeatSegmentService::autoReleaseExpiredHolds();
+            $booking->refresh();
+        }
+
         if (in_array($booking->payment_status, ['PAID', 'DEPOSIT_PAID', 'PARTIALLY_PAID'])) {
             try {
                 \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
             } catch (\Throwable $e) {}
         }
 
+        $isCancelled = in_array($booking->payment_status, ['CANCELLED', 'REFUNDED']);
         $isDeposit = ($booking->payment_method === 'DEPOSIT_30' || str_contains($booking->notes ?? '', 'Cọc trước 30%'));
         $targetPayAmount = $isDeposit ? (float) round($booking->total_amount * 0.3) : (float) $booking->total_amount;
         $remainingAmount = max(0, (float) $booking->total_amount - $targetPayAmount);
 
-        $vietQr = \App\Services\VietQrService::generatePaymentData($booking, $targetPayAmount);
+        // Không sinh mã QR thanh toán nếu đơn giữ chỗ đã hủy / hết hạn
+        $vietQr = $isCancelled
+            ? [
+                'mbbank_qr_url' => null,
+                'mbbank_local_qr' => null,
+                'momo_qr_url' => null,
+                'momo_local_qr' => null,
+                'bank_name' => 'MBBank',
+                'account_no' => '',
+                'account_name' => '',
+                'content' => '',
+            ]
+            : \App\Services\VietQrService::generatePaymentData($booking, $targetPayAmount);
+
+        $remainingHoldSeconds = 0;
+        if ($booking->payment_status === 'UNPAID' && $booking->created_at) {
+            $expiresAt = Carbon::parse($booking->created_at)->addMinutes(5);
+            $remainingHoldSeconds = max(0, (int) now()->diffInSeconds($expiresAt, false));
+        }
 
         $trip = $booking->trip;
         $seatsArr = $booking->bookingSeats->pluck('seat_number')->toArray();
@@ -1020,6 +1076,8 @@ class TripController extends Controller
                 'is_deposit' => $isDeposit,
                 'deposit_percent' => $isDeposit ? 30 : 100,
                 'payment_status' => $booking->payment_status,
+                'is_cancelled' => $isCancelled,
+                'remaining_hold_seconds' => $remainingHoldSeconds,
                 'payment_method' => $booking->payment_method,
                 'payment_confirmed_at' => $booking->payment_confirmed_at ? $booking->payment_confirmed_at->format('H:i d/m/Y') : null,
                 'seats' => $seatsArr,
@@ -1047,13 +1105,21 @@ class TripController extends Controller
             ->where('booking_code', $code)
             ->firstOrFail();
 
-        $isDeposit = ($booking->payment_method === 'DEPOSIT_30' || str_contains($booking->notes ?? '', 'Cọc trước 30%'));
-        $targetPayAmount = $isDeposit ? (float) round($booking->total_amount * 0.3) : (float) $booking->total_amount;
-        $isPaidStatus = in_array($booking->payment_status, ['PAID', 'DEPOSIT_PAID', 'PARTIALLY_PAID']);
+        if ($booking->payment_status === 'UNPAID' && $booking->created_at && Carbon::parse($booking->created_at)->lt(now()->subMinutes(5))) {
+            \App\Services\SeatSegmentService::autoReleaseExpiredHolds();
+            $booking->refresh();
+        }
 
-        // 1. Tự động kiểm tra API SePay nếu có cấu hình SEPAY_API_TOKEN
+        $isDeposit = ($booking->payment_method === 'DEPOSIT_30' || str_contains($booking->notes ?? '', 'Cọc trước 30%'));
+        $fullAmount = (float) $booking->total_amount;
+        $depositAmount = (float) round($fullAmount * 0.3);
+        $targetPayAmount = $isDeposit ? $depositAmount : $fullAmount;
+        $isPaidStatus = in_array($booking->payment_status, ['PAID', 'DEPOSIT_PAID', 'PARTIALLY_PAID']);
+        $isCancelledStatus = in_array($booking->payment_status, ['CANCELLED', 'REFUNDED']);
+
+        // 1. Tự động kiểm tra API SePay nếu có cấu hình SEPAY_API_TOKEN (không kiểm tra đơn đã hủy)
         $sepayToken = env('SEPAY_API_TOKEN');
-        if (!empty($sepayToken) && !$isPaidStatus) {
+        if (!empty($sepayToken) && !$isPaidStatus && !$isCancelledStatus) {
             try {
                 $accNo = env('VIETQR_ACCOUNT_NO', '09025042004');
                 $response = \Illuminate\Support\Facades\Http::timeout(5)
@@ -1067,6 +1133,7 @@ class TripController extends Controller
                     $transactions = $response->json('transactions') ?? [];
                     foreach ($transactions as $tx) {
                         $txContent = strtoupper($tx['transaction_content'] ?? '');
+                        $txAmount = (float) ($tx['amount_in'] ?? $tx['transferAmount'] ?? $tx['amount'] ?? 0);
                         $rawBookingCode = strtoupper($booking->booking_code); // KT-2QFWP1
                         $cleanBookingCode = preg_replace('/[^A-Z0-9]/', '', $rawBookingCode); // KT2QFWP1
                         $cleanTx = preg_replace('/[^A-Z0-9]/', '', $txContent);
@@ -1078,14 +1145,20 @@ class TripController extends Controller
                             || (strlen($shortCode) >= 4 && str_contains($cleanTx, $shortCode));
 
                         if ($isMatched) {
-                            $booking->payment_status = $isDeposit ? 'DEPOSIT_PAID' : 'PAID';
-                            $booking->paid_amount = $targetPayAmount;
+                            // Tự động nhận diện khách quét Full 100% hay Cọc 30% theo số tiền thật nhận được
+                            $paidFull = ($txAmount > 0 && $txAmount >= ($fullAmount - 1000)) || (!$isDeposit && $txAmount <= 0);
+                            $booking->payment_status = $paidFull ? 'PAID' : 'DEPOSIT_PAID';
+                            $booking->paid_amount = $paidFull ? $fullAmount : ($txAmount > 0 ? min($fullAmount, $txAmount) : $depositAmount);
                             $booking->payment_confirmed_at = now();
-                            $booking->payment_method = $isDeposit ? 'DEPOSIT_30' : 'VIETQR';
+                            $booking->payment_method = $paidFull ? 'VIETQR' : 'DEPOSIT_30';
                             $booking->payment_ref_code = $tx['reference_number'] ?? ('SEPAY-' . ($tx['id'] ?? time()));
                             $booking->save();
 
-                            AuditLog::log('SEPAY_AUTO_PAID', "Tự động nhận diện giao dịch SePay MBBank 09025042004 cho vé {$booking->booking_code} (" . ($isDeposit ? "Cọc 30%: " . number_format($targetPayAmount) . "đ" : "100%: " . number_format($booking->total_amount) . "đ") . ")", 'Booking', $booking->id);
+                            AuditLog::log('SEPAY_AUTO_PAID', "Tự động nhận diện giao dịch SePay MBBank 09025042004 cho vé {$booking->booking_code} (" . ($paidFull ? "100%: " . number_format($fullAmount) . "đ" : "Cọc 30%: " . number_format($booking->paid_amount) . "đ") . ")", 'Booking', $booking->id);
+
+                            try {
+                                \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
+                            } catch (\Throwable $pdfEx) {}
 
                             // GỬI EMAIL VÉ ĐIỆN TỬ VỀ GMAIL NGAY KHI THANH TOÁN THÀNH CÔNG
                             if ($booking->customer_email && filter_var($booking->customer_email, FILTER_VALIDATE_EMAIL)) {
@@ -1111,10 +1184,17 @@ class TripController extends Controller
             'booking_code' => $booking->booking_code,
             'payment_status' => $booking->payment_status,
             'is_paid' => in_array($booking->payment_status, ['PAID', 'DEPOSIT_PAID', 'PARTIALLY_PAID']),
-            'is_deposit' => $isDeposit,
+            'is_cancelled' => in_array($booking->payment_status, ['CANCELLED', 'REFUNDED']),
+            'is_full_paid' => $booking->payment_status === 'PAID',
+            'is_deposit' => $booking->payment_status === 'DEPOSIT_PAID' || ($booking->payment_status === 'UNPAID' && $isDeposit),
+            'total_amount' => (float)$booking->total_amount,
             'paid_amount' => (float)$booking->paid_amount,
             'remaining_amount' => max(0, (float)$booking->total_amount - (float)$booking->paid_amount),
             'payment_confirmed_at' => $booking->payment_confirmed_at ? $booking->payment_confirmed_at->format('H:i d/m/Y') : null,
+            'route_name' => $booking->trip?->route?->name,
+            'departure_time' => $booking->trip?->departure_time ? Carbon::parse($booking->trip->departure_time)->format('H:i d/m/Y') : null,
+            'seats' => $booking->bookingSeats->pluck('seat_number')->filter()->values()->all(),
+            'customer_email' => $booking->customer_email,
         ]);
     }
 
@@ -1127,11 +1207,17 @@ class TripController extends Controller
             ->where('booking_code', $code)
             ->firstOrFail();
 
+        if ($booking->payment_status === 'UNPAID' && $booking->created_at && Carbon::parse($booking->created_at)->lt(now()->subMinutes(5))) {
+            \App\Services\SeatSegmentService::autoReleaseExpiredHolds();
+            $booking->refresh();
+        }
+
         $isDeposit = ($booking->payment_method === 'DEPOSIT_30' || str_contains($booking->notes ?? '', 'Cọc trước 30%'));
         $targetPayAmount = $isDeposit ? (float) round($booking->total_amount * 0.3) : (float) $booking->total_amount;
 
         // Kiểm tra xem giao dịch đã thực sự được thanh toán qua Webhook hoặc SePay hay chưa
         $isPaid = in_array($booking->payment_status, ['PAID', 'DEPOSIT_PAID', 'PARTIALLY_PAID']);
+        $newlyPaidBySepay = false;
 
         // Thử kiểm tra SePay API nếu có token
         $sepayToken = env('SEPAY_API_TOKEN');
@@ -1167,6 +1253,7 @@ class TripController extends Controller
                             $booking->payment_ref_code = $tx['reference_number'] ?? ('SEPAY-' . ($tx['id'] ?? time()));
                             $booking->save();
                             $isPaid = true;
+                            $newlyPaidBySepay = true;
                             break;
                         }
                     }
@@ -1184,6 +1271,12 @@ class TripController extends Controller
         try {
             \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
         } catch (\Throwable $e) {}
+
+        if ($newlyPaidBySepay && $booking->customer_email && !str_ends_with(strtolower($booking->customer_email), '@nhaxekientruc.vn') && filter_var($booking->customer_email, FILTER_VALIDATE_EMAIL)) {
+            try {
+                \App\Services\EmailService::sendBookingConfirmation($booking);
+            } catch (\Throwable $e) {}
+        }
 
         AuditLog::log('CONFIRM_VIETQR_PAYMENT', "Giao dịch thanh toán VietQR cho đơn vé {$booking->booking_code} đã được xác thực.", 'Booking', $booking->id);
 
@@ -1247,20 +1340,48 @@ class TripController extends Controller
         }
 
         if ($booking) {
-            $isDeposit = ($booking->payment_method === 'DEPOSIT_30' || str_contains($booking->notes ?? '', 'Cọc trước 30%'));
-            $targetPayAmount = $isDeposit ? (float) round($booking->total_amount * 0.3) : (float) $booking->total_amount;
+            $fullAmount = (float) $booking->total_amount;
+            $depositAmount = (float) round($fullAmount * 0.3);
+            $alreadyDeposited = in_array($booking->payment_status, ['DEPOSIT_PAID', 'PARTIALLY_PAID']);
 
-            $booking->payment_status = $isDeposit ? 'DEPOSIT_PAID' : 'PAID';
-            $booking->paid_amount = $amount > 0 ? $amount : $targetPayAmount;
-            $booking->payment_confirmed_at = now();
-            $booking->payment_method = $isDeposit ? 'DEPOSIT_30' : 'VIETQR';
-            $booking->payment_ref_code = $request->input('referenceCode') ?? ('MB-' . now()->format('YmdHis'));
-            $booking->save();
-                        try {
-                            \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
-                        } catch (\Throwable $e) {}
+            if ($alreadyDeposited) {
+                $remaining = max(0, $fullAmount - (float) $booking->paid_amount);
+                $newPaidTotal = min($fullAmount, (float) $booking->paid_amount + ($amount > 0 ? $amount : $remaining));
+                $isNowFull = $newPaidTotal >= ($fullAmount - 1000);
+                $booking->paid_amount = $isNowFull ? $fullAmount : $newPaidTotal;
+                $booking->payment_status = $isNowFull ? 'PAID' : $booking->payment_status;
+                $booking->payment_confirmed_at = now();
+                if ($isNowFull) {
+                    $booking->payment_method = 'DEPOSIT_30_VIETQR';
+                    $booking->notes = ($booking->notes ? $booking->notes . ' | ' : '') . '[VIETQR_REMAINING] Thu đủ phần còn lại (' . number_format($remaining, 0, ',', '.') . 'đ) qua VietQR';
+                }
+                if (str_contains($normalizedContent, 'TTKT') && $isNowFull) {
+                    $booking->checkin_status = 'CHECKED_IN';
+                    $booking->boarding_status = 'BOARDED';
+                    $booking->is_boarded = 1;
+                    $booking->checkin_method = 'QR_SCAN';
+                    $booking->checked_in_at = now();
+                    $booking->checked_in_by = $booking->checked_in_by ?: 'VietQR SePay';
+                    $booking->bookingSeats()->update(['checkin_status' => 'boarded']);
+                }
+                $booking->save();
+            } else {
+                $isDeposit = ($booking->payment_method === 'DEPOSIT_30' || str_contains($booking->notes ?? '', 'Cọc trước 30%'));
+                $paidFull = ($amount > 0 && $amount >= ($fullAmount - 1000)) || (!$isDeposit && $amount <= 0);
 
-            AuditLog::log('WEBHOOK_VIETQR_PAID', "Tự động nhận tiền thật từ MBBank 09025042004 (VO TRONG HIEU) cho vé {$booking->booking_code}. Số tiền: " . number_format($amount ?: $targetPayAmount) . "đ (" . ($isDeposit ? "Cọc 30%" : "Đủ 100%") . "). Nội dung: {$content}", 'Booking', $booking->id);
+                $booking->payment_status = $paidFull ? 'PAID' : 'DEPOSIT_PAID';
+                $booking->paid_amount = $paidFull ? $fullAmount : ($amount > 0 ? min($fullAmount, $amount) : $depositAmount);
+                $booking->payment_confirmed_at = now();
+                $booking->payment_method = $paidFull ? 'VIETQR' : 'DEPOSIT_30';
+                $booking->payment_ref_code = $request->input('referenceCode') ?? ('MB-' . now()->format('YmdHis'));
+                $booking->save();
+            }
+
+            try {
+                \App\Services\PdfTicketService::saveTicketToPdfFolder($booking);
+            } catch (\Throwable $e) {}
+
+            AuditLog::log('WEBHOOK_VIETQR_PAID', "Tự động nhận tiền thật từ MBBank 09025042004 (VO TRONG HIEU) cho vé {$booking->booking_code}. Số tiền giao dịch: " . number_format($amount ?: $booking->paid_amount) . "đ. Trạng thái: {$booking->payment_status}. Nội dung: {$content}", 'Booking', $booking->id);
 
             // Tự động gửi email xác nhận kèm file vé PDF
             if ($booking->customer_email && filter_var($booking->customer_email, FILTER_VALIDATE_EMAIL)) {
@@ -1299,13 +1420,14 @@ class TripController extends Controller
                 try {
                     \Illuminate\Support\Facades\DB::table('membership_subscriptions')->insert([
                         'user_id' => $targetUser->id,
-                        'plan' => $plan,
+                        'plan_code' => $plan,
+                        'plan_name' => $planName,
                         'discount_percent' => $discountPercent,
                         'price' => $amount > 0 ? $amount : $price,
                         'duration_months' => 12,
                         'starts_at' => now(),
                         'expires_at' => now()->addYear(),
-                        'payment_status' => 'COMPLETED',
+                        'status' => 'COMPLETED',
                         'payment_method' => 'SEPAY_WEBHOOK_MBBANK',
                         'created_at' => now(),
                         'updated_at' => now(),
@@ -1548,6 +1670,20 @@ class TripController extends Controller
             return back()->with('error', 'Yêu cầu hoàn tiền của bạn đang được Ban quản trị xử lý.');
         }
 
+        if ($booking->payment_status === 'UNPAID') {
+            return back()->with('error', 'Vé này đang giữ chỗ chưa thanh toán nên không phát sinh hoàn tiền.');
+        }
+
+        $eval = \App\Services\RefundPolicyService::evaluate($booking);
+        if (!empty($eval['is_free_ticket'])) {
+            $request->validate(['reason' => 'nullable|string|max:500']);
+            \App\Services\RefundPolicyService::cancelWithoutBankRefund(
+                $booking,
+                (string) $request->input('reason', 'Khách hủy vé ưu đãi 0đ')
+            );
+            return back()->with('success', "Đã hủy vé #{$booking->booking_code} và mở lại ghế thành công (vé 0đ không phát sinh giao dịch hoàn tiền).");
+        }
+
         $request->validate([
             'bank_name' => 'required|string|max:100',
             'account_number' => 'required|string|max:50',
@@ -1559,102 +1695,20 @@ class TripController extends Controller
             'exception_note' => 'nullable|string|max:1000',
         ]);
 
-        $depTime = $booking->trip && $booking->trip->departure_time 
-            ? Carbon::parse($booking->trip->departure_time)->timezone('Asia/Ho_Chi_Minh')
-            : null;
+        $res = \App\Services\RefundPolicyService::submitRefundRequest(
+            $booking,
+            (string) $request->bank_name,
+            (string) $request->account_number,
+            (string) $request->account_name,
+            (string) $request->reason,
+            $request->file('qr_image'),
+            $request->filled('qr_url') ? (string) $request->qr_url : null,
+            $request->filled('exception_note') ? (string) $request->exception_note : null
+        );
 
-        $now = Carbon::now('Asia/Ho_Chi_Minh');
-        $hoursUntilDep = $depTime ? $now->diffInHours($depTime, false) : 0;
-        if ($depTime && $now->gt($depTime)) {
-            $hoursUntilDep = -1;
+        if (empty($res['success'])) {
+            return back()->with('error', $res['error'] ?? 'Không thể gửi yêu cầu hoàn tiền lúc này.');
         }
-
-        $isTripCompleted = in_array($booking->trip?->status, ['COMPLETED', 'CLOSED']);
-        $minutesSinceBooking = $booking->created_at ? $booking->created_at->diffInMinutes($now) : 999;
-        $isGracePeriod = ($minutesSinceBooking <= 120 && !$isTripCompleted && $hoursUntilDep > 0);
-
-        $policies = CancellationPolicy::where('is_active', true)->orderBy('hours_before', 'desc')->get();
-        
-        $applicablePolicy = null;
-        foreach ($policies as $pol) {
-            if ($hoursUntilDep >= $pol->hours_before) {
-                $applicablePolicy = $pol;
-                break;
-            }
-        }
-        if (!$applicablePolicy && $policies->isNotEmpty()) {
-            $applicablePolicy = $policies->last();
-        }
-
-        if ($isGracePeriod) {
-            $refundPercent = 100;
-            $isEligible = true;
-        } else {
-            $refundPercent = $applicablePolicy ? (int)$applicablePolicy->refund_percent : 70;
-            if ($refundPercent <= 0 && $hoursUntilDep >= 0 && !$isTripCompleted) {
-                $refundPercent = 70;
-            }
-            $isEligible = ($hoursUntilDep >= 0 && !$isTripCompleted && $refundPercent > 0);
-        }
-
-        $isInsist = (bool)$request->input('insist_exception', true);
-
-        $paidAmount = (float)($booking->paid_amount ?: $booking->total_amount);
-        $refundAmount = round($paidAmount * ($refundPercent / 100));
-
-        // Xử lý mã QR ngân hàng
-        $qrPath = null;
-        if ($request->hasFile('qr_image')) {
-            $file = $request->file('qr_image');
-            $fileName = 'refund_qr_' . $booking->booking_code . '_' . time() . '.' . $file->getClientOriginalExtension();
-            $destDir = public_path('uploads/refund_qrs');
-            if (!file_exists($destDir)) {
-                mkdir($destDir, 0777, true);
-            }
-            $file->move($destDir, $fileName);
-            $qrPath = '/uploads/refund_qrs/' . $fileName;
-        } elseif ($request->filled('qr_url')) {
-            $qrPath = $request->qr_url;
-        } else {
-            // Tự sinh VietQR chuẩn chuyển khoản ngân hàng
-            $cleanAcc = preg_replace('/[^0-9]/', '', $request->account_number);
-            $cleanBank = trim($request->bank_name);
-            $transferAmount = $refundAmount > 0 ? $refundAmount : $paidAmount;
-            $qrPath = "https://img.vietqr.io/image/{$cleanBank}-{$cleanAcc}-compact2.png?amount={$transferAmount}&addInfo=HOAN+VE+{$booking->booking_code}";
-        }
-
-        $fullReason = $request->reason;
-        if ($isGracePeriod) {
-            $fullReason .= " [ÂN HẠN VỪA ĐẶT VÉ TRONG 2 GIỜ: HOÀN 100%]";
-        } elseif (!$isEligible) {
-            $fullReason .= " [KIẾN NGHỊ NGOẠI LỆ (XE ĐÃ CHẠY): " . ($request->exception_note ?: 'Khách hàng gửi yêu cầu hủy vé & hoàn tiền qua hệ thống') . "]";
-        }
-
-        // Cập nhật thông tin yêu cầu hoàn tiền - Ghế VẪN ĐƯỢC GIỮ NGUYÊN cho đến khi Admin duyệt
-        $booking->refund_bank_name = $request->bank_name;
-        $booking->refund_account_number = $request->account_number;
-        $booking->refund_account_name = mb_strtoupper($request->account_name, 'UTF-8');
-        $booking->refund_qr_code = $qrPath;
-        $booking->refund_amount = $refundAmount;
-        $booking->refund_status = 'PENDING';
-        $booking->refund_reason = $fullReason;
-        $booking->refund_requested_at = now();
-        // Ghế vẫn giữ chỗ, không set CANCELLED và không giải phóng ghế ở đây
-        // Ghế chỉ được giải phóng khi Admin duyệt đơn hoàn tiền trong AdminController::approveRefund
-
-        $policyTag = $isGracePeriod ? " [Ân hạn hủy nhanh sau khi đặt: 100%]" : " [Chính sách: {$refundPercent}%]";
-        $actionNote = "Khách gửi đơn hủy vé & yêu cầu hoàn tiền (Đang chờ Admin duyệt) lúc " . now()->format('d/m/Y H:i') . 
-                      ". STK: {$request->account_number} ({$request->bank_name}) - Chủ TK: " . mb_strtoupper($request->account_name, 'UTF-8') . 
-                      " - Số tiền dự kiến hoàn: " . number_format($refundAmount, 0, ',', '.') . "đ ({$refundPercent}%)." . $policyTag;
-        $booking->notes = $booking->notes ? ($booking->notes . " | " . $actionNote) : $actionNote;
-        $booking->save();
-
-        AuditLog::create([
-            'trip_id' => $booking->trip_id,
-            'action' => 'REFUND_REQUESTED',
-            'description' => "Khách {$booking->customer_name} gửi yêu cầu hủy vé #{$booking->booking_code} và hoàn tiền " . number_format($refundAmount, 0, ',', '.') . "đ qua STK {$request->account_number} ({$request->bank_name}).",
-            'performed_by' => $booking->customer_name ?: 'Khách hàng',
-        ]);
 
         return back()->with('success', 'Đơn yêu cầu hủy vé & hoàn tiền đã được gửi thành công! Quý khách vui lòng chờ Ban quản trị kiểm tra thông tin và thực hiện lệnh chuyển khoản.');
     }
@@ -1761,45 +1815,18 @@ class TripController extends Controller
 
         $policies = CancellationPolicy::where('is_active', true)->orderBy('hours_before', 'desc')->get();
 
-        $bookings = $query->orderBy('created_at', 'desc')->get()->map(function ($b) use ($policies) {
+        $bookings = $query->orderBy('created_at', 'desc')->get()->map(function ($b) {
             $isTripDone = in_array($b->trip?->status, ['COMPLETED', 'CLOSED']);
             $isAwarded = (bool)($b->points_awarded || ($isTripDone && $b->payment_status === 'PAID'));
             $pts = (int)($b->points_earned ?: ($b->paid_amount / 1000));
             if ($pts <= 0) $pts = (int)($b->total_amount / 1000);
 
-            $depTime = $b->trip?->departure_time ? Carbon::parse($b->trip->departure_time)->timezone('Asia/Ho_Chi_Minh') : null;
-            $now = Carbon::now('Asia/Ho_Chi_Minh');
-            $hoursUntilDep = $depTime ? $now->diffInHours($depTime, false) : 0;
-            if ($depTime && $now->gt($depTime)) {
-                $hoursUntilDep = -1;
-            }
-
-            $minutesSinceBooking = $b->created_at ? $b->created_at->diffInMinutes($now) : 999;
-            $isGracePeriod = ($minutesSinceBooking <= 120 && !$isTripDone && $hoursUntilDep > 0);
-
-            if ($isGracePeriod) {
-                $refundPercent = 100;
-                $isEligible = true;
-            } else {
-                $applicablePolicy = null;
-                foreach ($policies as $pol) {
-                    if ($hoursUntilDep >= $pol->hours_before) {
-                        $applicablePolicy = $pol;
-                        break;
-                    }
-                }
-                if (!$applicablePolicy && $policies->isNotEmpty()) {
-                    $applicablePolicy = $policies->last();
-                }
-                $refundPercent = $applicablePolicy ? (int)$applicablePolicy->refund_percent : 70;
-                if ($refundPercent <= 0 && $hoursUntilDep >= 0 && !$isTripDone) {
-                    $refundPercent = 70;
-                }
-                $isEligible = ($hoursUntilDep >= 0 && !$isTripDone && $refundPercent > 0);
-            }
-
-            $paid = (float)($b->paid_amount ?: $b->total_amount);
-            $estimatedRefund = round($paid * ($refundPercent / 100));
+            $eval = \App\Services\RefundPolicyService::evaluate($b);
+            $hoursUntilDep = $eval['hours_until_dep'];
+            $refundPercent = $eval['refund_percent'];
+            $isEligible = $eval['is_eligible'];
+            $paid = $eval['paid_amount'];
+            $estimatedRefund = $eval['refund_amount'];
 
             return [
                 'id'             => $b->id,
@@ -1842,11 +1869,15 @@ class TripController extends Controller
                 'refund_account_number' => $b->refund_account_number,
                 'refund_account_name' => $b->refund_account_name,
                 'refund_qr_code' => $b->refund_qr_code,
+                'refund_reason' => $b->refund_reason,
+                'refund_requested_at' => $b->refund_requested_at ? Carbon::parse($b->refund_requested_at)->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : null,
                 'refund_admin_notes' => $b->refund_admin_notes,
+                'policy_label' => $eval['policy_label'],
+                'is_free_ticket' => $eval['is_free_ticket'],
                 'hours_until_departure' => round($hoursUntilDep, 1),
                 'is_eligible_for_refund' => $isEligible,
                 'refund_percent' => $refundPercent,
-                'is_cancellable' => !in_array($b->payment_status, ['REFUNDED']) && !$isTripDone && empty($b->refund_status),
+                'is_cancellable' => !in_array($b->payment_status, ['REFUNDED', 'CANCELLED', 'UNPAID']) && !$isTripDone && empty($b->refund_status),
             ];
         });
 
@@ -2068,11 +2099,10 @@ class TripController extends Controller
                     'message' => 'Mã vé 0đ dành riêng cho Sinh viên các trường đại học (.edu.vn)!'
                 ];
             }
-            $seatCount = count($seatNumbers);
-            if ($seatCount > 1) {
+            if (count($seatNumbers) > 1) {
                 return [
                     'valid' => false,
-                    'message' => 'Mã vé chuyến đầu tiên chỉ áp dụng cho tối đa 1 ghế. Quý khách vui lòng chọn đúng 1 ghế!'
+                    'message' => 'Mã SINHVIEN0DONG (giảm 100%) chỉ áp dụng khi đặt 1 ghế ạ. Với đơn nhiều ghế, Quý khách có thể chọn mã ưu đãi khác (như SINHVIEN30) hoặc đặt riêng 1 ghế nếu muốn sử dụng vé 0đ!'
                 ];
             }
             if ($authUser) {
@@ -2084,7 +2114,7 @@ class TripController extends Controller
                 if ($hasUsedFirstTrip) {
                     return [
                         'valid' => false,
-                        'message' => 'Bạn đã sử dụng gói miễn phí 100% chuyến đầu tiên rồi. Vui lòng sử dụng mã SINHVIEN30 (Giảm 30%) hoặc SINHVIEN10 (Giảm 10%) cho chuyến đi này!'
+                        'message' => 'Bạn đã sử dụng mã vé 0đ SINHVIEN0DONG trước đó rồi. Vui lòng sử dụng mã SINHVIEN30 (Giảm 30%) hoặc SINHVIEN10 (Giảm 10%) cho chuyến đi này!'
                     ];
                 }
             }
@@ -2122,7 +2152,11 @@ class TripController extends Controller
                 ->where(function ($q) use ($voucher, $code) {
                     $q->where('voucher_code', $voucher->code)->orWhere('voucher_code', $code);
                 })
-                ->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED'])
+                ->where(function ($q) {
+                    // Tính cả các vé đã từng thanh toán/xác nhận dù sau đó khách tự hủy (để hủy đặt lại không được reset thêm lượt)
+                    $q->whereIn('payment_status', ['PAID', 'DEPOSIT_PAID', 'PARTIALLY_PAID', 'REFUNDED'])
+                      ->orWhereNotNull('payment_confirmed_at');
+                })
                 ->count();
 
             if ($usedByUserCount >= $maxUsesPerUser) {
@@ -2138,10 +2172,18 @@ class TripController extends Controller
         $discountAmount = 0;
         $discountPerSeat = 0;
 
-        // Trường hợp vé 0đ chuyến đầu
+        // Trường hợp vé 0đ Sinh viên (áp dụng tối đa cho 1 ghế, không giới hạn thời hạn sử dụng)
         if (($voucher->discount_type === 'PERCENT' && (float)$voucher->discount_value >= 100) || in_array($voucher->code, ['SINHVIEN0DONG', 'SINHVIEN100', 'SV0DONG'])) {
-            $discountAmount = min($amount, 350000);
-            $discountPerSeat = $discountAmount;
+            $firstSeatFare = $amount > 0 ? ($amount / $totalSeats) : 0;
+            if ($trip && !empty($seatNumbers)) {
+                $s0 = strtoupper(trim((string) $seatNumbers[0]));
+                $f1P = (float) ($trip->floor1_price ?? $trip->base_price ?? 160000);
+                $f2P = (float) ($trip->floor2_price ?: round($f1P * 0.95));
+                $firstSeatFare = str_starts_with($s0, 'B') ? $f2P : $f1P;
+            }
+            $capZero = (float) ($voucher->max_discount ?: 500000);
+            $discountAmount = min($amount, $firstSeatFare > 0 ? $firstSeatFare : $amount, $capZero);
+            $discountPerSeat = round($discountAmount / $totalSeats);
             return [
                 'valid' => true,
                 'voucher' => $voucher,
@@ -2152,8 +2194,10 @@ class TripController extends Controller
                 'discount_amount' => $discountAmount,
                 'discount_per_seat' => $discountPerSeat,
                 'is_student_first_trip' => true,
-                'description' => 'Ưu đãi Sinh Viên: Giảm 100% chuyến đầu tiên (tối đa 350k)',
-                'message' => "🎉 Chúc mừng Sinh viên! Chuyến xe đầu tiên được giảm 100% tối đa 350.000 VNĐ!",
+                'description' => 'Ưu đãi Sinh Viên: Giảm 100% tối đa cho 1 ghế (tối đa 500.000đ, không giới hạn thời hạn)',
+                'message' => $totalSeats > 1
+                    ? "🎉 Áp dụng mã SINHVIEN0DONG: Miễn phí 100% cho 1 ghế đầu tiên (giảm " . number_format($discountAmount) . " VNĐ), các ghế còn lại tính giá thường!"
+                    : "🎉 Chúc mừng Sinh viên! Ghế này được giảm 100% (0 VNĐ, tối đa 500.000 VNĐ)!",
             ];
         }
 
@@ -2247,19 +2291,27 @@ class TripController extends Controller
         $user->save();
 
         try {
-            \Illuminate\Support\Facades\DB::table('membership_subscriptions')->insert([
+            $subId = \Illuminate\Support\Facades\DB::table('membership_subscriptions')->insertGetId([
                 'user_id' => $user->id,
-                'plan' => $plan,
+                'plan_code' => $plan,
+                'plan_name' => $planName,
                 'discount_percent' => $discountPercent,
                 'price' => $price,
                 'duration_months' => 12,
                 'starts_at' => now(),
                 'expires_at' => now()->addYear(),
-                'payment_status' => 'COMPLETED',
+                'status' => 'COMPLETED',
                 'payment_method' => 'VIETQR_MBBANK',
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            \App\Services\PdfTicketService::saveMembershipInvoiceToPdfFolder(
+                $user,
+                $planName,
+                $price,
+                $voucherCode,
+                'HV' . str_pad((string) $subId, 6, '0', STR_PAD_LEFT)
+            );
         } catch (\Throwable $e) {}
 
         try {
@@ -2361,19 +2413,27 @@ class TripController extends Controller
         $user->save();
 
         try {
-            \Illuminate\Support\Facades\DB::table('membership_subscriptions')->insert([
+            $subId = \Illuminate\Support\Facades\DB::table('membership_subscriptions')->insertGetId([
                 'user_id' => $user->id,
-                'plan' => $plan,
+                'plan_code' => $plan,
+                'plan_name' => $planName,
                 'discount_percent' => $discountPercent,
                 'price' => $price,
                 'duration_months' => 12,
                 'starts_at' => now(),
                 'expires_at' => now()->addYear(),
-                'payment_status' => 'COMPLETED',
+                'status' => 'COMPLETED',
                 'payment_method' => 'VIETQR_MBBANK',
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            \App\Services\PdfTicketService::saveMembershipInvoiceToPdfFolder(
+                $user,
+                $planName,
+                $price,
+                $voucherCode,
+                'HV' . str_pad((string) $subId, 6, '0', STR_PAD_LEFT)
+            );
         } catch (\Throwable $e) {}
 
         return response()->json([

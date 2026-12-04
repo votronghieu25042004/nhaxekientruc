@@ -203,7 +203,27 @@
                 <span>⏳</span>
                 <span><b>Đã gửi đơn hoàn tiền:</b> {{ formatCurrency(b.refund_amount) }} qua <b>{{ b.refund_bank_name }}</b> (STK: {{ b.refund_account_number }})</span>
               </div>
-              <span class="text-[11px] text-amber-700 font-semibold">Đang chờ Admin duyệt & chuyển tiền</span>
+              <span class="text-[11px] text-amber-700 font-semibold">Đang chờ Admin duyệt &amp; chuyển tiền</span>
+            </div>
+            <div 
+              v-else-if="b.refund_status === 'APPROVED' || b.payment_status === 'REFUNDED'" 
+              class="p-3 bg-emerald-50/90 border border-emerald-300 rounded-2xl text-xs text-emerald-900 flex items-center justify-between flex-wrap gap-2"
+            >
+              <div class="flex items-center gap-2">
+                <span>✅</span>
+                <span><b>Đã hoàn tiền:</b> {{ formatCurrency(b.refund_amount) }} <span v-if="b.refund_bank_name">qua <b>{{ b.refund_bank_name }}</b> ({{ b.refund_account_number }})</span></span>
+              </div>
+              <span v-if="b.refund_admin_notes" class="text-[11px] text-emerald-700 font-semibold">{{ b.refund_admin_notes }}</span>
+            </div>
+            <div 
+              v-else-if="b.refund_status === 'REJECTED'" 
+              class="p-3 bg-rose-50/90 border border-rose-300 rounded-2xl text-xs text-rose-900 flex items-center justify-between flex-wrap gap-2"
+            >
+              <div class="flex items-center gap-2">
+                <span>❌</span>
+                <span><b>Yêu cầu hoàn tiền bị từ chối:</b> {{ b.refund_admin_notes || 'Không đủ điều kiện hoàn tiền theo quy chế' }}</span>
+              </div>
+              <span class="text-[11px] text-rose-700 font-semibold">Vé vẫn giữ hiệu lực bình thường</span>
             </div>
 
             <!-- Chi tiết tuyến & Giờ chạy -->
@@ -272,12 +292,12 @@
 
                 <!-- Nút Hủy vé & Hoàn tiền -->
                 <button
-                  v-if="b.payment_status !== 'CANCELLED' && b.payment_status !== 'REFUNDED' && b.trip_status !== 'COMPLETED' && b.trip_status !== 'CLOSED'"
+                  v-if="b.is_cancellable && b.payment_status !== 'UNPAID'"
                   type="button"
                   @click="openCancelModal(b)"
                   class="w-full py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] rounded-xl flex items-center justify-center gap-1 border border-rose-200 transition cursor-pointer"
                 >
-                  <span>🚫 Hủy Vé & Hoàn Tiền</span>
+                  <span>🚫 {{ b.is_free_ticket ? 'Hủy Vé 0đ' : 'Hủy Vé & Hoàn Tiền' }}</span>
                 </button>
               </div>
             </div>
@@ -558,44 +578,76 @@
               <span class="text-slate-500">Chuyến đi:</span>
               <strong class="text-slate-800">{{ selectedCancelBooking.route_name || (selectedCancelBooking.origin + ' ➔ ' + selectedCancelBooking.destination) }}</strong>
             </div>
+            <div v-if="selectedCancelBooking.voucher_code && selectedCancelBooking.discount_amount > 0" class="flex items-center justify-between text-amber-700">
+              <span>Mã ưu đãi đã dùng ({{ selectedCancelBooking.voucher_code }}):</span>
+              <strong class="font-mono">-{{ formatCurrency(selectedCancelBooking.discount_amount) }}</strong>
+            </div>
             <div class="flex items-center justify-between">
-              <span class="text-slate-500">Số tiền đã trả:</span>
-              <strong class="text-slate-900 font-mono">{{ formatCurrency(selectedCancelBooking.paid_amount || selectedCancelBooking.total_amount) }}</strong>
+              <span class="text-slate-500">Số tiền thực tế đã trả:</span>
+              <strong class="text-slate-900 font-mono">{{ formatCurrency(selectedCancelBooking.paid_amount) }}</strong>
+            </div>
+            <div v-if="selectedCancelBooking.policy_label" class="flex items-center justify-between">
+              <span class="text-slate-500">Chính sách áp dụng:</span>
+              <span class="font-bold text-slate-700">{{ selectedCancelBooking.policy_label }}</span>
             </div>
             <div class="flex items-center justify-between pt-1 border-t border-slate-200">
-              <span class="text-emerald-700 font-bold">Số tiền hoàn dự kiến ({{ selectedCancelBooking.refund_percent || 100 }}%):</span>
-              <strong class="text-emerald-700 font-mono text-sm font-black">{{ formatCurrency(calculatedRefundAmount) }}</strong>
+              <span class="font-bold" :class="calculatedRefundAmount > 0 ? 'text-emerald-700' : 'text-rose-700'">
+                Số tiền hoàn dự kiến ({{ selectedCancelBooking.refund_percent ?? 0 }}%):
+              </span>
+              <strong class="font-mono text-sm font-black" :class="calculatedRefundAmount > 0 ? 'text-emerald-700' : 'text-rose-700'">
+                {{ formatCurrency(calculatedRefundAmount) }}
+              </strong>
             </div>
+            <p class="text-[10.5px] text-slate-500 pt-0.5 leading-relaxed">
+              * Vé Cọc 30% &amp; Trả đủ 100% áp dụng chung 1 bậc thang trên số tiền thực đóng (phần giảm giá từ voucher không quy đổi tiền mặt).
+            </p>
           </div>
 
           <!-- Form hoàn tiền -->
           <form @submit.prevent="submitCancelRefund" class="space-y-3 text-xs">
-            <div>
-              <label class="block font-bold text-slate-700 mb-1">Ngân Hàng Nhận Tiền <span class="text-red-500">*</span></label>
-              <select v-model="cancelForm.bank_name" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-800 focus:bg-white focus:outline-red-500 cursor-pointer">
-                <option value="Vietcombank">Vietcombank (VCB)</option>
-                <option value="MBBank">MB Bank (Quân Đội)</option>
-                <option value="Techcombank">Techcombank (TCB)</option>
-                <option value="VPBank">VPBank</option>
-                <option value="ACB">ACB (Á Châu)</option>
-                <option value="BIDV">BIDV</option>
-                <option value="Agribank">Agribank</option>
-                <option value="TPBank">TPBank</option>
-                <option value="VIB">VIB</option>
-                <option value="Sacombank">Sacombank</option>
-                <option value="MoMo">Ví MoMo</option>
-              </select>
-            </div>
+            <template v-if="!selectedCancelBooking.is_free_ticket">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Ngân Hàng Nhận Tiền <span class="text-red-500">*</span></label>
+                <select v-model="cancelForm.bank_name" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-800 focus:bg-white focus:outline-red-500 cursor-pointer">
+                  <option value="Vietcombank">Vietcombank (VCB)</option>
+                  <option value="MBBank">MB Bank (Quân Đội)</option>
+                  <option value="Techcombank">Techcombank (TCB)</option>
+                  <option value="VPBank">VPBank</option>
+                  <option value="ACB">ACB (Á Châu)</option>
+                  <option value="BIDV">BIDV</option>
+                  <option value="Agribank">Agribank</option>
+                  <option value="TPBank">TPBank</option>
+                  <option value="VIB">VIB</option>
+                  <option value="Sacombank">Sacombank</option>
+                  <option value="MoMo">Ví MoMo</option>
+                </select>
+              </div>
 
-            <div>
-              <label class="block font-bold text-slate-700 mb-1">Số Tài Khoản Nhận Tiền <span class="text-red-500">*</span></label>
-              <input v-model="cancelForm.account_number" type="text" required placeholder="Nhập số tài khoản ngân hàng..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono font-bold text-slate-800 focus:bg-white focus:outline-red-500" />
-            </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Số Tài Khoản Nhận Tiền <span class="text-red-500">*</span></label>
+                <input v-model="cancelForm.account_number" type="text" required placeholder="Nhập số tài khoản ngân hàng..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono font-bold text-slate-800 focus:bg-white focus:outline-red-500" />
+              </div>
 
-            <div>
-              <label class="block font-bold text-slate-700 mb-1">Họ Và Tên Chủ Tài Khoản <span class="text-red-500">*</span></label>
-              <input v-model="cancelForm.account_name" type="text" required placeholder="Ví dụ: NGUYEN VAN A (viết hoa không dấu)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold uppercase text-slate-800 focus:bg-white focus:outline-red-500" />
-            </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Họ Và Tên Chủ Tài Khoản <span class="text-red-500">*</span></label>
+                <input v-model="cancelForm.account_name" type="text" required placeholder="Ví dụ: NGUYEN VAN A (viết hoa không dấu)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold uppercase text-slate-800 focus:bg-white focus:outline-red-500" />
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">
+                  Ảnh Mã QR Ngân Hàng Của Bạn <span class="text-slate-400 font-normal">(Không bắt buộc)</span>
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  @change="handleCancelQrChange"
+                  class="w-full bg-slate-50 border border-dashed border-slate-300 rounded-xl px-3 py-2 text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
+                />
+                <p class="text-[10.5px] text-slate-500 mt-1">
+                  💡 Có thể bỏ qua — nhưng nếu bạn tải ảnh QR lên, bên Admin sẽ quét mã hoàn tiền nhanh hơn; nếu không tải, hệ thống tự tạo VietQR từ Ngân hàng &amp; STK ở trên.
+                </p>
+              </div>
+            </template>
 
             <div>
               <label class="block font-bold text-slate-700 mb-1">Lý Do Hủy Vé <span class="text-red-500">*</span></label>
@@ -607,7 +659,7 @@
                 Đóng
               </button>
               <button type="submit" :disabled="isSubmittingCancel" class="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-xl shadow-md shadow-rose-600/30 transition cursor-pointer disabled:opacity-50">
-                {{ isSubmittingCancel ? 'Đang gửi yêu cầu...' : 'Xác Nhận Hủy Vé & Nhận Tiền Hoàn' }}
+                {{ isSubmittingCancel ? 'Đang gửi yêu cầu...' : (selectedCancelBooking.is_free_ticket ? 'Xác Nhận Hủy Vé 0đ' : 'Xác Nhận Hủy Vé & Nhận Tiền Hoàn') }}
               </button>
             </div>
           </form>
@@ -616,6 +668,7 @@
     </main>
 
     <Footer />
+    <AiChatModal />
   </div>
 </template>
 
@@ -624,6 +677,7 @@ import { ref, computed } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import Navbar from '@/Components/Navbar.vue';
 import Footer from '@/Components/Footer.vue';
+import AiChatModal from '@/Components/AiChatModal.vue';
 
 const props = defineProps({
   bookings: { type: Array, default: () => [] },
@@ -693,13 +747,14 @@ const cancelForm = ref({
   account_number: '',
   account_name: '',
   reason: 'Có việc bận đột xuất cần dời lịch trình',
-  insist_exception: true
+  insist_exception: true,
+  qr_image: null,
 });
 
 const calculatedRefundAmount = computed(() => {
   if (!selectedCancelBooking.value) return 0;
   const b = selectedCancelBooking.value;
-  const paid = (b.paid_amount || b.total_amount || 0);
+  const paid = (b.paid_amount ?? 0);
   const pct = b.refund_percent !== undefined ? b.refund_percent : 100;
   return Math.round(paid * (pct / 100));
 });
@@ -707,18 +762,26 @@ const calculatedRefundAmount = computed(() => {
 const openCancelModal = (booking) => {
   selectedCancelBooking.value = booking;
   cancelForm.value.account_name = booking.customer_name || '';
+  cancelForm.value.qr_image = null;
   showCancelModal.value = true;
+};
+
+const handleCancelQrChange = (e) => {
+  const file = e?.target?.files?.[0] || null;
+  cancelForm.value.qr_image = file;
 };
 
 const submitCancelRefund = () => {
   if (!selectedCancelBooking.value) return;
   isSubmittingCancel.value = true;
   router.post(`/booking/${selectedCancelBooking.value.booking_code}/cancel-request`, cancelForm.value, {
+    forceFormData: true,
     preserveScroll: true,
     onSuccess: () => {
       isSubmittingCancel.value = false;
       showCancelModal.value = false;
       selectedCancelBooking.value = null;
+      cancelForm.value.qr_image = null;
     },
     onError: () => {
       isSubmittingCancel.value = false;

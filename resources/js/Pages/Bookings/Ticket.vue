@@ -217,6 +217,7 @@
     </main>
 
     <Footer />
+    <AiChatModal />
   </div>
 </template>
 
@@ -226,6 +227,7 @@ import { Link } from '@inertiajs/vue3'
 import QrcodeVue from 'qrcode.vue'
 import Navbar from '@/Components/Navbar.vue'
 import Footer from '@/Components/Footer.vue'
+import AiChatModal from '@/Components/AiChatModal.vue'
 
 const props = defineProps({
   booking: { type: Object, required: true },

@@ -24,7 +24,7 @@
               Cuộc gọi đến từ AI Tổng Đài
             </div>
             <h3 class="text-2xl font-black tracking-tight text-white">Nhà Xe Kiến Trúc</h3>
-            <p class="text-sm font-semibold text-slate-400 font-mono">1900 6868 • AI Call Assistant</p>
+            <p class="text-sm font-semibold text-slate-400 font-mono">0906 123 931 • AI Call Assistant</p>
             <p class="text-xs text-amber-300 font-medium bg-amber-950/40 px-3 py-1 rounded-xl border border-amber-600/30 max-w-xs mx-auto">
               🧧 Nhắc lịch xuất bến: Vé 0-Đồng Tết Sinh Viên
             </p>
