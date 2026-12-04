@@ -579,8 +579,11 @@ const openQrScanner = () => {
 }
 
 let remainingQrPollTimer = null
+let isCheckingRemainingInFlight = false
 const isPollingRemainingQr = ref(false)
 const isGeneratingRemainingQr = ref(false)
+const isManualCheckingQr = ref(false)
+const remainingQrStatusNote = ref('')
 const qrCollectionMode = ref('CASH') // 'CASH' (mặc định) | 'VIETQR'
 const cashModalMode = ref('CASH') // 'CASH' (mặc định) | 'VIETQR'
 const cashModalAutoCheckin = ref(true)
@@ -594,14 +597,21 @@ const stopRemainingQrPolling = () => {
     isPollingRemainingQr.value = false
 }
 
-const checkRemainingPaymentOnce = async (bookingId, source = 'scanner', autoCheckin = true) => {
+const checkRemainingPaymentOnce = async (bookingId, source = 'scanner', autoCheckin = true, isManual = false) => {
     if (!bookingId) return
+    if (isCheckingRemainingInFlight && !isManual) return
+    isCheckingRemainingInFlight = true
+    if (isManual) {
+        isManualCheckingQr.value = true
+        remainingQrStatusNote.value = ''
+    }
     try {
         const res = await axios.get(`/conductor/bookings/${bookingId}/check-remaining-payment`, {
             params: { auto_checkin: autoCheckin ? 1 : 0 }
         })
         if (res.data && res.data.paid) {
             stopRemainingQrPolling()
+            remainingQrStatusNote.value = ''
             if (source === 'scanner' && qrScanResult.value) {
                 qrScanResult.value = {
                     ...(qrScanResult.value || {}),
@@ -629,25 +639,35 @@ const checkRemainingPaymentOnce = async (bookingId, source = 'scanner', autoChec
                 alert(res.data.message || 'Đã nhận đủ tiền chuyển khoản thành công!')
             }
             router.reload({ only: ['stationPickups', 'roadsidePickups', 'stationDropoffs', 'financeSummary', 'seatMap', 'occupiedSeats', 'checkinHistory', 'checkinStats'] })
+        } else if (isManual) {
+            remainingQrStatusNote.value = 'Chưa thấy giao dịch vào tài khoản. Nếu khách vừa chuyển xong, vui lòng đợi 3-5 giây rồi thử lại.'
         }
     } catch (e) {
-        // Ignore transient network errors during polling
+        if (isManual) {
+            remainingQrStatusNote.value = 'Mất kết nối tạm thời khi kiểm tra giao dịch. Vui lòng thử lại!'
+        }
+    } finally {
+        isCheckingRemainingInFlight = false
+        if (isManual) {
+            isManualCheckingQr.value = false
+        }
     }
 }
 
 const startRemainingQrPolling = (bookingId, source = 'scanner', autoCheckin = true) => {
     stopRemainingQrPolling()
     if (!bookingId) return
+    remainingQrStatusNote.value = ''
     isPollingRemainingQr.value = true
     checkRemainingPaymentOnce(bookingId, source, autoCheckin)
     remainingQrPollTimer = setInterval(() => {
         if (source === 'scanner') {
-            if (!qrScanResult.value || !qrScanResult.value.needs_cash_collection || qrScanResult.value.booking?.id !== bookingId || qrCollectionMode.value !== 'VIETQR') {
+            if (!qrScanResult.value || !qrScanResult.value.needs_cash_collection || Number(qrScanResult.value.booking?.id) !== Number(bookingId) || qrCollectionMode.value !== 'VIETQR') {
                 stopRemainingQrPolling()
                 return
             }
         } else if (source === 'modal') {
-            if (!showCashConfirmModal.value || pendingCashPax.value?.id !== bookingId || cashModalMode.value !== 'VIETQR') {
+            if (!showCashConfirmModal.value || Number(pendingCashPax.value?.id) !== Number(bookingId) || cashModalMode.value !== 'VIETQR') {
                 stopRemainingQrPolling()
                 return
             }
@@ -3412,6 +3432,15 @@ onBeforeUnmount(() => {
                       <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
                       <span>Đang chờ chuyển khoản thật... Tiền vào sẽ tự động Check-in lên xe ngay!</span>
                     </div>
+                    <button
+                      type="button"
+                      @click="checkRemainingPaymentOnce(qrScanResult.booking?.id, 'scanner', true, true)"
+                      :disabled="isManualCheckingQr"
+                      class="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition"
+                    >
+                      {{ isManualCheckingQr ? '⏳ Đang kiểm tra giao dịch...' : '🔄 Đã chuyển khoản? Kiểm tra ngay' }}
+                    </button>
+                    <p v-if="remainingQrStatusNote" class="text-[11px] font-semibold text-amber-700">{{ remainingQrStatusNote }}</p>
                   </div>
                 </div>
               </template>
@@ -4101,6 +4130,15 @@ onBeforeUnmount(() => {
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
             <span>{{ cashModalAutoCheckin ? 'Đang chờ chuyển khoản... Tiền vào sẽ tự động Check-in!' : 'Đang chờ chuyển khoản... Tiền vào sẽ tự động xác nhận Đã trả đủ!' }}</span>
           </div>
+          <button
+            type="button"
+            @click="checkRemainingPaymentOnce(pendingCashPax?.id, 'modal', cashModalAutoCheckin, true)"
+            :disabled="isManualCheckingQr"
+            class="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition"
+          >
+            {{ isManualCheckingQr ? '⏳ Đang kiểm tra giao dịch...' : '🔄 Đã chuyển khoản? Kiểm tra ngay' }}
+          </button>
+          <p v-if="remainingQrStatusNote" class="text-[11px] font-semibold text-amber-700">{{ remainingQrStatusNote }}</p>
         </div>
       </div>
     </div>

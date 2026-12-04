@@ -1293,48 +1293,69 @@ class TripController extends Controller
      */
     public function handlePaymentWebhook(Request $request)
     {
-        // SePay payload: content, transferAmount, transactionDate, referenceCode, id...
+        // SePay payload: content, transferAmount, transactionDate, referenceCode, transferType, id...
         // Casso payload: data: [{ description, amount, ... }]
-        $content = $request->input('content') 
-            ?? $request->input('description') 
-            ?? $request->input('data.0.description') 
+        $transferType = strtolower((string) ($request->input('transferType') ?? 'in'));
+        if ($transferType === 'out') {
+            return response()->json(['success' => true, 'message' => 'Ignored outgoing transfer']);
+        }
+
+        $content = $request->input('content')
+            ?? $request->input('description')
+            ?? $request->input('data.0.description')
             ?? '';
 
-        $amount = (float)($request->input('transferAmount') 
-            ?? $request->input('amount') 
-            ?? $request->input('data.0.amount') 
+        $amount = (float) ($request->input('transferAmount')
+            ?? $request->input('amount')
+            ?? $request->input('data.0.amount')
             ?? 0);
 
         if (empty($content)) {
             return response()->json(['success' => false, 'message' => 'No transfer content found in payload'], 400);
         }
 
-        $normalizedContent = preg_replace('/[^A-Z0-9]/', '', strtoupper($content));
+        $upperContent = strtoupper((string) $content);
+        $normalizedContent = preg_replace('/[^A-Z0-9]/', '', $upperContent);
         $booking = null;
 
-        // 1. Thử khớp dạng KT-XXXX hoặc KTXXXX
-        if (preg_match('/(?:VE)?(KT[A-Z0-9]+)/i', $normalizedContent, $matches)) {
-            $rawCode = strtoupper($matches[1]);
-            $cleanCode = 'KT-' . substr($rawCode, 2);
+        // 1. Thử khớp mã có dấu gạch ngang chuẩn trong nội dung gốc (trước khi xóa khoảng trắng)
+        if (preg_match('/\b(?:TT|VE)?\s*(KT-[A-Z0-9]{4,12}|BH-ROAD-[A-Z0-9]{4,12}|BH-POS-[A-Z0-9]{4,12})\b/i', $upperContent, $matches)) {
+            $dashCode = strtoupper(trim($matches[1]));
             $booking = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'pickupStop', 'dropoffStop', 'bookingSeats', 'user'])
-                ->where('booking_code', $cleanCode)
-                ->orWhere('booking_code', $rawCode)
+                ->where('booking_code', $dashCode)
+                ->whereNotIn('payment_status', ['PAID', 'CANCELLED', 'REFUNDED'])
                 ->first();
         }
 
-        // 2. Nếu chưa tìm thấy, quét tất cả đơn vé đang chờ thanh toán
+        // 2. Quét toàn bộ đơn vé đang chờ thanh toán (cả UNPAID/PENDING lẫn DEPOSIT_PAID/PARTIALLY_PAID, không giới hạn 48h cho khách đã cọc trước nhiều ngày)
         if (!$booking) {
-            $pendingBookings = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'pickupStop', 'dropoffStop', 'bookingSeats', 'user'])
-                ->whereIn('payment_status', ['UNPAID', 'PENDING'])
-                ->where('created_at', '>=', now()->subHours(48))
+            $candidateBookings = Booking::with(['trip.route', 'trip.bus', 'trip.driver', 'pickupStop', 'dropoffStop', 'bookingSeats', 'user'])
+                ->whereIn('payment_status', ['UNPAID', 'PENDING', 'DEPOSIT_PAID', 'PARTIALLY_PAID', 'PARTIAL'])
+                ->orderByDesc('id')
                 ->get();
 
-            foreach ($pendingBookings as $pb) {
-                $cleanPb = preg_replace('/[^A-Z0-9]/', '', strtoupper($pb->booking_code));
-                $shortPb = preg_replace('/^KT/', '', $cleanPb);
-                if (str_contains($normalizedContent, $cleanPb) || (strlen($shortPb) >= 4 && str_contains($normalizedContent, $shortPb))) {
+            // Ưu tiên khớp chính xác TT<MÃ_VÉ>, VE<MÃ_VÉ> hoặc <MÃ_VÉ>
+            foreach ($candidateBookings as $pb) {
+                $cleanPb = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $pb->booking_code));
+                if ($cleanPb !== '' && (
+                    str_contains($normalizedContent, 'TT' . $cleanPb)
+                    || str_contains($normalizedContent, 'VE' . $cleanPb)
+                    || str_contains($normalizedContent, $cleanPb)
+                )) {
                     $booking = $pb;
                     break;
+                }
+            }
+
+            // Fallback khớp mã rút gọn (tối thiểu 5 ký tự) cho các đơn chưa thanh toán đủ
+            if (!$booking) {
+                foreach ($candidateBookings as $pb) {
+                    $cleanPb = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $pb->booking_code));
+                    $shortPb = preg_replace('/^(KT|BHROAD|BHPOS)/', '', $cleanPb);
+                    if (strlen($shortPb) >= 5 && str_contains($normalizedContent, $shortPb)) {
+                        $booking = $pb;
+                        break;
+                    }
                 }
             }
         }
@@ -1342,7 +1363,11 @@ class TripController extends Controller
         if ($booking) {
             $fullAmount = (float) $booking->total_amount;
             $depositAmount = (float) round($fullAmount * 0.3);
-            $alreadyDeposited = in_array($booking->payment_status, ['DEPOSIT_PAID', 'PARTIALLY_PAID']);
+            $alreadyDeposited = in_array($booking->payment_status, ['DEPOSIT_PAID', 'PARTIALLY_PAID', 'PARTIAL']);
+            $cleanBookingCode = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $booking->booking_code));
+            $isConductorTransfer = str_contains($normalizedContent, 'TT' . $cleanBookingCode)
+                || str_contains($normalizedContent, 'TTKT')
+                || str_contains($normalizedContent, 'TTBHROAD');
 
             if ($alreadyDeposited) {
                 $remaining = max(0, $fullAmount - (float) $booking->paid_amount);
@@ -1351,11 +1376,15 @@ class TripController extends Controller
                 $booking->paid_amount = $isNowFull ? $fullAmount : $newPaidTotal;
                 $booking->payment_status = $isNowFull ? 'PAID' : $booking->payment_status;
                 $booking->payment_confirmed_at = now();
+                $txRef = trim((string) ($request->input('referenceCode') ?? ''));
+                if ($txRef !== '') {
+                    $booking->payment_ref_code = $txRef;
+                }
                 if ($isNowFull) {
                     $booking->payment_method = 'DEPOSIT_30_VIETQR';
                     $booking->notes = ($booking->notes ? $booking->notes . ' | ' : '') . '[VIETQR_REMAINING] Thu đủ phần còn lại (' . number_format($remaining, 0, ',', '.') . 'đ) qua VietQR';
                 }
-                if (str_contains($normalizedContent, 'TTKT') && $isNowFull) {
+                if ($isConductorTransfer && $isNowFull) {
                     $booking->checkin_status = 'CHECKED_IN';
                     $booking->boarding_status = 'BOARDED';
                     $booking->is_boarded = 1;
@@ -1373,7 +1402,18 @@ class TripController extends Controller
                 $booking->paid_amount = $paidFull ? $fullAmount : ($amount > 0 ? min($fullAmount, $amount) : $depositAmount);
                 $booking->payment_confirmed_at = now();
                 $booking->payment_method = $paidFull ? 'VIETQR' : 'DEPOSIT_30';
-                $booking->payment_ref_code = $request->input('referenceCode') ?? ('MB-' . now()->format('YmdHis'));
+                $txRef = trim((string) ($request->input('referenceCode') ?? ''));
+                $booking->payment_ref_code = $txRef !== '' ? $txRef : ('MB-' . now()->format('YmdHis'));
+
+                if ($isConductorTransfer && $paidFull) {
+                    $booking->checkin_status = 'CHECKED_IN';
+                    $booking->boarding_status = 'BOARDED';
+                    $booking->is_boarded = 1;
+                    $booking->checkin_method = 'QR_SCAN';
+                    $booking->checked_in_at = now();
+                    $booking->checked_in_by = $booking->checked_in_by ?: 'VietQR SePay';
+                    $booking->bookingSeats()->update(['checkin_status' => 'boarded']);
+                }
                 $booking->save();
             }
 
@@ -1385,7 +1425,11 @@ class TripController extends Controller
 
             // Tự động gửi email xác nhận kèm file vé PDF
             if ($booking->customer_email && filter_var($booking->customer_email, FILTER_VALIDATE_EMAIL)) {
-                \App\Services\EmailService::sendBookingConfirmation($booking);
+                try {
+                    \App\Services\EmailService::sendBookingConfirmation($booking);
+                } catch (\Throwable $mailEx) {
+                    \Illuminate\Support\Facades\Log::warning('[WEBHOOK_EMAIL_ERR] ' . $mailEx->getMessage());
+                }
             }
 
             return response()->json([
