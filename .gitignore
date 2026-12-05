@@ -23,6 +23,8 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 scratch/
-
-PDF/
+/scripts/
+/demo_videos/
+/storage/inertia-devtools/
 *.docx
+*.zip

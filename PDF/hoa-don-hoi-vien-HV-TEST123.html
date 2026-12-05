@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>HÓA ĐƠN HỘI VIÊN - HV-TEST123</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f8fafc; color: #1e293b; padding: 30px; }
+        .invoice-card { max-width: 650px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 2px solid #e2e8f0; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05); }
+        .header { background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%); color: #ffffff; padding: 25px; text-align: center; }
+        .header h1 { font-size: 20px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 5px; }
+        .header p { font-size: 12px; opacity: 0.9; }
+        .body-content { padding: 25px; }
+        .code-box { background: #f5f3ff; border: 1.5px dashed #8b5cf6; border-radius: 12px; padding: 12px; text-align: center; margin-bottom: 20px; }
+        .code-box .label { font-size: 11px; font-weight: 700; color: #6d28d9; text-transform: uppercase; }
+        .code-box .code { font-size: 20px; font-family: monospace; font-weight: 900; color: #4c1d95; letter-spacing: 2px; }
+        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; font-size: 12px; }
+        .info-item { background: #f8fafc; padding: 10px 14px; border-radius: 10px; border: 1px solid #f1f5f9; }
+        .info-item .item-lbl { font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 2px; }
+        .info-item .item-val { font-size: 13px; font-weight: 800; color: #0f172a; }
+        .amount-box { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 15px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .amount-box .lbl { font-size: 12px; font-weight: 800; color: #065f46; }
+        .amount-box .val { font-size: 20px; font-family: monospace; font-weight: 900; color: #047857; }
+        .footer { border-top: 1px dashed #cbd5e1; padding-top: 15px; text-align: center; font-size: 11px; color: #94a3b8; }
+    </style>
+</head>
+<body>
+    <div class="invoice-card">
+        <div class="header">
+            <h1>HÓA ĐƠN GÓI HỘI VIÊN VIP</h1>
+            <p>Hệ Thống Vận Tải Hành Khách Nhà Xe Kiến Trúc (nhaxekientruc)</p>
+        </div>
+        <div class="body-content">
+            <div class="code-box">
+                <div class="label">Mã Chứng Từ Giao Dịch</div>
+                <div class="code">#HV-TEST123</div>
+            </div>
+
+            <div class="info-grid">
+                <div class="info-item">
+                    <div class="item-lbl">Khách Hàng</div>
+                    <div class="item-val">Nguyễn Văn Test 92</div>
+                </div>
+                <div class="info-item">
+                    <div class="item-lbl">Số Điện Thoại</div>
+                    <div class="item-val">0987875010</div>
+                </div>
+                <div class="info-item">
+                    <div class="item-lbl">Gói Nâng Cấp</div>
+                    <div class="item-val" style="color: #6d28d9;">Gói PRO Sinh Viên (-30%)</div>
+                </div>
+                <div class="info-item">
+                    <div class="item-lbl">Mã Voucher Độc Quyền</div>
+                    <div class="item-val" style="color: #b45309;">PRO30-TEST</div>
+                </div>
+                <div class="info-item">
+                    <div class="item-lbl">Thời Gian Kích Hoạt</div>
+                    <div class="item-val">00:42 26/11/2026</div>
+                </div>
+                <div class="info-item">
+                    <div class="item-lbl">Hạn Sử Dụng Đến</div>
+                    <div class="item-val">26/11/2027 (12 Tháng)</div>
+                </div>
+            </div>
+
+            <div class="amount-box">
+                <span class="lbl">SỐ TIỀN THANH TOÁN (ĐÃ GỒM VAT):</span>
+                <span class="val">199.000 VNĐ</span>
+            </div>
+
+            <div class="footer">
+                <p>Cảm ơn quý khách đã đồng hành cùng Nhà xe Kiến Trúc Đà Nẵng!</p>
+                <p>Mọi thắc mắc xin vui lòng liên hệ Hotline: 1900 6868 hoặc 0905.123.456</p>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
