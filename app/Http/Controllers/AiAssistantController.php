@@ -2379,7 +2379,9 @@ class AiAssistantController extends Controller
             || (bool) preg_match('/\b(ca\s*(2|hai)|ben xe|don tai|tra tai|dong ha|hai lang|ql1a|doc\s*t[ru]?uyen|trung chuyen|van phong|566 nui thanh|say xe|rieng tu|rem che|nguoi gia|lon tuoi|tre em|em be|re nhat|dat nhat|tang 1|tang 2|tu chon|ban chon|em chon|tuy em|tuy ban|chon giup|chon ho|chon luon|luon di|di voi|cung voi|dung roi|phai roi|chinh xac)\b/i', $unaccented)
             || (empty($bookingState['step']) && (bool) preg_match('/\b(\d{1,2}\s*(?:h|gio|:)|\d{1,2}:\d{2}|chuyen\s*\d{1,2}|sang|chieu|toi)\b/i', $unaccented));
         $hasExplicitSeatInMsg = (bool) preg_match('/\b[AB]\d{2}\b/i', $message);
-        $isExplicitLockInMsg = (bool) preg_match('/\b(chot|giu|thanh toan|coc)\b/i', $unaccented);
+        $isExplicitSeatOrOrderLockInMsg = (bool) preg_match('/\b(chot\s*(ghe|cho|ve|don|luon|di|nha|nhe)|giu\s*(ghe|cho|ve)|thanh toan|coc)\b/i', $unaccented)
+            || ((($bookingState['step'] ?? '') === 'VIEWING_SEAT_MAP') && (bool) preg_match('/\b(chot|giu|ok|dong y)\b/i', $unaccented));
+        $isExplicitLockInMsg = $isExplicitSeatOrOrderLockInMsg || (bool) preg_match('/\b(chot|giu|thanh toan|coc)\b/i', $unaccented);
         $canAutoLockAndAskPayment = !$hasSayXeVsCurtainConflictNow
             && (!empty($memory['has_special_care_pref'])
                 || !empty($memory['auto_pick_seat'])
@@ -2453,9 +2455,9 @@ class AiAssistantController extends Controller
                     ]);
                 }
 
-                // Nếu khách CHỈ MỚI trả lời lưu ý (VD: "bạn tui bị say xe", "tôi bị say xe nhẹ", "đi cùng người già")
-                // mà CHƯA xác nhận chốt ghế -> Gợi ý sẵn cặp/ghế đẹp + nói tự nhiên liền mạch + mở sơ đồ 2 tầng cho khách xem & đổi thoải mái (KHÔNG tự chốt đẩy sang thanh toán ngay!)
-                $shouldSuggestWithMapFirst = !$isExplicitLockInMsg
+                // Nếu khách mới chọn/chốt giờ chuyến + khai báo lưu ý (VD: "chốt chuyến 7:15", "tôi bị say xe")
+                // mà CHƯA chọn số ghế cụ thể hoặc chưa bấm chốt đơn -> luôn mở sơ đồ 2 tầng + giải thích lý do ưu tiên giường trước khi sang bước thanh toán!
+                $shouldSuggestWithMapFirst = !$isExplicitSeatOrOrderLockInMsg
                     && !$hasExplicitSeatInMsg
                     && empty($memory['auto_pick_seat']);
                 if ($shouldSuggestWithMapFirst) {

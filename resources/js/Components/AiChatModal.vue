@@ -1421,8 +1421,7 @@
                         >
                           <div class="flex items-center justify-between gap-2 flex-wrap">
                             <span class="text-[11px] font-black text-amber-900">
-                              🎁 Hạng: <strong class="text-red-600">{{ msg.payment_choice.loyalty_tier || 'MEMBER' }}</strong>
-                              <span v-if="msg.payment_choice.loyalty_points != null" class="text-slate-500 font-bold">({{ msg.payment_choice.loyalty_points }} điểm)</span>
+                              🎁 Hạng: <strong class="text-red-600">{{ msg.payment_choice.loyalty_tier || 'MEMBER' }}</strong>{{ ' ' }}<span v-if="msg.payment_choice.loyalty_points != null" class="text-slate-500 font-bold">({{ msg.payment_choice.loyalty_points }} điểm)</span>
                             </span>
                             <span class="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
                               Dùng mã bắt buộc thanh toán 100%
