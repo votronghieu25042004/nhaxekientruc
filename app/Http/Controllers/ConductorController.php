@@ -1473,24 +1473,41 @@ class ConductorController extends Controller
                     ->withHeaders(['Authorization' => 'Apikey ' . $sepayToken])
                     ->get('https://my.sepay.vn/userapi/transactions/list', [
                         'account_number' => $accNo,
-                        'limit' => 20,
+                        'limit' => 30,
                     ]);
 
                 if ($response->successful()) {
                     $transactions = $response->json('transactions') ?? [];
                     $rawBookingCode = strtoupper((string) $booking->booking_code);
                     $cleanBookingCode = preg_replace('/[^A-Z0-9]/', '', $rawBookingCode);
+                    $shortBookingCode = preg_replace('/^(KT|BHROAD|BHPOS)/', '', $cleanBookingCode);
                     $expectedContent = 'TT' . $cleanBookingCode;
 
                     foreach ($transactions as $tx) {
-                        $txAmount = (float) ($tx['amount_in'] ?? 0);
-                        $txContent = strtoupper((string) ($tx['transaction_content'] ?? ''));
-                        $cleanTx = preg_replace('/[^A-Z0-9]/', '', $txContent);
-                        $txRef = (string) ($tx['reference_number'] ?? ('SEPAY-' . ($tx['id'] ?? '')));
+                        $txAmount = (float) ($tx['amount_in'] ?? $tx['transferAmount'] ?? $tx['amount'] ?? 0);
+                        if ($txAmount <= 0) {
+                            continue;
+                        }
 
-                        $isNewTransaction = empty($booking->payment_ref_code) || ($txRef !== (string) $booking->payment_ref_code);
-                        $isContentMatched = str_contains($cleanTx, $expectedContent)
-                            || ($isNewTransaction && str_contains($cleanTx, $cleanBookingCode));
+                        $txContent = strtoupper((string) ($tx['transaction_content'] ?? $tx['content'] ?? ''));
+                        $cleanTx = preg_replace('/[^A-Z0-9]/', '', $txContent);
+
+                        $txRef = trim((string) ($tx['reference_number'] ?? $tx['referenceCode'] ?? ''));
+                        if ($txRef === '') {
+                            $txRef = 'SEPAY-' . ($tx['id'] ?? '');
+                        }
+
+                        $isNewTransaction = empty($booking->payment_ref_code)
+                            || ($txRef === 'SEPAY-')
+                            || ($txRef !== (string) $booking->payment_ref_code);
+
+                        $isExplicitConductorContent = str_contains($cleanTx, $expectedContent);
+                        $isDepositContentOnly = str_contains($cleanTx, 'VE' . $cleanBookingCode) && !$isExplicitConductorContent;
+                        $hasBookingCode = str_contains($cleanTx, $cleanBookingCode)
+                            || (strlen($shortBookingCode) >= 5 && str_contains($cleanTx, $shortBookingCode));
+
+                        $isContentMatched = $isExplicitConductorContent
+                            || ($isNewTransaction && !$isDepositContentOnly && $hasBookingCode);
 
                         if ($isContentMatched && $isNewTransaction && $txAmount >= ($remainingAmount - 1000)) {
                             $wasDeposit = ($booking->paid_amount > 0 && $booking->paid_amount < $booking->total_amount)
