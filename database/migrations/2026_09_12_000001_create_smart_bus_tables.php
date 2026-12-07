@@ -79,7 +79,7 @@ return new class extends Migration
         // 5. Trips (Chuyến xe thực tế độc lập)
         Schema::create('trips', function (Blueprint $table) {
             $table->id();
-            $table->string('trip_code')->unique(); // FUTA-TRIP-001
+            $table->string('trip_code')->unique(); // KT-TRIP-001
             $table->foreignId('route_id')->constrained()->cascadeOnDelete();
             $table->foreignId('bus_id')->constrained()->cascadeOnDelete();
             $table->foreignId('driver_id')->nullable()->constrained('drivers')->nullOnDelete();
@@ -103,7 +103,7 @@ return new class extends Migration
         // 6. Bookings (Universal Ticket Record)
         Schema::create('bookings', function (Blueprint $table) {
             $table->id();
-            $table->string('booking_code')->unique(); // FUTA-XXXXX
+            $table->string('booking_code')->unique(); // KT-XXXXX
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('trip_id')->constrained()->cascadeOnDelete();
             $table->string('booking_source')->default('ONLINE'); // ONLINE, STAFF, STAFF_ON_BUS, ADMIN

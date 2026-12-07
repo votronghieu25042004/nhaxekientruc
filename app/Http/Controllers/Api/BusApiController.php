@@ -42,7 +42,7 @@ class BusApiController extends Controller
         ]);
     }
 
-    // 3. API Tìm kiếm Chuyến xe FUTA (có lọc điểm đi, điểm đến, ngày)
+    // 3. API Tìm kiếm Chuyến xe Nhà Xe Kiến Trúc (có lọc điểm đi, điểm đến, ngày)
     public function getTrips(Request $request)
     {
         $from = $request->input('from');
@@ -208,7 +208,7 @@ class BusApiController extends Controller
         $firstStopId = $trip->route?->stops?->first()?->id ?? 1;
         $lastStopId = $trip->route?->stops?->last()?->id ?? $firstStopId;
 
-        $bookingCode = 'FUTA-' . strtoupper(Str::random(5));
+        $bookingCode = 'KT-' . strtoupper(Str::random(5));
         $qrToken = 'QR-' . Str::uuid()->toString();
 
         $booking = Booking::create([

@@ -2,7 +2,7 @@
   <div class="min-h-screen bg-slate-50 flex flex-col font-sans pb-20 md:pb-0">
     <Navbar />
 
-    <!-- 1. THANH TÌM KIẾM THEO CHUẨN VEXERE (Ảnh 1) CÓ AUTOCOMPLETE KHI GÕ ĐÀ NẴNG, HUẾ... -->
+    <!-- 1. THANH TÌM KIẾM CHUYẾN XE CÓ AUTOCOMPLETE KHI GÕ ĐÀ NẴNG, HUẾ... -->
     <div class="bg-white border-b border-slate-200 py-2.5 sm:py-4 shadow-xs md:sticky md:top-[68px] z-30">
       <div class="max-w-7xl mx-auto px-3 sm:px-6">
         <!-- Khung tìm kiếm ngang Pill / Bo tròn -->

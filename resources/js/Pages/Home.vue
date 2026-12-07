@@ -395,13 +395,13 @@
       </div>
     </section>
 
-    <!-- ==================== KHỐI 3: NHAXEKIENTRUC LINES - CHẤT LƯỢNG LÀ DANH DỰ (NỀN TRẮNG) ==================== -->
+    <!-- ==================== KHỐI 3: NHÀ XE KIẾN TRÚC - CHẤT LƯỢNG LÀ DANH DỰ (NỀN TRẮNG) ==================== -->
     <section class="w-full bg-white py-14">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         <div class="text-center max-w-3xl mx-auto mb-10">
           <h2 class="text-2xl sm:text-3xl font-black text-[#006039] tracking-tight uppercase">
-            nhaxekientruc LINES - CHẤT LƯỢNG LÀ DANH DỰ
+            NHÀ XE KIẾN TRÚC – CHẤT LƯỢNG LÀ DANH DỰ
           </h2>
           <p class="text-xs sm:text-sm text-slate-600 font-bold mt-1">
             25 Năm Vững Tin & Phát Triển • Hệ Thống Đặt Vé Xe Hàng Đầu Miền Trung
@@ -535,14 +535,14 @@
             </div>
           </div>
 
-          <!-- Card 3: Mạng lưới nhà xe lớn nhất -->
+          <!-- Card 3: Đội xe đa dạng & chất lượng cao -->
           <div class="rounded-[28px] overflow-hidden bg-gradient-to-b from-[#cef6fa] via-[#e2fafc] to-[#f2fcfd] border border-[#b2eef4]/80 shadow-sm flex flex-col justify-between hover:-translate-y-1.5 transition-all duration-300 group h-[380px] sm:h-[400px]">
             <div class="p-5 space-y-1.5 z-10">
               <h3 class="font-black text-base text-slate-900 leading-tight">
-                Mạng lưới nhà xe lớn nhất
+                Đội xe đa dạng & hiện đại
               </h3>
               <p class="text-xs text-slate-600 leading-relaxed font-medium">
-                Các nhà xe nổi bật như Futa, Long Vân, Hoàng Long cùng nhiều nhà xe danh tiếng
+                Đội xe Giường Nằm VIP, Limousine Cabin Đôi đời mới cùng hệ thống trạm đón trả phủ khắp Miền Trung
               </p>
             </div>
             

@@ -200,8 +200,7 @@ class Booking extends Model {
             // 2. Case-insensitive Booking Code (Handles PostgreSQL and MySQL)
             $q->orWhereRaw('UPPER(booking_code) = ?', [$upperClean])
               ->orWhereRaw('UPPER(booking_code) = ?', ['KT-' . $upperClean])
-              ->orWhereRaw('UPPER(booking_code) = ?', ['BH-' . $upperClean])
-              ->orWhereRaw('UPPER(booking_code) = ?', ['FUTA-' . $upperClean]);
+              ->orWhereRaw('UPPER(booking_code) = ?', ['BH-' . $upperClean]);
 
             // 3. Customer Phone Number (9-12 digits)
             if (strlen($cleanPhone) >= 9 && strlen($cleanPhone) <= 12) {
