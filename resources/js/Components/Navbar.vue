@@ -465,14 +465,6 @@
                 <span class="text-base">🎫</span>
                 <span>Quản Lý Vé & Điểm</span>
               </Link>
-              <Link 
-                href="/scanner" 
-                @click="isMobileMenuOpen = false" 
-                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-50"
-              >
-                <span class="text-base">📷</span>
-                <span>Soát Vé Mã QR</span>
-              </Link>
 
               <!-- Mở Modal Gói Hội Viên trên Mobile -->
               <div v-if="$page.props.auth?.user" class="my-1.5 space-y-1.5">
@@ -521,15 +513,19 @@
                 </button>
               </div>
 
-              <!-- Khu vực Nghiệp vụ -->
-              <div class="pt-2.5 border-t border-slate-100">
+              <!-- Khu vực Nghiệp vụ (chỉ hiển thị đúng vai trò đã đăng nhập) -->
+              <div
+                v-if="['admin', 'driver', 'conductor', 'staff'].includes($page.props.auth?.user?.role)"
+                class="pt-2.5 border-t border-slate-100"
+              >
                 <div class="text-[10px] font-black uppercase text-slate-400 px-3 py-1 tracking-wider">
                   Cổng Nghiệp Vụ & Điều Hành
                 </div>
                 <div class="grid grid-cols-2 gap-2 px-1 pt-1">
-                  <Link 
-                    href="/driver" 
-                    @click="isMobileMenuOpen = false" 
+                  <Link
+                    v-if="['admin', 'driver'].includes($page.props.auth?.user?.role)"
+                    href="/driver"
+                    @click="isMobileMenuOpen = false"
                     class="flex items-center gap-2 p-2.5 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200 transition"
                   >
                     <span class="text-xl">👨‍✈️</span>
@@ -539,9 +535,10 @@
                     </div>
                   </Link>
 
-                  <Link 
-                    href="/conductor" 
-                    @click="isMobileMenuOpen = false" 
+                  <Link
+                    v-if="['admin', 'conductor', 'staff'].includes($page.props.auth?.user?.role)"
+                    href="/conductor"
+                    @click="isMobileMenuOpen = false"
                     class="flex items-center gap-2 p-2.5 rounded-2xl bg-blue-50 hover:bg-blue-100 text-blue-950 border border-blue-200 transition"
                   >
                     <span class="text-xl">🎫</span>
@@ -551,9 +548,10 @@
                     </div>
                   </Link>
 
-                  <Link 
-                    href="/scanner" 
-                    @click="isMobileMenuOpen = false" 
+                  <Link
+                    v-if="['admin', 'conductor', 'staff', 'driver'].includes($page.props.auth?.user?.role)"
+                    href="/scanner"
+                    @click="isMobileMenuOpen = false"
                     class="flex items-center gap-2 p-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-950 border border-emerald-200 transition"
                   >
                     <span class="text-xl">📷</span>
@@ -563,9 +561,10 @@
                     </div>
                   </Link>
 
-                  <Link 
-                    href="/admin" 
-                    @click="isMobileMenuOpen = false" 
+                  <Link
+                    v-if="$page.props.auth?.user?.role === 'admin'"
+                    href="/admin"
+                    @click="isMobileMenuOpen = false"
                     class="flex items-center gap-2 p-2.5 rounded-2xl bg-purple-50 hover:bg-purple-100 text-purple-950 border border-purple-200 transition"
                   >
                     <span class="text-xl">👑</span>
@@ -785,7 +784,10 @@ const navbarMembershipBadgeText = computed(() => {
     return `Ultra 40%: Còn ${days} ngày`;
   }
   if (userMembershipPlan.value === 'PRO') {
-    return `SV 30%: Còn ${days} ngày`;
+    return u.is_student ? `SV 30%: Còn ${days} ngày` : `Pro 30%: Còn ${days} ngày`;
+  }
+  if (userMembershipPlan.value === 'ECO') {
+    return `Eco 20%: Còn ${days} ngày`;
   }
   return 'Gói Ưu Đãi Hội Viên';
 });

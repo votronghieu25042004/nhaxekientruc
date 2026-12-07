@@ -32,7 +32,7 @@ class Booking extends Model {
         return max(0, (float)($this->total_amount ?? 0) - (float)($this->paid_amount ?? 0));
     }
     public function getIsDepositAttribute() {
-        return in_array($this->payment_status ?? '', ['DEPOSIT_PAID', 'PARTIALLY_PAID'])
+        return in_array($this->payment_status ?? '', ['DEPOSIT_PAID', 'PARTIAL', 'PARTIALLY_PAID'])
             || in_array($this->payment_method ?? '', ['DEPOSIT_30', 'DEPOSIT_30_CASH', 'DEPOSIT_30_VIETQR', 'VIETQR_DEPOSIT'])
             || str_contains($this->notes ?? '', 'Cọc trước 30%');
     }
@@ -97,6 +97,36 @@ class Booking extends Model {
             return $this->seats->count();
         }
         return (int)($this->attributes['total_seats_count'] ?? 1);
+    }
+
+    public function userCanAccess(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        $role = strtolower(trim((string) ($user->role ?? 'customer')));
+        if (in_array($role, ['admin', 'driver', 'conductor', 'staff'], true)) {
+            return true;
+        }
+
+        if ($this->user_id !== null) {
+            return (int) $this->user_id === (int) $user->id;
+        }
+
+        $userEmail = strtolower(trim((string) $user->email));
+        $bookingEmail = strtolower(trim((string) $this->customer_email));
+        if ($userEmail !== '' && !str_ends_with($userEmail, '@nhaxekientruc.vn') && $bookingEmail !== '' && $userEmail === $bookingEmail) {
+            return true;
+        }
+
+        $userPhone = preg_replace('/\D+/', '', (string) $user->phone);
+        $bookingPhone = preg_replace('/\D+/', '', (string) $this->customer_phone);
+        if (strlen($userPhone) >= 9 && strlen($bookingPhone) >= 9 && $userPhone === $bookingPhone) {
+            return true;
+        }
+
+        return false;
     }
 
     public function user() { return $this->belongsTo(User::class); }

@@ -473,7 +473,7 @@
                     <!-- Ô Nhập Số Điện Thoại hoặc Email -->
                     <div>
                       <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                        Số điện thoại hoặc Email / Gmail <span class="text-red-500">*</span>
+                        Tài khoản, Số điện thoại hoặc Email <span class="text-red-500">*</span>
                       </label>
 
                       <div class="relative flex items-center">
@@ -486,7 +486,7 @@
                           @focus="triggerTurboSpeed"
                           @blur="stopTurboSpeed"
                           @input="triggerTurboSpeed"
-                          placeholder="Nhập SĐT hoặc Email của bạn"
+                          placeholder="Nhập tài khoản, SĐT hoặc Email của bạn"
                           class="w-full bg-slate-50 border border-slate-300 focus:border-red-500 focus:bg-white rounded-2xl pl-10 pr-4 py-3 sm:py-3.5 min-h-[50px] text-base sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal outline-none transition focus:ring-4 focus:ring-red-500/10"
                         />
                       </div>

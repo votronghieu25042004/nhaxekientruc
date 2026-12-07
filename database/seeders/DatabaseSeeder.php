@@ -24,10 +24,10 @@ class DatabaseSeeder extends Seeder
         // ============================================================
         // 1. TÀI KHOẢN HỆ THỐNG
         // ============================================================
-        $admin = User::updateOrCreate(['email' => 'admin@bushub.vn'], [
+        $admin = User::updateOrCreate(['email' => 'admin'], [
             'name'     => 'Tổng Quản Trị Bến Xe BusHub',
             'phone'    => '0901112233',
-            'password' => Hash::make('123456'),
+            'password' => Hash::make('1'),
             'role'     => 'admin',
         ]);
 

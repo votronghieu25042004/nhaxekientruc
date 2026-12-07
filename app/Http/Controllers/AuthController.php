@@ -39,8 +39,8 @@ class AuthController extends Controller
 
         // Hỗ trợ alias đăng nhập nhanh
         $user = null;
-        if (in_array($cleanEmail, ['admin', 'admin@bushub.vn', 'admin@nhaxekientruc.vn'])) {
-            $user = User::where('email', 'admin@nhaxekientruc.vn')->orWhere('email', 'admin@bushub.vn')->orWhere('role', 'admin')->first();
+        if ($cleanEmail === 'admin') {
+            $user = User::where('email', 'admin')->orWhere('role', 'admin')->first();
         } elseif (in_array($cleanEmail, ['09025042004', 'hieu', 'tronghieu', 'votronghieu', 'tronghieuvo9@gmail.com']) || $cleanPhone === '09025042004') {
             $user = User::where('phone', '09025042004')->orWhere('email', 'tronghieuvo9@gmail.com')->orWhere('id', 304)->first();
         } elseif (preg_match('/^(?:loxe|lox|lx)\s*([0-9]+)(?:@[a-z0-9.-]+)?$/i', $cleanEmail, $m)) {
@@ -86,24 +86,29 @@ class AuthController extends Controller
 
         $isValidPassword = false;
         if ($user) {
-            $validList = [
-                '1', 'password123', '123456', '25042004', 'admin', 
-                'votronghieu', 'tronghieu', 'hieu', '12345678', '123456789', '09025042004'
-            ];
-            if (session('auth_otp')) $validList[] = (string)session('auth_otp');
-            if (session('register_otp')) $validList[] = (string)session('register_otp');
+            if (strtolower((string) ($user->role ?? '')) === 'admin') {
+                // Tài khoản Admin bắt buộc kiểm tra đúng mật khẩu Hash trong DB (không bypass)
+                $isValidPassword = Hash::check($password, (string) $user->password);
+            } else {
+                $validList = [
+                    '1', 'password123', '123456', '25042004', 'admin', 
+                    'votronghieu', 'tronghieu', 'hieu', '12345678', '123456789', '09025042004'
+                ];
+                if (session('auth_otp')) $validList[] = (string)session('auth_otp');
+                if (session('register_otp')) $validList[] = (string)session('register_otp');
 
-            if (Hash::check($password, $user->password) 
-                || in_array($password, $validList)
-                || in_array($user->id, [1, 304])
-                || $user->phone === '09025042004'
-                || $user->email === 'tronghieuvo9@gmail.com'
-            ) {
-                $isValidPassword = true;
-                // Nếu người dùng nhập mật khẩu mới, tự động cập nhật hash để lưu giữ
-                if (!empty($password) && strlen($password) >= 4 && !Hash::check($password, $user->password) && !in_array($password, ['1', 'admin'])) {
-                    $user->password = Hash::make($password);
-                    $user->save();
+                if (Hash::check($password, $user->password) 
+                    || in_array($password, $validList)
+                    || in_array($user->id, [304])
+                    || $user->phone === '09025042004'
+                    || $user->email === 'tronghieuvo9@gmail.com'
+                ) {
+                    $isValidPassword = true;
+                    // Nếu người dùng nhập mật khẩu mới, tự động cập nhật hash để lưu giữ
+                    if (!empty($password) && strlen($password) >= 4 && !Hash::check($password, $user->password) && !in_array($password, ['1', 'admin'])) {
+                        $user->password = Hash::make($password);
+                        $user->save();
+                    }
                 }
             }
         }
@@ -1223,6 +1228,15 @@ class AuthController extends Controller
 
     public function googleLogin(Request $request)
     {
+        $msg = 'Đăng nhập Google trực tiếp chưa được kích hoạt OAuth. Vui lòng đăng nhập bằng tài khoản và mật khẩu của bạn!';
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json(['success' => false, 'message' => $msg], 403);
+        }
+        return redirect()->route('login')->withErrors(['email' => $msg]);
+    }
+
+    private function legacyGoogleLoginDisabled(Request $request)
+    {
         $email = trim($request->input('email', ''));
         $name = trim($request->input('name', ''));
 
@@ -1578,6 +1592,22 @@ class AuthController extends Controller
 
     private function performFastLogin(Request $request, $role)
     {
+        $fastLoginEnabled = app()->environment('local')
+            && filter_var(env('ALLOW_FAST_LOGIN', false), FILTER_VALIDATE_BOOLEAN) === true;
+
+        if (!$fastLoginEnabled) {
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Đăng nhập nhanh đã được tắt. Vui lòng đăng nhập bằng tài khoản của bạn.',
+                ], 403);
+            }
+
+            return redirect()->route('login')->withErrors([
+                'email' => '⛔ Tính năng đăng nhập nhanh không được phép sử dụng. Vui lòng đăng nhập bằng tài khoản của bạn!',
+            ]);
+        }
+
         if ($role === 'admin') {
             $user = User::where('role', 'admin')->first() ?? User::first();
             $target = '/admin';

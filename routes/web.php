@@ -40,115 +40,133 @@ Route::post('auth/send-otp', [AuthController::class, 'sendOtp'])->name('auth.sen
 Route::post('auth/verify-otp', [AuthController::class, 'verifyOtp'])->name('auth.verifyOtp');
 Route::post('auth/reset-password-otp', [AuthController::class, 'resetPasswordByOtp'])->name('auth.resetPasswordOtp');
 
-// 1.3 User Profile, Password & Linking Account (Gmail / Phone via OTP)
-Route::post('user/profile', [AuthController::class, 'updateProfile'])->name('user.profile.update');
-Route::post('user/change-password', [AuthController::class, 'changePassword'])->name('user.password.change');
-Route::post('user/send-otp', [AuthController::class, 'sendProfileOtp'])->name('user.profile.sendOtp');
-Route::post('user/verify-otp', [AuthController::class, 'verifyProfileOtp'])->name('user.profile.verifyOtp');
-Route::post('user/delete-account', [AuthController::class, 'deleteAccount'])->name('user.deleteAccount');
+// 1.3 User Profile, Password & Linking Account (Bắt buộc đăng nhập)
+Route::middleware('role')->group(function () {
+    Route::post('user/profile', [AuthController::class, 'updateProfile'])->name('user.profile.update');
+    Route::post('user/change-password', [AuthController::class, 'changePassword'])->name('user.password.change');
+    Route::post('user/send-otp', [AuthController::class, 'sendProfileOtp'])->name('user.profile.sendOtp');
+    Route::post('user/verify-otp', [AuthController::class, 'verifyProfileOtp'])->name('user.profile.verifyOtp');
+    Route::post('user/delete-account', [AuthController::class, 'deleteAccount'])->name('user.deleteAccount');
+});
 
 // 2. Schedules Route
 Route::get('schedules', [TripController::class, 'schedules'])->name('schedules.index');
 
-// Diagnostic route (Cacheable)
-Route::get('debug-check', [TripController::class, 'debugCheck']);
+// Diagnostic route (Chỉ Admin)
+Route::get('debug-check', [TripController::class, 'debugCheck'])->middleware(['auth', 'role:admin']);
 
-// 2. Customer Routes
+// 2. Customer Routes (Tra cứu công khai + Đặt vé / Thanh toán / Vé của tôi bắt buộc đăng nhập)
 Route::get('/', [TripController::class, 'home'])->name('home');
 Route::get('trips', [TripController::class, 'search'])->name('trips.index');
 Route::get('trips/{id}', [TripController::class, 'show'])->name('trips.show');
-Route::post('trips/{id}/book', [TripController::class, 'book'])->name('trips.book');
-Route::get('booking/ticket/{code}', [TripController::class, 'ticket'])->name('booking.ticket');
-Route::get('ve/{code}', [TripController::class, 'ticket'])->name('booking.ticket.alias');
-Route::get('booking/{code}', [TripController::class, 'ticket'])->name('booking.ticket.short');
-Route::get('booking/{code}/detail', [TripController::class, 'bookingDetail'])->name('booking.detail');
-Route::get('booking/{code}/payment', [TripController::class, 'paymentScreen'])->name('booking.payment');
-Route::get('api/booking/{code}/payment-status', [TripController::class, 'checkPaymentStatus'])->name('api.booking.paymentStatus');
-Route::post('api/booking/{code}/confirm-payment', [TripController::class, 'confirmPayment'])->name('api.booking.confirmPayment');
-Route::post('api/payment/webhook', [TripController::class, 'handlePaymentWebhook'])->name('api.payment.webhook');
-Route::post('api/payment/sepay-webhook', [TripController::class, 'handlePaymentWebhook']);
-Route::post('booking/{code}/send-ai-reminder', [TripController::class, 'sendAiReminderEmail'])->name('booking.sendAiReminder');
-Route::post('booking/{code}/cancel-request', [TripController::class, 'requestBookingRefund'])->name('booking.cancelRequest');
 Route::get('trips/{id}/live-tracking', [TripController::class, 'liveTracking'])->name('trips.liveTracking');
-Route::post('trips/{id}/update-gps', [TripController::class, 'updateGps'])->name('trips.updateGps');
-
-// Customer booking history (by phone/email)
-Route::get('my-bookings', [TripController::class, 'myBookings'])->name('my.bookings');
-Route::get('api/my-bookings', [TripController::class, 'myBookingsApi'])->name('api.myBookings');
 Route::get('api/vouchers', [TripController::class, 'activeVouchersApi'])->name('api.vouchers.list');
 Route::post('api/vouchers/apply', [TripController::class, 'applyVoucher'])->name('api.vouchers.apply');
-Route::post('membership/subscribe', [TripController::class, 'subscribeMembership'])->name('membership.subscribe');
-Route::post('api/membership/subscribe', [TripController::class, 'subscribeMembership']);
-Route::get('api/membership/check-payment', [TripController::class, 'checkMembershipPayment'])->name('api.membership.checkPayment');
-Route::post('api/membership/cancel', [TripController::class, 'cancelMembership'])->name('api.membership.cancel');
 
-// Customer Reviews
-Route::get('booking/{code}/review', [ReviewController::class, 'show'])->name('reviews.show');
-Route::post('booking/{code}/review', [ReviewController::class, 'store'])->name('reviews.store');
+// External Bank / SePay Webhooks (Hệ thống ngân hàng gọi tự động)
+Route::post('api/payment/webhook', [TripController::class, 'handlePaymentWebhook'])->name('api.payment.webhook');
+Route::post('api/payment/sepay-webhook', [TripController::class, 'handlePaymentWebhook']);
 
-// 3. Conductor / Lơ Xe Operations
-Route::get('staff/manifest', [ConductorController::class, 'dashboard'])->name('staff.manifest');
-Route::get('conductor', [ConductorController::class, 'dashboard'])->name('conductor.dashboard');
-Route::get('staff', [ConductorController::class, 'dashboard']);
+// Bắt buộc đăng nhập cho Đặt vé, Thanh toán, Xem vé, Hủy/Hoàn tiền, Lịch sử vé, Hội viên & Đánh giá
+Route::middleware('role')->group(function () {
+    Route::post('trips/{id}/book', [TripController::class, 'book'])->name('trips.book');
+    Route::get('booking/ticket/{code}', [TripController::class, 'ticket'])->name('booking.ticket');
+    Route::get('ve/{code}', [TripController::class, 'ticket'])->name('booking.ticket.alias');
+    Route::get('booking/{code}', [TripController::class, 'ticket'])->name('booking.ticket.short');
+    Route::get('booking/{code}/detail', [TripController::class, 'bookingDetail'])->name('booking.detail');
+    Route::get('booking/{code}/payment', [TripController::class, 'paymentScreen'])->name('booking.payment');
+    Route::get('api/booking/{code}/payment-status', [TripController::class, 'checkPaymentStatus'])->name('api.booking.paymentStatus');
+    Route::post('api/booking/{code}/confirm-payment', [TripController::class, 'confirmPayment'])->name('api.booking.confirmPayment');
+    Route::post('booking/{code}/send-ai-reminder', [TripController::class, 'sendAiReminderEmail'])->name('booking.sendAiReminder');
+    Route::post('booking/{code}/cancel-request', [TripController::class, 'requestBookingRefund'])->name('booking.cancelRequest');
 
-Route::post('conductor/trips/{id}/status', [ConductorController::class, 'updateTripStatus'])->name('conductor.trip.status');
-Route::post('conductor/trips/{id}/stop', [ConductorController::class, 'updateCurrentStop'])->name('conductor.trip.stop');
-Route::post('conductor/trips/{id}/roadside-ticket', [ConductorController::class, 'createRoadsideTicket'])->name('conductor.ticket.create');
-Route::post('conductor/checkin/{id}', [ConductorController::class, 'checkinManual'])->name('conductor.checkin');
-Route::post('conductor/bookings/{id}/checkin', [ConductorController::class, 'checkinManual']);
-Route::post('conductor/bookings/{id}/change-seat', [ConductorController::class, 'changeSeat'])->name('conductor.changeSeat');
-Route::post('conductor/scan-qr', [ConductorController::class, 'scanQr'])->name('conductor.scanQr');
-Route::post('conductor/bookings/{id}/no-show', [ConductorController::class, 'markNoShow'])->name('conductor.noShow');
-Route::post('conductor/bookings/{id}/release-seat', [ConductorController::class, 'releaseNoShowSeat'])->name('conductor.releaseSeat');
-Route::post('conductor/bookings/{id}/collect-payment', [ConductorController::class, 'collectPayment'])->name('conductor.collectPayment');
-Route::get('conductor/bookings/{id}/remaining-qr', [ConductorController::class, 'remainingQr'])->name('conductor.remainingQr');
-Route::get('conductor/bookings/{id}/check-remaining-payment', [ConductorController::class, 'checkRemainingPayment'])->name('conductor.checkRemainingPayment');
-Route::post('conductor/trips/{id}/expense', [ConductorController::class, 'storeExpense'])->name('conductor.expense.store');
-Route::post('conductor/trips/{id}/expenses', [ConductorController::class, 'storeExpense']);
-Route::post('conductor/trips/{id}/incident', [ConductorController::class, 'reportIncident'])->name('conductor.incident.store');
-Route::post('conductor/trips/{id}/lost-found', [ConductorController::class, 'storeLostFound'])->name('conductor.lostFound.store');
-Route::post('conductor/trips/{id}/close', [ConductorController::class, 'closeTrip'])->name('conductor.trip.close');
+    // Customer booking history
+    Route::get('my-bookings', [TripController::class, 'myBookings'])->name('my.bookings');
+    Route::get('api/my-bookings', [TripController::class, 'myBookingsApi'])->name('api.myBookings');
+    Route::post('membership/subscribe', [TripController::class, 'subscribeMembership'])->name('membership.subscribe');
+    Route::post('api/membership/subscribe', [TripController::class, 'subscribeMembership']);
+    Route::get('api/membership/check-payment', [TripController::class, 'checkMembershipPayment'])->name('api.membership.checkPayment');
+    Route::post('api/membership/cancel', [TripController::class, 'cancelMembership'])->name('api.membership.cancel');
 
-// 3.5 Driver / Tài Xế Operations
-Route::get('driver', [DriverController::class, 'index'])->name('driver.index');
-Route::get('driver/history', [DriverController::class, 'history'])->name('driver.history');
-Route::get('api/driver/reviews', [DriverController::class, 'reviewsApi'])->name('api.driver.reviews');
-Route::get('api/driver/history-trips', [DriverController::class, 'historyTripsApi'])->name('api.driver.historyTrips');
+    // Customer Reviews
+    Route::get('booking/{code}/review', [ReviewController::class, 'show'])->name('reviews.show');
+    Route::post('booking/{code}/review', [ReviewController::class, 'store'])->name('reviews.store');
+});
 
-// Bác tài hỗ trợ Check-in & Bán vé tại chỗ / Đón dọc đường (giống lơ xe khi rảnh)
-Route::post('driver/scan-qr', [ConductorController::class, 'scanQr'])->name('driver.scanQr');
-Route::post('driver/bookings/{id}/checkin', [ConductorController::class, 'checkinManual'])->name('driver.checkin');
-Route::post('driver/bookings/{id}/change-seat', [ConductorController::class, 'changeSeat'])->name('driver.changeSeat');
-Route::post('driver/bookings/{id}/no-show', [ConductorController::class, 'markNoShow'])->name('driver.noShow');
-Route::post('driver/bookings/{id}/release-seat', [ConductorController::class, 'releaseNoShowSeat'])->name('driver.releaseSeat');
-Route::post('driver/bookings/{id}/collect-payment', [ConductorController::class, 'collectPayment'])->name('driver.collectPayment');
-Route::get('driver/bookings/{id}/remaining-qr', [ConductorController::class, 'remainingQr'])->name('driver.remainingQr');
-Route::get('driver/bookings/{id}/check-remaining-payment', [ConductorController::class, 'checkRemainingPayment'])->name('driver.checkRemainingPayment');
-Route::post('driver/trips/{id}/roadside-ticket', [ConductorController::class, 'createRoadsideTicket'])->name('driver.ticket.create');
+// GPS cập nhật chỉ dành cho Tài xế / Lơ xe / Nhân viên / Admin
+Route::post('trips/{id}/update-gps', [TripController::class, 'updateGps'])
+    ->middleware(['auth', 'role:driver,conductor,staff,admin'])
+    ->name('trips.updateGps');
 
-Route::post('driver/trips/{id}/accept', [DriverController::class, 'acceptTrip'])->name('driver.trip.accept');
-Route::post('driver/trips/{id}/reject', [DriverController::class, 'rejectTrip'])->name('driver.trip.reject');
-Route::post('driver/trips/{id}/verify-vehicle', [DriverController::class, 'verifyVehicle'])->name('driver.trip.verifyVehicle');
-Route::post('driver/trips/{id}/report-vehicle-issue', [DriverController::class, 'reportVehicleIssue'])->name('driver.trip.reportVehicleIssue');
-Route::post('driver/trips/{id}/report-incident', [DriverController::class, 'reportIncident'])->name('driver.trip.reportIncident');
-Route::post('driver/trips/{id}/report-delay', [DriverController::class, 'reportDelay'])->name('driver.trip.reportDelay');
-Route::post('driver/trips/{id}/start', [DriverController::class, 'startTrip'])->name('driver.trip.start');
-Route::post('driver/trips/{id}/finish', [DriverController::class, 'finishTrip'])->name('driver.trip.finish');
-Route::post('driver/trips/{id}/rest-stop', [DriverController::class, 'restStop'])->name('driver.trip.restStop');
-Route::post('driver/trips/{id}/resume', [DriverController::class, 'resumeTrip'])->name('driver.trip.resume');
-Route::post('driver/trips/{id}/stop', [DriverController::class, 'updateCurrentStop'])->name('driver.trip.stop');
-Route::post('driver/trips/{id}/close', [DriverController::class, 'closeTrip'])->name('driver.trip.close');
-Route::post('driver/trips/{id}/expense', [DriverController::class, 'storeExpense'])->name('driver.trip.expense');
-Route::post('driver/trips/{id}/sos', [DriverController::class, 'triggerSos'])->name('driver.trip.sos');
-Route::post('driver/trips/{id}/change-shift', [DriverController::class, 'changeShift'])->name('driver.trip.changeShift');
+// 3. Conductor / Lơ Xe Operations (Chỉ Lơ xe / Nhân viên / Admin)
+Route::middleware(['auth', 'role:conductor,staff,admin'])->group(function () {
+    Route::get('staff/manifest', [ConductorController::class, 'dashboard'])->name('staff.manifest');
+    Route::get('conductor', [ConductorController::class, 'dashboard'])->name('conductor.dashboard');
+    Route::get('staff', [ConductorController::class, 'dashboard']);
 
-// 4. QR Scanner Operations
-Route::get('scanner', [ScannerController::class, 'index'])->name('scanner.index');
-Route::post('scanner/verify', [ScannerController::class, 'verify'])->name('scanner.verify');
-Route::post('scanner/checkin', [ScannerController::class, 'checkin'])->name('scanner.checkin');
+    Route::post('conductor/trips/{id}/status', [ConductorController::class, 'updateTripStatus'])->name('conductor.trip.status');
+    Route::post('conductor/trips/{id}/stop', [ConductorController::class, 'updateCurrentStop'])->name('conductor.trip.stop');
+    Route::post('conductor/trips/{id}/roadside-ticket', [ConductorController::class, 'createRoadsideTicket'])->name('conductor.ticket.create');
+    Route::post('conductor/checkin/{id}', [ConductorController::class, 'checkinManual'])->name('conductor.checkin');
+    Route::post('conductor/bookings/{id}/checkin', [ConductorController::class, 'checkinManual']);
+    Route::post('conductor/bookings/{id}/change-seat', [ConductorController::class, 'changeSeat'])->name('conductor.changeSeat');
+    Route::post('conductor/scan-qr', [ConductorController::class, 'scanQr'])->name('conductor.scanQr');
+    Route::post('conductor/bookings/{id}/no-show', [ConductorController::class, 'markNoShow'])->name('conductor.noShow');
+    Route::post('conductor/bookings/{id}/release-seat', [ConductorController::class, 'releaseNoShowSeat'])->name('conductor.releaseSeat');
+    Route::post('conductor/bookings/{id}/collect-payment', [ConductorController::class, 'collectPayment'])->name('conductor.collectPayment');
+    Route::get('conductor/bookings/{id}/remaining-qr', [ConductorController::class, 'remainingQr'])->name('conductor.remainingQr');
+    Route::get('conductor/bookings/{id}/check-remaining-payment', [ConductorController::class, 'checkRemainingPayment'])->name('conductor.checkRemainingPayment');
+    Route::post('conductor/trips/{id}/expense', [ConductorController::class, 'storeExpense'])->name('conductor.expense.store');
+    Route::post('conductor/trips/{id}/expenses', [ConductorController::class, 'storeExpense']);
+    Route::post('conductor/trips/{id}/incident', [ConductorController::class, 'reportIncident'])->name('conductor.incident.store');
+    Route::post('conductor/trips/{id}/lost-found', [ConductorController::class, 'storeLostFound'])->name('conductor.lostFound.store');
+    Route::post('conductor/trips/{id}/close', [ConductorController::class, 'closeTrip'])->name('conductor.trip.close');
+});
 
-// 5. Admin Portal
-Route::prefix('admin')->group(function () {
+// 3.5 Driver / Tài Xế Operations (Chỉ Tài xế / Admin)
+Route::middleware(['auth', 'role:driver,admin'])->group(function () {
+    Route::get('driver', [DriverController::class, 'index'])->name('driver.index');
+    Route::get('driver/history', [DriverController::class, 'history'])->name('driver.history');
+    Route::get('api/driver/reviews', [DriverController::class, 'reviewsApi'])->name('api.driver.reviews');
+    Route::get('api/driver/history-trips', [DriverController::class, 'historyTripsApi'])->name('api.driver.historyTrips');
+
+    // Bác tài hỗ trợ Check-in & Bán vé tại chỗ / Đón dọc đường (giống lơ xe khi rảnh)
+    Route::post('driver/scan-qr', [ConductorController::class, 'scanQr'])->name('driver.scanQr');
+    Route::post('driver/bookings/{id}/checkin', [ConductorController::class, 'checkinManual'])->name('driver.checkin');
+    Route::post('driver/bookings/{id}/change-seat', [ConductorController::class, 'changeSeat'])->name('driver.changeSeat');
+    Route::post('driver/bookings/{id}/no-show', [ConductorController::class, 'markNoShow'])->name('driver.noShow');
+    Route::post('driver/bookings/{id}/release-seat', [ConductorController::class, 'releaseNoShowSeat'])->name('driver.releaseSeat');
+    Route::post('driver/bookings/{id}/collect-payment', [ConductorController::class, 'collectPayment'])->name('driver.collectPayment');
+    Route::get('driver/bookings/{id}/remaining-qr', [ConductorController::class, 'remainingQr'])->name('driver.remainingQr');
+    Route::get('driver/bookings/{id}/check-remaining-payment', [ConductorController::class, 'checkRemainingPayment'])->name('driver.checkRemainingPayment');
+    Route::post('driver/trips/{id}/roadside-ticket', [ConductorController::class, 'createRoadsideTicket'])->name('driver.ticket.create');
+
+    Route::post('driver/trips/{id}/accept', [DriverController::class, 'acceptTrip'])->name('driver.trip.accept');
+    Route::post('driver/trips/{id}/reject', [DriverController::class, 'rejectTrip'])->name('driver.trip.reject');
+    Route::post('driver/trips/{id}/verify-vehicle', [DriverController::class, 'verifyVehicle'])->name('driver.trip.verifyVehicle');
+    Route::post('driver/trips/{id}/report-vehicle-issue', [DriverController::class, 'reportVehicleIssue'])->name('driver.trip.reportVehicleIssue');
+    Route::post('driver/trips/{id}/report-incident', [DriverController::class, 'reportIncident'])->name('driver.trip.reportIncident');
+    Route::post('driver/trips/{id}/report-delay', [DriverController::class, 'reportDelay'])->name('driver.trip.reportDelay');
+    Route::post('driver/trips/{id}/start', [DriverController::class, 'startTrip'])->name('driver.trip.start');
+    Route::post('driver/trips/{id}/finish', [DriverController::class, 'finishTrip'])->name('driver.trip.finish');
+    Route::post('driver/trips/{id}/rest-stop', [DriverController::class, 'restStop'])->name('driver.trip.restStop');
+    Route::post('driver/trips/{id}/resume', [DriverController::class, 'resumeTrip'])->name('driver.trip.resume');
+    Route::post('driver/trips/{id}/stop', [DriverController::class, 'updateCurrentStop'])->name('driver.trip.stop');
+    Route::post('driver/trips/{id}/close', [DriverController::class, 'closeTrip'])->name('driver.trip.close');
+    Route::post('driver/trips/{id}/expense', [DriverController::class, 'storeExpense'])->name('driver.trip.expense');
+    Route::post('driver/trips/{id}/sos', [DriverController::class, 'triggerSos'])->name('driver.trip.sos');
+    Route::post('driver/trips/{id}/change-shift', [DriverController::class, 'changeShift'])->name('driver.trip.changeShift');
+});
+
+// 4. QR Scanner Operations (Chỉ Lơ xe / Nhân viên / Tài xế / Admin)
+Route::middleware(['auth', 'role:conductor,staff,driver,admin'])->group(function () {
+    Route::get('scanner', [ScannerController::class, 'index'])->name('scanner.index');
+    Route::post('scanner/verify', [ScannerController::class, 'verify'])->name('scanner.verify');
+    Route::post('scanner/checkin', [ScannerController::class, 'checkin'])->name('scanner.checkin');
+});
+
+// 5. Admin Portal (Chỉ Admin)
+Route::prefix('admin')->middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('fleet-trip/{tripId}/details', [AdminController::class, 'fleetTripDetails'])->name('admin.fleetTripDetails');
     Route::get('routes', [AdminController::class, 'routes'])->name('admin.routes');
@@ -277,14 +295,25 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('ai/chat', [AiAssistantController::class, 'chat'])->name('ai.chat');
     Route::post('api/ai/chat', [AiAssistantController::class, 'chat']);
     Route::post('api/ai/instant-book', [AiAssistantController::class, 'instantBook'])->name('ai.instant-book');
-    Route::post('api/ai/confirm-payment', [AiAssistantController::class, 'confirmPayment'])->name('ai.confirm-payment');
-    Route::post('api/ai/cancel-hold', [AiAssistantController::class, 'cancelHoldBooking'])->name('ai.cancel-hold');
-    Route::post('api/ai/submit-refund', [AiAssistantController::class, 'submitCancelRefund'])->name('ai.submit-refund');
     Route::get('api/ai/support-thread', [AiAssistantController::class, 'getSupportThread'])->name('ai.support-thread');
     Route::post('api/ai/request-human', [AiAssistantController::class, 'requestHumanSupport'])->name('ai.request-human');
     Route::post('api/ai/resume-ai', [AiAssistantController::class, 'resumeAiSupport'])->name('ai.resume-ai');
+});
+
+// Thao tác AI thanh toán / hủy giữ chỗ / hoàn tiền bắt buộc đăng nhập
+Route::middleware(['role', 'throttle:60,1'])->group(function () {
+    Route::post('api/ai/confirm-payment', [AiAssistantController::class, 'confirmPayment'])->name('ai.confirm-payment');
+    Route::post('api/ai/cancel-hold', [AiAssistantController::class, 'cancelHoldBooking'])->name('ai.cancel-hold');
+    Route::post('api/ai/submit-refund', [AiAssistantController::class, 'submitCancelRefund'])->name('ai.submit-refund');
+});
+
+// Nhắc lịch tự động chỉ dành cho Admin / Staff
+Route::middleware(['auth', 'role:admin,staff', 'throttle:60,1'])->group(function () {
     Route::post('ai/auto-notify', [AiAssistantController::class, 'autoNotify'])->name('ai.autoNotify');
     Route::post('api/ai/auto-notify', [AiAssistantController::class, 'autoNotify']);
 });
+
 Route::get('api/notifications', [\App\Http\Controllers\NotificationController::class, 'getNotifications'])->name('api.notifications');
-Route::post('api/notifications/mark-read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('api.notifications.mark-read');
+Route::post('api/notifications/mark-read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])
+    ->middleware('role')
+    ->name('api.notifications.mark-read');

@@ -32,8 +32,8 @@ class User extends Authenticatable {
     public function getIsStudentAttribute($value): bool
     {
         if ($value) return true;
-        $email = strtolower($this->email ?? '');
-        return str_contains($email, '.edu.vn') || str_contains($email, 'sinhvien') || ($this->role === 'student');
+        $email = strtolower(trim((string) ($this->email ?? '')));
+        return str_ends_with($email, '.edu.vn') || ($this->role === 'student');
     }
 
     /**
