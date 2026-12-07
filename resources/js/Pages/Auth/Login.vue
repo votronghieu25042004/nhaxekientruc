@@ -295,9 +295,9 @@
                       <div class="relative flex items-center">
                         <!-- Xe buýt trung chuyển màu trắng đỏ chuẩn Ảnh 1 -->
                         <div class="relative w-36 h-9 bg-white rounded-md shadow-lg border-2 border-slate-300 flex flex-col justify-between p-1 overflow-hidden">
-                          <!-- Tầng trên: Banner vàng TRUNG CHUYỂN 0Đ -->
+                          <!-- Tầng trên: Banner vàng GIỮ CHỖ QR 5 PHÚT -->
                           <div class="flex items-center justify-between pl-7">
-                            <span class="text-[7.5px] font-black text-amber-900 bg-amber-300/80 px-1 py-0.2 rounded-xs">TRUNG CHUYỂN 0Đ</span>
+                            <span class="text-[7.5px] font-black text-amber-900 bg-amber-300/80 px-1 py-0.2 rounded-xs">GIỮ CHỖ QR 5P</span>
                           </div>
 
                           <!-- Kính buồng lái màu xanh đậm bên trái (Ảnh Image 1) -->
@@ -305,10 +305,10 @@
                             <div class="w-3 h-1 bg-sky-400/50 rounded-full"></div>
                           </div>
 
-                          <!-- Dải đỏ ĐÓN TẬN NƠI & Biển số (Ảnh Image 1) -->
+                          <!-- Dải đỏ ĐÓN ĐÚNG TRẠM & Biển số (Ảnh Image 1) -->
                           <div class="flex items-center justify-between pl-7 bg-red-600 -mx-1 -mb-1 px-1.5 py-0.5 text-white">
-                            <span class="text-[7px] font-black tracking-tight uppercase">ĐÓN TẬN NƠI</span>
-                            <span class="font-mono text-[6.5px] font-bold">43B-199.28</span>
+                            <span class="text-[7px] font-black tracking-tight uppercase">ĐÓN ĐÚNG TRẠM</span>
+                            <span class="font-mono text-[6.5px] font-bold">43B-012.34</span>
                           </div>
                         </div>
 

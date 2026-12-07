@@ -1,5 +1,4 @@
 <script setup>
-import AiChatModal from '@/Components/AiChatModal.vue'
 import NotificationDropdown from '@/Components/NotificationDropdown.vue';
 import PortalAccountMenu from '@/Components/PortalAccountMenu.vue';
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
@@ -1714,11 +1713,11 @@ onUnmounted(() => {
               </span>
             </div>
             <p class="text-xs text-red-100 flex items-center gap-1.5 font-medium flex-wrap mt-0.5">
-              <span class="text-amber-300">🧑‍✈️ Bác tài: <strong class="text-white font-bold">{{ currentDriver?.name || user?.name || 'Bùi Tiến Dũng' }}</strong></span>
+              <span class="text-amber-300">🧑‍✈️ Bác tài: <strong class="text-white font-bold">{{ currentDriver?.name || user?.name || 'Chưa phân công' }}</strong></span>
               <span>•</span>
-              <span class="flex items-center gap-1">Xe: <strong class="font-mono bg-black/35 px-1.5 py-0.5 rounded text-amber-200 text-[11px]">{{ activeActionTrip?.bus?.license_plate || currentBus?.license_plate || '43B-067.89' }}</strong></span>
+              <span class="flex items-center gap-1">Xe: <strong class="font-mono bg-black/35 px-1.5 py-0.5 rounded text-amber-200 text-[11px]">{{ activeActionTrip?.bus?.license_plate || currentBus?.license_plate || 'Chưa phân xe' }}</strong></span>
               <span>•</span>
-              <span>Lơ xe: <strong class="text-white font-bold">{{ activeActionTrip?.conductor?.name || 'Bùi Gia Huy' }}</strong></span>
+              <span>Lơ xe: <strong class="text-white font-bold">{{ activeActionTrip?.conductor?.name || 'Chưa phân công' }}</strong></span>
             </p>
           </div>
         </div>
@@ -3886,7 +3885,7 @@ onUnmounted(() => {
                   ● ĐANG HOẠT ĐỘNG
                 </span>
                 <span class="text-xs font-mono font-black text-slate-800 dark:text-zinc-200">
-                  ID: BH-DRV-007
+                  ID: KT-DRV-{{ String(currentDriver?.id || 1).padStart(3, '0') }}
                 </span>
               </div>
             </div>
@@ -3923,7 +3922,7 @@ onUnmounted(() => {
               <div class="md:col-span-6 space-y-3">
                 <div>
                   <h1 class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-                    {{ currentDriver?.name || 'BÙI TIẾN DŨNG' }}
+                    {{ currentDriver?.name || 'Bác tài Nhà xe Kiến Trúc' }}
                   </h1>
                   <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
                     Đội Xe 1 • Tuyến Đà Nẵng ⇄ Quy Nhơn / Trục QL1A Bắc Nam
@@ -4045,8 +4044,8 @@ onUnmounted(() => {
                         class="w-14 h-16 rounded-md object-cover border border-slate-300 shadow-xs" 
                       />
                       <div class="text-[11px] space-y-0.5">
-                        <span class="font-mono font-black text-blue-900 dark:text-sky-300 block text-xs">Số: {{ currentDriver?.cccd_number || '048092000777' }}</span>
-                        <span class="font-bold block">{{ currentDriver?.name || 'Bùi Tiến Dũng' }}</span>
+                        <span class="font-mono font-black text-blue-900 dark:text-sky-300 block text-xs">Số: {{ currentDriver?.cccd_number || '---' }}</span>
+                        <span class="font-bold block">{{ currentDriver?.name || 'Bác tài Nhà xe Kiến Trúc' }}</span>
                         <span class="text-[10px] text-slate-500 dark:text-zinc-400 block">Quê quán: Đà Nẵng • Quốc tịch: Việt Nam</span>
                       </div>
                     </div>
@@ -4099,8 +4098,8 @@ onUnmounted(() => {
                         class="w-14 h-16 rounded-md object-cover border border-amber-300 shadow-xs" 
                       />
                       <div class="text-[11px] space-y-0.5">
-                        <span class="font-mono font-black text-red-600 block text-xs">Số: {{ currentDriver?.license_number || 'GPLX-43000007' }}</span>
-                        <span class="font-bold block">{{ currentDriver?.name || 'Bùi Tiến Dũng' }}</span>
+                        <span class="font-mono font-black text-red-600 block text-xs">Số: {{ currentDriver?.license_number || '---' }}</span>
+                        <span class="font-bold block">{{ currentDriver?.name || 'Bác tài Nhà xe Kiến Trúc' }}</span>
                         <span class="text-[10px] text-slate-600 dark:text-zinc-400 block font-bold">Hạng E: Điều khiển ô tô chở người trên 30 chỗ</span>
                       </div>
                     </div>

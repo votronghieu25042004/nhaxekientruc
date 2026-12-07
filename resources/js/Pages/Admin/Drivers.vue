@@ -31,11 +31,14 @@ const conductorForm = useForm({
     name: '',
     phone: '',
     email: '',
+    cccd_number: '',
     role: 'conductor',
-    password: 'password123',
+    password: '123456',
 })
 
 const editDocsForm = useForm({
+    id: null,
+    role: 'conductor',
     name: '',
     phone: '',
     email: '',
@@ -56,7 +59,7 @@ const openEditDocsModal = (person, type = 'driver') => {
     selectedPersonnel.value = person
     personnelType.value = type
     editDocsForm.name = person.name || ''
-    editDocsForm.phone = person.phone || ''
+    editDocsForm.phone = person.phone === 'Chưa cập nhật' ? '' : (person.phone || '')
     editDocsForm.email = person.email || ''
     editDocsForm.cccd_number = person.cccd_number || ''
     editDocsForm.license_number = person.license_number || ''
@@ -98,6 +101,8 @@ const submitEditDocs = () => {
         })
     } else {
         // Cập nhật lơ xe
+        editDocsForm.id = id
+        editDocsForm.role = selectedPersonnel.value.role || 'conductor'
         editDocsForm.post(`/admin/users/staff`, {
             preserveScroll: true,
             onSuccess: () => {
@@ -374,8 +379,12 @@ const formatCurrency = (val) => {
                                 <strong class="text-slate-800 truncate max-w-[170px]">{{ c.active_route }}</strong>
                             </div>
                             <div class="flex justify-between">
+                                <span class="text-slate-400">Số CCCD:</span>
+                                <span class="font-mono font-bold text-slate-800">{{ c.cccd_number || 'Đang cập nhật' }}</span>
+                            </div>
+                            <div class="flex justify-between">
                                 <span class="text-slate-400">Ca trực:</span>
-                                <span class="font-medium text-slate-800">{{ c.active_shift }}</span>
+                                <span class="font-medium text-slate-800">{{ c.active_shift || 'Chưa phân ca' }}</span>
                             </div>
                         </div>
 
@@ -475,24 +484,33 @@ const formatCurrency = (val) => {
                 </div>
 
                 <form @submit.prevent="submitConductor" class="space-y-3.5 text-xs">
+                    <div v-if="conductorForm.hasErrors" class="p-3 bg-red-50 border border-red-300 rounded-xl text-red-700 font-bold text-xs">
+                        {{ conductorForm.errors.email || conductorForm.errors.phone || conductorForm.errors.name || conductorForm.errors.password || Object.values(conductorForm.errors)[0] }}
+                    </div>
+
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Họ Và Tên Lơ Xe</label>
-                        <input v-model="conductorForm.name" required type="text" placeholder="Nguyễn Văn Phúc" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-medium" />
+                        <input v-model="conductorForm.name" required type="text" placeholder="Ví dụ: Nguyễn Văn An" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-medium" />
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Số Điện Thoại (Dùng Đăng Nhập App)</label>
-                        <input v-model="conductorForm.phone" required type="tel" placeholder="0905.221.133" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-mono" />
+                        <input v-model="conductorForm.phone" required type="tel" placeholder="0905xxxxxx" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-mono" />
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Email</label>
-                        <input v-model="conductorForm.email" required type="email" placeholder="phuc.conductor@nhaxekientruc.vn" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900" />
+                        <input v-model="conductorForm.email" required type="email" placeholder="ten.loxe@nhaxekientruc.vn" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900" />
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Số CCCD (12 số - Bỏ trống tự sinh)</label>
+                        <input v-model="conductorForm.cccd_number" type="text" placeholder="Để trống hệ thống tự sinh 12 số hợp lệ" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-mono" />
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Mật Khẩu Cấp Ban Đầu</label>
-                        <input v-model="conductorForm.password" required type="password" placeholder="Mặc định: password123" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900" />
+                        <input v-model="conductorForm.password" required type="password" placeholder="Mặc định: 123456" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900" />
                     </div>
 
                     <div class="p-3 bg-blue-50/70 rounded-xl border border-blue-200/60 text-[11px] text-blue-900">

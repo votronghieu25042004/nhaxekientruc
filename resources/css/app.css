@@ -13,7 +13,7 @@ body, html, input, button, select, textarea {
 }
 
 html, body {
-    overflow-x: hidden;
+    overflow-x: clip;
     max-width: 100vw;
     -webkit-text-size-adjust: 100%;
     touch-action: manipulation;

@@ -229,34 +229,51 @@
 
 
       <!-- MAIN TICKET CARD -->
-      <div class="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden">
-        <!-- Ticket Header Gradient -->
-        <div class="bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
+      <div class="bg-white rounded-3xl border border-slate-200 shadow-lg overflow-hidden">
+        <!-- Ticket Header Gradient (Đỏ Ruby Hiện Đại + Ánh Kim Holographic Boarding Pass) -->
+        <div class="bg-gradient-to-r from-red-600 via-rose-600 to-red-700 text-white p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden">
+          <div class="boarding-holo-sweep absolute inset-y-0 w-48 bg-gradient-to-r from-transparent via-white/20 to-transparent -skew-x-12 pointer-events-none"></div>
+          <div class="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/10 blur-2xl pointer-events-none"></div>
+          <div class="relative z-10 flex-1 min-w-0 space-y-2">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-white/20 backdrop-blur-md border border-white/20">
-                THẺ LÊN XE ĐIỆN TỬ • NHAXEKIENTRUC
+              <span class="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase bg-white/15 backdrop-blur-md border border-white/25 tracking-wider">
+                🎫 THẺ LÊN XE ĐIỆN TỬ • NHAXEKIENTRUC
               </span>
               <span 
-                class="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase"
+                class="px-3 py-0.5 rounded-lg text-[10px] font-black uppercase shadow-xs"
                 :class="bookingBadgeClass"
               >
                 {{ bookingBadgeText }}
               </span>
             </div>
-            <h1 class="text-2xl sm:text-3xl font-black mt-2 tracking-tight">
-              {{ trip?.route_name || (trip?.origin + ' ➔ ' + trip?.destination) }}
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight">
+              {{ cleanLocationText(trip?.route_name || (trip?.origin + ' ➔ ' + trip?.destination)) }}
             </h1>
-            <p class="text-xs text-white/80 mt-1">
-              Khởi hành lúc <strong class="text-white">{{ trip?.departure_time }}</strong> • Ngày <strong class="text-white">{{ trip?.departure_date }}</strong>
-            </p>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-rose-100 font-medium">
+              <span>🕒 Khởi hành: <strong class="text-white font-black">{{ trip?.departure_time }}</strong> ({{ trip?.departure_date }})</span>
+              <span>•</span>
+              <span>🚍 Biển số: <strong class="text-white font-mono font-black">{{ trip?.license_plate || '43B-012.34' }}</strong></span>
+              <span v-if="booking.seats?.length">•</span>
+              <span v-if="booking.seats?.length">🛏️ Giường: <strong class="text-amber-200 font-mono font-black">{{ booking.seats.join(', ') }}</strong></span>
+            </div>
           </div>
 
-          <div class="bg-black/20 backdrop-blur-md p-4 rounded-2xl border border-white/20 text-left md:text-right shrink-0">
-            <span class="text-[10px] uppercase font-bold tracking-wider text-white/80 block">MÃ ĐẶT VÉ</span>
-            <span class="text-2xl font-mono font-black text-amber-300 tracking-wider block">{{ booking.booking_code }}</span>
-            <span class="text-[11px] text-white/70 block mt-0.5">Đặt lúc: {{ booking.created_at }}</span>
+          <!-- Mã Đặt Vé gọn gàng cân đối -->
+          <div class="relative z-10 bg-white/15 backdrop-blur-md px-5 py-3.5 rounded-2xl border border-white/30 text-left md:text-right shrink-0 shadow-inner">
+            <div class="flex items-center md:justify-end gap-1.5 text-[10px] uppercase font-black tracking-wider text-rose-100">
+              <span class="w-2 h-2 rounded-full bg-amber-300 animate-pulse"></span>
+              <span>MÃ ĐẶT VÉ</span>
+            </div>
+            <span class="text-2xl font-mono font-black text-amber-200 tracking-wider block mt-0.5">{{ booking.booking_code }}</span>
+            <span class="text-[11px] text-rose-100/90 block mt-0.5">Đặt lúc: {{ booking.created_at }}</span>
           </div>
+        </div>
+
+        <!-- Đường răng cưa tách cuống vé điện tử -->
+        <div class="relative h-3.5 bg-slate-50 border-b border-dashed border-slate-300 flex items-center justify-between">
+          <span class="w-3.5 h-3.5 rounded-full bg-[#F8FAFC] border-r border-slate-200 -ml-2"></span>
+          <span class="text-[9px] font-mono uppercase tracking-[0.25em] text-slate-400">E-BOARDING PASS • VERIFIED</span>
+          <span class="w-3.5 h-3.5 rounded-full bg-[#F8FAFC] border-l border-slate-200 -mr-2"></span>
         </div>
 
         <!-- Ticket Content Body (Grid) -->
@@ -286,7 +303,7 @@
                 <span class="text-[11px] font-bold text-slate-400 uppercase block">TỔNG TIỀN VÉ</span>
                 <span class="text-2xl font-black text-emerald-700 font-mono block">{{ formatCurrency(booking.total_amount) }}</span>
                 
-                <div v-if="booking.is_deposit || booking.payment_status === 'DEPOSIT_PAID'" class="mt-1 text-[11px] font-medium space-y-0.5">
+                <div v-if="booking.payment_status !== 'PAID' && booking.remaining_amount > 0 && (booking.is_deposit || booking.payment_status === 'DEPOSIT_PAID')" class="mt-1 text-[11px] font-medium space-y-0.5">
                   <div class="text-amber-800 font-bold">
                     ⚡ Đã cọc 30%: {{ formatCurrency(booking.paid_amount) }}
                   </div>
@@ -294,6 +311,9 @@
                     Còn lại 70%: {{ formatCurrency(booking.remaining_amount) }} (Thu khi lên xe)
                   </div>
                 </div>
+                <span v-else-if="booking.payment_status === 'PAID'" class="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                  ✓ Đã thanh toán đủ ({{ booking.payment_method === 'CASH' ? 'Tiền mặt' : (booking.payment_method === 'DEPOSIT_30_VIETQR' || booking.payment_method === 'VIETQR' ? 'VietQR 24/7' : 'Online') }})
+                </span>
                 <span v-else class="text-[11px] text-slate-500 block">
                   {{ booking.payment_method === 'CASH' ? 'Tiền mặt' : (booking.payment_method === 'TRANSFER' ? 'Chuyển khoản' : (booking.payment_method === 'VIETQR' ? 'VietQR Napas 247' : 'Online')) }}
                 </span>
@@ -389,12 +409,26 @@
               </div>
             </div>
 
-            <!-- Điểm đón & Điểm trả -->
+            <!-- Điểm đón & Điểm trả (Lộ trình dọc có nhịp chạy trực quan) -->
             <div class="space-y-3">
-              <h2 class="text-xs font-black uppercase text-slate-400 tracking-wider">Lộ Trình Điểm Đón & Trả</h2>
-              <div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-3 text-xs">
+              <h2 class="text-xs font-black uppercase text-slate-400 tracking-wider flex items-center justify-between">
+                <span>Lộ Trình Điểm Đón &amp; Trả</span>
+                <span
+                  v-if="['COMPLETED', 'CLOSED'].includes(trip?.status)"
+                  class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 normal-case"
+                >
+                  🏁 Đã cập bến an toàn
+                </span>
+                <span
+                  v-else-if="trip?.status === 'IN_TRANSIT' || trip?.status === 'RUNNING'"
+                  class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 normal-case animate-pulse"
+                >
+                  🚌 Xe đang di chuyển trên tuyến
+                </span>
+              </h2>
+              <div class="p-4 rounded-2xl border border-slate-200 bg-white text-xs shadow-2xs">
                 <div class="flex items-start gap-3">
-                  <div class="w-3 h-3 rounded-full bg-emerald-500 mt-1 shrink-0 ring-4 ring-emerald-100"></div>
+                  <div class="w-3.5 h-3.5 rounded-full bg-emerald-500 mt-1 shrink-0 ring-4 ring-emerald-100"></div>
                   <div>
                     <span class="text-slate-400 font-medium block text-[11px]">ĐIỂM ĐÓN KHÁCH</span>
                     <strong class="text-slate-900 font-bold text-sm">{{ booking.pickup_stop?.stop_name || trip?.origin || 'Bến xe xuất phát' }}</strong>
@@ -402,10 +436,19 @@
                   </div>
                 </div>
 
-                <div class="border-l-2 border-dashed border-slate-200 ml-1.5 h-6"></div>
+                <!-- Thanh nối dọc với chấm truyền tín hiệu chuyển động -->
+                <div class="relative border-l-2 border-dashed border-rose-300 ml-[6px] h-10 my-1 flex items-center">
+                  <span
+                    class="route-vertical-pulse absolute -left-[5px] w-2.5 h-2.5 rounded-full shadow-xs"
+                    :class="['COMPLETED', 'CLOSED'].includes(trip?.status) ? 'bg-emerald-500 top-auto bottom-0' : 'bg-red-600'"
+                  ></span>
+                  <span class="ml-4 text-[10px] font-semibold text-slate-400 italic">
+                    {{ ['COMPLETED', 'CLOSED'].includes(trip?.status) ? 'Đã hoàn tất hành trình an toàn' : 'Lộ trình di chuyển thẳng theo cao tốc / QL1A' }}
+                  </span>
+                </div>
 
                 <div class="flex items-start gap-3">
-                  <div class="w-3 h-3 rounded-full bg-red-500 mt-1 shrink-0 ring-4 ring-red-100"></div>
+                  <div class="w-3.5 h-3.5 rounded-full bg-red-500 mt-1 shrink-0 ring-4 ring-red-100"></div>
                   <div>
                     <span class="text-slate-400 font-medium block text-[11px]">ĐIỂM TRẢ KHÁCH</span>
                     <strong class="text-slate-900 font-bold text-sm">{{ booking.dropoff_stop?.stop_name || trip?.destination || 'Bến xe đến' }}</strong>
@@ -473,18 +516,26 @@
 
           <!-- Cột Phải: QR Code & Live GPS Tracking (5 cột) -->
           <div class="lg:col-span-5 space-y-5">
-            <!-- Mã QR Code lên xe -->
-            <div class="p-6 rounded-3xl border border-slate-200 bg-slate-50 text-center space-y-3">
-              <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
-                MÃ QR SOÁT VÉ NHANH
+            <!-- Mã QR Code lên xe (Có khung ngắm máy quét & tia laser quét nhẹ) -->
+            <div class="p-6 rounded-3xl border border-slate-200 bg-gradient-to-b from-slate-50 to-white text-center space-y-3 shadow-xs">
+              <span class="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center justify-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                <span>MÃ QR SOÁT VÉ NHANH</span>
               </span>
-              <div class="w-44 h-44 mx-auto p-2 bg-white rounded-2xl border border-slate-200 shadow-sm flex items-center justify-center">
+              <div class="w-48 h-48 mx-auto p-3 bg-white rounded-2xl border border-slate-200/90 shadow-md flex items-center justify-center relative overflow-hidden">
+                <!-- 4 góc khung ngắm Scanner -->
+                <span class="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-red-500 rounded-tl-md pointer-events-none"></span>
+                <span class="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-red-500 rounded-tr-md pointer-events-none"></span>
+                <span class="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-red-500 rounded-bl-md pointer-events-none"></span>
+                <span class="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-red-500 rounded-br-md pointer-events-none"></span>
+                <!-- Tia quét Laser mượt lên xuống -->
+                <div class="qr-laser-scan absolute left-3 right-3 h-1 rounded-full bg-gradient-to-r from-transparent via-rose-500 to-transparent shadow-[0_0_8px_rgba(244,63,94,0.85)] pointer-events-none z-20"></div>
                 <qrcode-vue
                   :value="qrCodeValue"
-                  :size="160"
+                  :size="156"
                   level="H"
                   render-as="svg"
-                  class="rounded-lg"
+                  class="rounded-lg relative z-10"
                 />
               </div>
               <p class="text-xs text-slate-500 max-w-xs mx-auto">
@@ -501,11 +552,14 @@
             <div class="p-5 rounded-3xl border border-slate-200 bg-white space-y-3.5 shadow-2xs">
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                  <span
+                    class="w-2.5 h-2.5 rounded-full"
+                    :class="['COMPLETED', 'CLOSED'].includes(trip?.status) ? 'bg-emerald-600' : 'bg-emerald-500 animate-ping'"
+                  ></span>
                   <h3 class="text-xs font-black uppercase text-slate-800 tracking-wider">VỊ TRÍ XE THỜI GIAN THỰC</h3>
                 </div>
                 <span class="text-[11px] font-mono font-bold text-slate-500">
-                  {{ trip?.current_speed ? `${trip.current_speed} km/h` : 'Đang đỗ tại bến' }}
+                  {{ ['COMPLETED', 'CLOSED'].includes(trip?.status) ? 'Đã cập bến' : (trip?.current_speed ? `${trip.current_speed} km/h` : 'Đang đỗ tại bến') }}
                 </span>
               </div>
 
@@ -513,7 +567,20 @@
               <div id="customer-live-map" class="w-full h-48 rounded-2xl border border-slate-200 overflow-hidden bg-slate-100 relative z-10"></div>
 
               <div class="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-100">
-                <span>Trạng thái: <strong class="text-slate-800">{{ trip?.status === 'IN_TRANSIT' ? 'Đang di chuyển' : (trip?.status === 'BOARDING' ? 'Đang đón khách' : 'Chờ xuất bến') }}</strong></span>
+                <span>
+                  Trạng thái:
+                  <strong class="text-slate-800">
+                    {{
+                      ['COMPLETED', 'CLOSED'].includes(trip?.status)
+                        ? 'Đã hoàn thành hành trình'
+                        : (trip?.status === 'IN_TRANSIT' || trip?.status === 'RUNNING'
+                          ? 'Đang di chuyển trên tuyến'
+                          : (trip?.status === 'REST_STOP'
+                            ? 'Đang nghỉ tại trạm'
+                            : (trip?.status === 'BOARDING' ? 'Đang đón khách lên xe' : 'Chờ xuất bến')))
+                    }}
+                  </strong>
+                </span>
                 <span class="text-[11px] text-slate-400">{{ trip?.gps_updated_at ? `Cập nhật: ${trip.gps_updated_at}` : 'Định vị GPS chuẩn' }}</span>
               </div>
             </div>
@@ -1108,10 +1175,13 @@ const bookingBadgeClass = computed(() => {
   if (props.booking.refund_status === 'REJECTED' || props.booking.payment_status === 'CANCELLED') {
     return 'bg-rose-500 text-white';
   }
-  if (props.booking.payment_status === 'DEPOSIT_PAID' || (props.booking.is_deposit && props.booking.paid_amount > 0)) {
-    return 'bg-amber-500 text-white font-bold';
+  if (props.booking.payment_status === 'PAID' || (props.booking.remaining_amount !== undefined && props.booking.remaining_amount <= 0 && props.booking.paid_amount > 0)) {
+    return 'bg-emerald-500 text-white';
   }
-  return props.booking.payment_status === 'PAID' ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-950';
+  if (props.booking.payment_status === 'DEPOSIT_PAID' || (props.booking.is_deposit && props.booking.paid_amount > 0)) {
+    return 'bg-amber-400 text-slate-950 font-black';
+  }
+  return 'bg-amber-400 text-slate-950';
 });
 
 const bookingBadgeText = computed(() => {
@@ -1127,17 +1197,59 @@ const bookingBadgeText = computed(() => {
   if (props.booking.payment_status === 'CANCELLED') {
     return '✕ ĐÃ HỦY VÉ';
   }
+  if (props.booking.payment_status === 'PAID' || (props.booking.remaining_amount !== undefined && props.booking.remaining_amount <= 0 && props.booking.paid_amount > 0)) {
+    return '✓ ĐÃ THANH TOÁN 100%';
+  }
   if (props.booking.payment_status === 'DEPOSIT_PAID' || (props.booking.is_deposit && props.booking.paid_amount > 0)) {
     return '⚡ ĐÃ CỌC 30% (CÒN THIẾU 70%)';
   }
-  return props.booking.payment_status === 'PAID' ? '✓ ĐÃ THANH TOÁN 100%' : '⏳ CHỜ THANH TOÁN';
+  return '⏳ CHỜ THANH TOÁN';
 });
 
 const printTicket = () => {
   window.print();
 };
 
+const cleanLocationText = (text) => {
+  return String(text || '').replace(/Thừa Thiên\s*[-–—]\s*Huế/gi, 'Thừa Thiên Huế');
+};
+
 const formatCurrency = (val) => {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
 };
 </script>
+
+<style scoped>
+@keyframes boardingHoloSweep {
+  0% { left: -220px; }
+  45%, 100% { left: 120%; }
+}
+.boarding-holo-sweep {
+  animation: boardingHoloSweep 4.8s ease-in-out infinite;
+}
+
+@keyframes holoSealSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+.holo-seal-spin {
+  animation: holoSealSpin 14s linear infinite;
+}
+
+@keyframes qrLaserScan {
+  0%, 100% { top: 14px; opacity: 0.45; }
+  50% { top: calc(100% - 18px); opacity: 0.95; }
+}
+.qr-laser-scan {
+  animation: qrLaserScan 2.8s ease-in-out infinite;
+}
+
+@keyframes routeVerticalMove {
+  0% { top: 2px; opacity: 0.3; }
+  50% { opacity: 1; }
+  100% { top: calc(100% - 12px); opacity: 0.3; }
+}
+.route-vertical-pulse {
+  animation: routeVerticalMove 2.2s ease-in-out infinite;
+}
+</style>

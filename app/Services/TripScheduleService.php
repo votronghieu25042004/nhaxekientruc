@@ -62,25 +62,41 @@ class TripScheduleService
         $today = Carbon::today('Asia/Ho_Chi_Minh');
         $todayStr = $today->toDateString();
         $cacheKey = 'trips_ensured_schedule_' . $todayStr . '_' . $daysAhead;
+        $lockKey = $cacheKey . '_running';
 
-        // Nếu đã kiểm tra lịch xe trong vòng 1 giờ gần nhất, bỏ qua ngay lập tức để tải trang siêu tốc
-        if (Cache::has($cacheKey)) {
+        // Nếu đã kiểm tra lịch xe trong vòng 2 giờ gần nhất hoặc đang có tiến trình chạy, bỏ qua ngay
+        if (Cache::has($cacheKey) || Cache::has($lockKey)) {
             return;
         }
+        Cache::put($lockKey, true, 60);
 
-        $now = Carbon::now('Asia/Ho_Chi_Minh');
+        try {
+            $now = Carbon::now('Asia/Ho_Chi_Minh');
+            $rangeStart = $today->copy()->subDays(3)->startOfDay();
+            $rangeEnd = $today->copy()->addDays($daysAhead)->endOfDay();
 
-        // Quét từ 3 ngày trước đến 7 ngày tới để ĐẦY ĐỦ chuyến cũ (cho tài xế, lơ xe, admin) và chuyến mới (cho khách đặt vé)
-        for ($i = -3; $i <= $daysAhead; $i++) {
-            $targetDate = $today->copy()->addDays($i);
-            self::ensureTripsForDate($targetDate, $now);
+            // 1 truy vấn duy nhất kiểm tra số chuyến từng ngày (tận dụng index departure_time)
+            $countsByDate = Trip::selectRaw('DATE(departure_time) as trip_date, COUNT(*) as cnt')
+                ->whereBetween('departure_time', [$rangeStart, $rangeEnd])
+                ->groupByRaw('DATE(departure_time)')
+                ->pluck('cnt', 'trip_date');
+
+            for ($i = -3; $i <= $daysAhead; $i++) {
+                $targetDate = $today->copy()->addDays($i);
+                $existingCount = (int) ($countsByDate[$targetDate->toDateString()] ?? 0);
+                if ($existingCount < 20) {
+                    self::generateTripsForDate($targetDate, $now);
+                }
+            }
+
+            // Tự động đảm bảo các Bác tài luôn có đầy đủ Đánh giá (Reviews) từ hành khách
+            self::ensureDriverReviewsExist();
+
+            // Lưu vào Cache 2 giờ để không phải quét lại
+            Cache::put($cacheKey, true, now()->addHours(2));
+        } finally {
+            Cache::forget($lockKey);
         }
-
-        // Tự động đảm bảo các Bác tài luôn có đầy đủ Đánh giá (Reviews) từ hành khách
-        self::ensureDriverReviewsExist();
-
-        // Lưu vào Cache 2 giờ để không phải quét lại
-        Cache::put($cacheKey, true, now()->addHours(2));
     }
 
     /**
@@ -91,8 +107,7 @@ class TripScheduleService
         if (!$now) {
             $now = Carbon::now('Asia/Ho_Chi_Minh');
         }
-        $targetDateStr = $date->toDateString();
-        $existingCount = Trip::whereDate('departure_time', $targetDateStr)->count();
+        $existingCount = Trip::whereBetween('departure_time', [$date->copy()->startOfDay(), $date->copy()->endOfDay()])->count();
 
         // Nếu ngày này chưa có đủ 20 chuyến chuẩn mực cho 10 xe (mỗi xe 2 chuyến), sinh đầy đủ các chuyến còn thiếu
         if ($existingCount < 20) {
@@ -106,7 +121,11 @@ class TripScheduleService
     public static function ensureDriverReviewsExist(): void
     {
         try {
+            if (Cache::has('driver_reviews_seeded_ok')) {
+                return;
+            }
             if (\App\Models\Review::count() >= 20) {
+                Cache::put('driver_reviews_seeded_ok', true, now()->addHours(24));
                 return;
             }
 
@@ -225,143 +244,163 @@ class TripScheduleService
         $pickupStopDefault = $stops->first();
         $dropoffStopDefault = $stops->last();
 
-        for ($k = 0; $k < $numBookings; $k++) {
-            if ($k >= count($customerPool)) break;
-            $cust = $customerPool[$k];
+        static $userCacheByEmail = null;
+        if ($userCacheByEmail === null) {
+            $allEmails = array_map(
+                fn ($c) => $c['email'] ?? (Str::slug($c['name'], '.') . '@gmail.com'),
+                $customerPool
+            );
+            $userCacheByEmail = User::whereIn('email', $allEmails)->get()->keyBy('email');
+        }
+        static $cachedPasswordHash = null;
+        if (!$cachedPasswordHash) {
+            $cachedPasswordHash = \Illuminate\Support\Facades\Hash::make('123456');
+        }
 
-            // 20% khả năng đặt 2 vé cùng lúc (Gia đình / Bạn bè)
-            $seatsInBooking = (rand(1, 100) > 80 && count($usedSeats) <= 30) ? 2 : 1;
-            $bookingSeats = [];
+        $seatRowsToInsert = [];
+        $nowTimestamp = $now->toDateTimeString();
 
-            for ($s = 0; $s < $seatsInBooking; $s++) {
-                $att = 0;
-                do {
-                    $att++;
-                    if (!empty($cust['is_elderly']) || !empty($cust['is_baby'])) {
-                        $floor = 1;
-                        $seatIdx = rand(1, 8);
-                    } else {
-                        $floor = rand(1, 2);
-                        $seatIdx = rand(1, 18);
+        \Illuminate\Support\Facades\DB::transaction(function () use (
+            $trip, $numBookings, $customerPool, $stops, $depTime, $now, $isCompleted, $notePool,
+            $pickupStopDefault, $dropoffStopDefault, $cachedPasswordHash, &$usedSeats, &$userCacheByEmail, &$seatRowsToInsert, $nowTimestamp
+        ) {
+            for ($k = 0; $k < $numBookings; $k++) {
+                if ($k >= count($customerPool)) break;
+                $cust = $customerPool[$k];
+
+                // 20% khả năng đặt 2 vé cùng lúc (Gia đình / Bạn bè)
+                $seatsInBooking = (rand(1, 100) > 80 && count($usedSeats) <= 30) ? 2 : 1;
+                $bookingSeats = [];
+
+                for ($s = 0; $s < $seatsInBooking; $s++) {
+                    $att = 0;
+                    do {
+                        $att++;
+                        if (!empty($cust['is_elderly']) || !empty($cust['is_baby'])) {
+                            $floor = 1;
+                            $seatIdx = rand(1, 8);
+                        } else {
+                            $floor = rand(1, 2);
+                            $seatIdx = rand(1, 18);
+                        }
+                        $seatNum = ($floor === 1 ? 'A' : 'B') . str_pad($seatIdx, 2, '0', STR_PAD_LEFT);
+                    } while (in_array($seatNum, $usedSeats) && $att < 40);
+
+                    if (!in_array($seatNum, $usedSeats)) {
+                        $usedSeats[] = $seatNum;
+                        $seatPrice = $floor === 1 ? (float)$trip->floor1_price : (float)$trip->floor2_price;
+                        if ($seatPrice <= 0) $seatPrice = (float)$trip->base_price;
+                        $bookingSeats[] = [
+                            'seat_number' => $seatNum,
+                            'floor'       => $floor,
+                            'price'       => $seatPrice,
+                        ];
                     }
-                    $seatNum = ($floor === 1 ? 'A' : 'B') . str_pad($seatIdx, 2, '0', STR_PAD_LEFT);
-                } while (in_array($seatNum, $usedSeats) && $att < 40);
+                }
 
-                if (!in_array($seatNum, $usedSeats)) {
-                    $usedSeats[] = $seatNum;
-                    $seatPrice = $floor === 1 ? (float)$trip->floor1_price : (float)$trip->floor2_price;
-                    if ($seatPrice <= 0) $seatPrice = (float)$trip->base_price;
-                    $bookingSeats[] = [
-                        'seat_number' => $seatNum,
-                        'floor'       => $floor,
-                        'price'       => $seatPrice,
+                if (empty($bookingSeats)) continue;
+
+                $actualSeatCount = count($bookingSeats);
+                $totalPrice = array_sum(array_column($bookingSeats, 'price'));
+
+                $pickupStop = $pickupStopDefault;
+                $dropoffStop = $dropoffStopDefault;
+                if ($stops->count() >= 4 && rand(0, 10) > 7) {
+                    $pickupStop = $stops->get(1) ?? $pickupStopDefault;
+                }
+
+                $notes = 'Đặt vé trực tuyến qua nhaxekientruc';
+                if (!empty($cust['is_elderly'])) {
+                    $notes = $notePool['elderly'];
+                } elseif (!empty($cust['is_student'])) {
+                    $notes = $notePool['student'];
+                } elseif (!empty($cust['is_baby'])) {
+                    $notes = $notePool['baby'];
+                } elseif ($k % 4 === 0) {
+                    $notes = $notePool['seasick'];
+                }
+
+                $payStatus = ($isCompleted || $trip->status === 'IN_TRANSIT') ? 'PAID' : (rand(0, 10) > 2 ? 'PAID' : 'PARTIAL');
+                $paidAmt = $payStatus === 'PAID' ? $totalPrice : (float)round($totalPrice * 0.3);
+
+                $isFuture = $depTime->isFuture();
+                if ($isCompleted || $trip->status === 'IN_TRANSIT') {
+                    $checkinStatus = 'CHECKED_IN';
+                } elseif ($trip->status === 'BOARDING' && !$isFuture) {
+                    $checkinStatus = rand(0, 10) > 3 ? 'CHECKED_IN' : 'WAITING';
+                } else {
+                    $checkinStatus = 'WAITING';
+                }
+
+                $bookedAt = $depTime->copy()->subHours(rand(2, 48))->subMinutes(rand(2, 58));
+                if ($bookedAt->gt($now)) {
+                    $bookedAt = $now->copy()->subMinutes(rand(5, 180));
+                }
+
+                $custEmail = $cust['email'] ?? (Str::slug($cust['name'], '.') . '@gmail.com');
+                $user = $userCacheByEmail->get($custEmail);
+                if (!$user) {
+                    $user = User::firstOrCreate(
+                        ['email' => $custEmail],
+                        [
+                            'name' => $cust['name'],
+                            'phone' => $cust['phone'],
+                            'password' => $cachedPasswordHash,
+                            'role' => 'customer',
+                            'is_student' => !empty($cust['is_student']) || str_contains($custEmail, '.edu.vn'),
+                            'reward_points' => rand(50, 300),
+                        ]
+                    );
+                    $userCacheByEmail->put($custEmail, $user);
+                }
+
+                $booking = Booking::create([
+                    'booking_code'    => 'KT-' . strtoupper(Str::random(8)),
+                    'trip_id'         => $trip->id,
+                    'user_id'         => $user->id,
+                    'booking_source'  => rand(0, 10) > 8 ? 'ROADSIDE_ON_BUS' : 'ONLINE_WEB',
+                    'customer_name'   => $cust['name'],
+                    'customer_phone'  => $cust['phone'],
+                    'customer_email'  => $custEmail,
+                    'pickup_stop_id'  => $pickupStop->id,
+                    'dropoff_stop_id' => $dropoffStop->id,
+                    'pickup_order'    => $pickupStop->stop_order ?? 1,
+                    'dropoff_order'   => $dropoffStop->stop_order ?? ($stops->count() ?: 3),
+                    'total_seats'     => $actualSeatCount,
+                    'total_amount'    => $totalPrice,
+                    'paid_amount'     => $paidAmt,
+                    'payment_status'  => $payStatus,
+                    'payment_method'  => rand(0, 1) ? 'VNPAY' : (rand(0, 1) ? 'MOMO' : 'CASH'),
+                    'checkin_status'  => $checkinStatus,
+                    'checkin_method'  => $checkinStatus === 'CHECKED_IN' ? 'QR_SCAN' : null,
+                    'checked_in_at'   => $checkinStatus === 'CHECKED_IN' ? $depTime->copy()->subMinutes(rand(5, 30)) : null,
+                    'is_boarded'      => $checkinStatus === 'CHECKED_IN' ? 1 : 0,
+                    'boarding_status' => $checkinStatus === 'CHECKED_IN' ? 'BOARDED' : 'NOT_BOARDED',
+                    'qr_token'        => 'QR-' . strtoupper(Str::random(12)),
+                    'notes'           => $notes,
+                    'created_at'      => $bookedAt,
+                    'updated_at'      => $bookedAt,
+                ]);
+
+                foreach ($bookingSeats as $bs) {
+                    $seatRowsToInsert[] = [
+                        'booking_id'    => $booking->id,
+                        'trip_id'       => $trip->id,
+                        'seat_number'   => $bs['seat_number'],
+                        'floor'         => $bs['floor'],
+                        'pickup_order'  => $pickupStop->stop_order ?? 1,
+                        'dropoff_order' => $dropoffStop->stop_order ?? ($stops->count() ?: 3),
+                        'price'         => $bs['price'],
+                        'created_at'    => $nowTimestamp,
+                        'updated_at'    => $nowTimestamp,
                     ];
                 }
             }
 
-            if (empty($bookingSeats)) continue;
-
-            $actualSeatCount = count($bookingSeats);
-            $totalPrice = array_sum(array_column($bookingSeats, 'price'));
-
-            // Gán điểm đón/trả thực tế từ lộ trình
-            $pickupStop = $pickupStopDefault;
-            $dropoffStop = $dropoffStopDefault;
-            if ($stops->count() >= 4 && rand(0, 10) > 7) {
-                $pickupStop = $stops->get(1) ?? $pickupStopDefault;
+            if (!empty($seatRowsToInsert)) {
+                BookingSeat::insert($seatRowsToInsert);
             }
-
-            // Ghi chú đặc biệt cho tài xế và lơ xe
-            $notes = 'Đặt vé trực tuyến qua nhaxekientruc';
-            if (!empty($cust['is_elderly'])) {
-                $notes = $notePool['elderly'];
-            } elseif (!empty($cust['is_student'])) {
-                $notes = $notePool['student'];
-            } elseif (!empty($cust['is_baby'])) {
-                $notes = $notePool['baby'];
-            } elseif ($k % 4 === 0) {
-                $notes = $notePool['seasick'];
-            }
-
-            // Trạng thái thanh toán: Chuyến cũ 100% PAID, chuyến mới 80% PAID, 20% PARTIAL
-            $payStatus = ($isCompleted || $trip->status === 'IN_TRANSIT') ? 'PAID' : (rand(0, 10) > 2 ? 'PAID' : 'PARTIAL');
-            $paidAmt = $payStatus === 'PAID' ? $totalPrice : (float)round($totalPrice * 0.3);
-
-            // Trạng thái lên xe:
-            // Tuyệt đối không để chuyến trong tương lai bị đánh dấu đã lên xe!
-            $isFuture = $depTime->isFuture();
-            if ($isCompleted || $trip->status === 'IN_TRANSIT') {
-                $checkinStatus = 'CHECKED_IN';
-            } elseif ($trip->status === 'BOARDING' && !$isFuture) {
-                $checkinStatus = rand(0, 10) > 3 ? 'CHECKED_IN' : 'WAITING';
-            } else {
-                // Toàn bộ chuyến tương lai (ngày mai, ngày kia, 8/11, 9/11...) 100% là WAITING
-                $checkinStatus = 'WAITING';
-            }
-
-            $bookedAt = $depTime->copy()->subHours(rand(2, 48))->subMinutes(rand(2, 58));
-            if ($bookedAt->gt($now)) {
-                $bookedAt = $now->copy()->subMinutes(rand(5, 180));
-            }
-
-            static $cachedPasswordHash = null;
-            if (!$cachedPasswordHash) {
-                $cachedPasswordHash = \Illuminate\Support\Facades\Hash::make('123456');
-            }
-
-            $custEmail = $cust['email'] ?? (Str::slug($cust['name'], '.') . '@gmail.com');
-            $user = User::firstOrCreate(
-                ['email' => $custEmail],
-                [
-                    'name' => $cust['name'],
-                    'phone' => $cust['phone'],
-                    'password' => $cachedPasswordHash,
-                    'role' => 'customer',
-                    'is_student' => !empty($cust['is_student']) || str_contains($custEmail, '.edu.vn'),
-                    'reward_points' => rand(50, 300),
-                ]
-            );
-
-            $booking = Booking::create([
-                'booking_code'    => 'KT-' . strtoupper(Str::random(8)),
-                'trip_id'         => $trip->id,
-                'user_id'         => $user->id,
-                'booking_source'  => rand(0, 10) > 8 ? 'ROADSIDE_ON_BUS' : 'ONLINE_WEB',
-                'customer_name'   => $cust['name'],
-                'customer_phone'  => $cust['phone'],
-                'customer_email'  => $custEmail,
-                'pickup_stop_id'  => $pickupStop->id,
-                'dropoff_stop_id' => $dropoffStop->id,
-                'pickup_order'    => $pickupStop->stop_order ?? 1,
-                'dropoff_order'   => $dropoffStop->stop_order ?? ($stops->count() ?: 3),
-                'total_seats'     => $actualSeatCount,
-                'total_amount'    => $totalPrice,
-                'paid_amount'     => $paidAmt,
-                'payment_status'  => $payStatus,
-                'payment_method'  => rand(0, 1) ? 'VNPAY' : (rand(0, 1) ? 'MOMO' : 'CASH'),
-                'checkin_status'  => $checkinStatus,
-                'checkin_method'  => $checkinStatus === 'CHECKED_IN' ? 'QR_SCAN' : null,
-                'checked_in_at'   => $checkinStatus === 'CHECKED_IN' ? $depTime->copy()->subMinutes(rand(5, 30)) : null,
-                'is_boarded'      => $checkinStatus === 'CHECKED_IN' ? 1 : 0,
-                'boarding_status' => $checkinStatus === 'CHECKED_IN' ? 'BOARDED' : 'NOT_BOARDED',
-                'qr_token'        => 'QR-' . strtoupper(Str::random(12)),
-                'notes'           => $notes,
-                'created_at'      => $bookedAt,
-                'updated_at'      => $bookedAt,
-            ]);
-
-            foreach ($bookingSeats as $bs) {
-                BookingSeat::create([
-                    'booking_id'    => $booking->id,
-                    'trip_id'       => $trip->id,
-                    'seat_number'   => $bs['seat_number'],
-                    'floor'         => $bs['floor'],
-                    'pickup_order'  => $pickupStop->stop_order ?? 1,
-                    'dropoff_order' => $dropoffStop->stop_order ?? ($stops->count() ?: 3),
-                    'price'         => $bs['price'],
-                ]);
-            }
-        }
+        });
     }
 
     /**
@@ -375,19 +414,22 @@ class TripScheduleService
         }
         $drivers = Driver::orderBy('id', 'asc')->get();
         $conductors = User::where('role', 'conductor')
-            ->where(function($q) {
-                $q->where('email', 'like', 'loxe%@gmail.com')
-                  ->orWhere('email', 'like', 'loxe%@nhaxekientruc.vn')
-                  ->orWhere('email', 'like', 'loxe%@bushub.vn');
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'DELETED');
             })
             ->orderBy('id', 'asc')
             ->get();
-        if ($conductors->count() < 10) {
-            $conductors = User::whereIn('role', ['conductor', 'staff'])->orderBy('id', 'asc')->get();
+        if ($conductors->isEmpty()) {
+            $conductors = User::whereIn('role', ['conductor', 'staff'])
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhere('status', '!=', 'DELETED');
+                })
+                ->orderBy('id', 'asc')
+                ->get();
         }
 
         $routes = Route::with('stops')->get();
-        if ($routes->isEmpty() || $buses->isEmpty() || $drivers->isEmpty()) {
+        if ($routes->isEmpty() || $buses->isEmpty() || $drivers->isEmpty() || $conductors->isEmpty()) {
             return;
         }
 
@@ -477,27 +519,39 @@ class TripScheduleService
                     ['route' => $rHue_DN, 'dep' => '21:00', 'dur' => 2.5, 'price' => 140000],
                 ]
             ],
-            // Xe 10: Đà Nẵng ⇄ Quảng Trị (11:00 & 18:30)
+            // Xe 10: Đà Nẵng ⇄ Quảng Trị (tự tránh trùng giờ xe 1 nếu xe 10 đang bảo trì)
             [
                 'bus_idx' => 9, 'driver_idx' => 9, 'conductor_idx' => 9,
                 'trips' => [
-                    ['route' => $rDN_QT, 'dep' => '11:00', 'dur' => 3.5, 'price' => 160000],
-                    ['route' => $rQT_DN, 'dep' => '18:30', 'dur' => 3.5, 'price' => 160000],
+                    ['route' => $rDN_QT, 'bus_idx' => ($buses->count() >= 10 ? 9 : 8), 'dep' => ($buses->count() >= 10 ? '11:00' : '10:15'), 'dur' => 3.5, 'price' => 160000],
+                    ['route' => $rQT_DN, 'bus_idx' => ($buses->count() >= 10 ? 9 : 0), 'dep' => '18:30', 'dur' => 3.5, 'price' => 160000],
                 ]
             ],
         ];
 
+        $dayStart = $date->copy()->startOfDay();
+        $dayEnd = $date->copy()->endOfDay();
+        $dayTrips = Trip::whereBetween('departure_time', [$dayStart, $dayEnd])->get();
+        $existingCodes = Trip::where('trip_code', 'like', 'KT-' . $date->format('md') . '-%')
+            ->pluck('trip_code')
+            ->flip()
+            ->all();
+        $dayTripIds = $dayTrips->pluck('id')->all();
+        $tripsWithBookings = empty($dayTripIds)
+            ? []
+            : Booking::whereIn('trip_id', $dayTripIds)->distinct()->pluck('trip_id')->flip()->all();
+
         foreach ($scheduleTemplates as $tpl) {
-            $bus = $buses[$tpl['bus_idx'] % $buses->count()];
             $driver = $drivers[$tpl['driver_idx'] % $drivers->count()];
             $conductor = $conductors[$tpl['conductor_idx'] % $conductors->count()];
 
             foreach ($tpl['trips'] as $tItem) {
+                $busIdx = $tItem['bus_idx'] ?? $tpl['bus_idx'];
+                $tripBus = $buses[$busIdx % $buses->count()];
                 [$h, $m] = explode(':', $tItem['dep']);
                 $depTime = $date->copy()->setHour((int)$h)->setMinute((int)$m)->setSecond(0);
                 $arrTime = $depTime->copy()->addMinutes((int)($tItem['dur'] * 60));
 
-                // Xác định trạng thái theo thời gian thực
                 if ($now->gte($arrTime)) {
                     $status = 'COMPLETED';
                 } elseif ($now->gte($depTime) && $now->lt($arrTime)) {
@@ -508,27 +562,69 @@ class TripScheduleService
                     $status = 'OPEN_FOR_SALE';
                 }
 
-                $baseCode = sprintf('KT-%s-%02d%02d', $date->format('md'), $bus->id, (int)$h);
-                $tripCode = $baseCode;
-                $suffix = 1;
-
-                // Kiểm tra xem chuyến này đã tồn tại chưa
-                $trip = Trip::where('bus_id', $bus->id)
-                    ->where('departure_time', $depTime)
-                    ->first();
+                // Kiểm tra trong bộ nhớ xem chuyến này đã tồn tại trên tuyến & giờ xuất bến chưa
+                $depStr = $depTime->format('Y-m-d H:i:s');
+                $trip = $dayTrips->first(fn ($t) => (int) $t->route_id === (int) $tItem['route']->id && Carbon::parse($t->departure_time)->format('Y-m-d H:i:s') === $depStr);
 
                 if (!$trip) {
-                    while (Trip::where('trip_code', $tripCode)->exists()) {
+                    $bufStart = $depTime->copy()->subMinutes(29);
+                    $bufEnd = $arrTime->copy()->addMinutes(29);
+
+                    $overlaps = function ($list, $field, $idVal, $extraField = null) use ($bufStart, $bufEnd) {
+                        foreach ($list as $t) {
+                            if (($t->status ?? '') === 'CANCELLED') continue;
+                            $match = ((int) ($t->{$field} ?? 0) === (int) $idVal) || ($extraField && (int) ($t->{$extraField} ?? 0) === (int) $idVal);
+                            if ($match && Carbon::parse($t->departure_time)->lt($bufEnd) && Carbon::parse($t->arrival_time)->gt($bufStart)) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    };
+
+                    if ($overlaps($dayTrips, 'bus_id', $tripBus->id)) {
+                        foreach ($buses as $candidateBus) {
+                            if (!$overlaps($dayTrips, 'bus_id', $candidateBus->id)) {
+                                $tripBus = $candidateBus;
+                                break;
+                            }
+                        }
+                    }
+
+                    $tripDriver = $driver;
+                    if ($overlaps($dayTrips, 'driver_id', $tripDriver->id, 'second_driver_id')) {
+                        foreach ($drivers as $candidateDriver) {
+                            if (!$overlaps($dayTrips, 'driver_id', $candidateDriver->id, 'second_driver_id')) {
+                                $tripDriver = $candidateDriver;
+                                break;
+                            }
+                        }
+                    }
+
+                    $tripConductor = $conductor;
+                    if ($overlaps($dayTrips, 'conductor_id', $tripConductor->id, 'second_conductor_id')) {
+                        foreach ($conductors as $candidateCond) {
+                            if (!$overlaps($dayTrips, 'conductor_id', $candidateCond->id, 'second_conductor_id')) {
+                                $tripConductor = $candidateCond;
+                                break;
+                            }
+                        }
+                    }
+
+                    $baseCode = sprintf('KT-%s-%02d%02d', $date->format('md'), $tripBus->id, (int)$h);
+                    $tripCode = $baseCode;
+                    $suffix = 1;
+                    while (isset($existingCodes[$tripCode])) {
                         $suffix++;
                         $tripCode = $baseCode . '-' . $suffix;
                     }
+                    $existingCodes[$tripCode] = true;
 
                     $trip = Trip::create([
                         'trip_code'         => $tripCode,
                         'route_id'          => $tItem['route']->id,
-                        'bus_id'            => $bus->id,
-                        'driver_id'         => $driver->id,
-                        'conductor_id'      => $conductor->id,
+                        'bus_id'            => $tripBus->id,
+                        'driver_id'         => $tripDriver->id,
+                        'conductor_id'      => $tripConductor->id,
                         'departure_time'    => $depTime,
                         'arrival_time'      => $arrTime,
                         'base_price'        => $tItem['price'],
@@ -543,10 +639,15 @@ class TripScheduleService
                         'completed_at'      => $status === 'COMPLETED' ? $arrTime : null,
                         'handover_notes'    => null,
                     ]);
+                    $trip->setRelation('route', $tItem['route']);
+                    $trip->setRelation('bus', $tripBus);
+                    $dayTrips->push($trip);
                 }
 
-                // Luôn đảm bảo chuyến có hành khách
-                self::seedPassengersForTrip($trip, $now);
+                if (!isset($tripsWithBookings[$trip->id])) {
+                    self::seedPassengersForTrip($trip, $now);
+                    $tripsWithBookings[$trip->id] = true;
+                }
             }
         }
     }

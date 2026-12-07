@@ -57,11 +57,9 @@ class ConductorController extends Controller
         $isAdminViewing = ($user && $user->role === 'admin');
 
         // Lấy danh sách tài khoản Lơ xe và gắn kèm biển số xe được phân công thực tế từ trips (Loại bỏ trùng lặp tên)
-        $conductorAccounts = \App\Models\User::where('role', 'conductor')
+        $conductorAccounts = \App\Models\User::whereIn('role', ['conductor', 'staff'])
             ->where(function ($q) {
-                $q->where('email', 'like', 'loxe%@gmail.com')
-                    ->orWhere('email', 'like', 'loxe%@nhaxekientruc.vn')
-                    ->orWhere('email', 'like', 'loxe%@bushub.vn');
+                $q->whereNull('status')->orWhere('status', '!=', 'DELETED');
             })
             ->orderBy('id', 'asc')
             ->get(['id', 'name', 'email', 'phone']);
@@ -82,8 +80,7 @@ class ConductorController extends Controller
             $assignedTrip = $allTrips->first(function ($t) use ($acc) {
                 return $t->conductor_id == $acc->id || ($t->second_conductor_id ?? null) == $acc->id;
             });
-            $fallbackPlate = (isset($buses[$idx % $buses->count()]) ? $buses[$idx % $buses->count()]->license_plate : '43B-012.34');
-            $acc->vehicle_plate = $assignedTrip?->bus?->license_plate ?? $fallbackPlate;
+            $acc->vehicle_plate = $assignedTrip?->bus?->license_plate ?? 'Chưa phân xe';
             return $acc;
         });
 
@@ -160,8 +157,10 @@ class ConductorController extends Controller
         }
 
         // Danh sách chuyến hiển thị trên thanh chọn chuyến:
-        // ĐẢM BẢO gom toàn bộ chuyến được phân công của Lơ xe (bao gồm cả Đà Nẵng - Quảng Bình) + các chuyến của xe
-        $busTrips = $assignedTrips->merge($allTrips->where('bus_id', $currentBus->id))
+        // Chỉ hiển thị chuyến được phân công cho Lơ xe này (tránh gộp nhầm chuyến của Lơ xe khác trùng giờ trên cùng xe)
+        $busTrips = ($request->filled('bus_id')
+            ? $assignedTrips->merge($allTrips->where('bus_id', $currentBus->id))
+            : $assignedTrips)
             ->unique('id')
             ->sortBy('departure_time')
             ->values();
@@ -1151,7 +1150,7 @@ class ConductorController extends Controller
             ? (float) $request->input('price')
             : $basePrice;
 
-        $bookingCode = 'BH-ROAD-' . strtoupper(Str::random(6));
+        $bookingCode = 'KT-ROAD-' . strtoupper(Str::random(6));
         $payMethod = strtoupper((string) $request->input('payment_method', 'CASH'));
         $isVietQrRoadside = in_array($payMethod, ['VIETQR', 'BANK_TRANSFER', 'BANKING']);
 

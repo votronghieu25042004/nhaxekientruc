@@ -212,15 +212,27 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { router, usePage } from '@inertiajs/vue3';
 
 const props = defineProps({
   customButtonClass: { type: String, default: '' },
   role: { type: String, default: 'customer' }
 });
 
-const READ_STORAGE_KEY = 'nhaxekientruc_read_notifs';
+const page = usePage();
+const authUserId = computed(() => page.props.auth?.user?.id || 'guest');
+const authUserRole = computed(() => String(page.props.auth?.user?.role || 'customer').toLowerCase().trim());
+
+const effectivePortalRole = computed(() => {
+  const propRole = String(props.role || '').toLowerCase().trim();
+  if (authUserRole.value === 'admin' && ['driver', 'conductor', 'staff'].includes(propRole)) {
+    return propRole;
+  }
+  return authUserRole.value || propRole || 'customer';
+});
+
+const getStorageKey = () => `nhaxekientruc_read_notifs_${authUserId.value}_${effectivePortalRole.value}`;
 
 const isOpen = ref(false);
 const dropdownRef = ref(null);
@@ -240,7 +252,7 @@ const displayedNotifications = computed(() => {
 
 const getReadIds = () => {
   try {
-    const raw = localStorage.getItem(READ_STORAGE_KEY);
+    const raw = localStorage.getItem(getStorageKey());
     return raw ? JSON.parse(raw) : [];
   } catch (e) {
     return [];
@@ -249,10 +261,11 @@ const getReadIds = () => {
 
 const saveReadId = (id) => {
   try {
+    const key = getStorageKey();
     const ids = getReadIds();
     if (!ids.includes(id)) {
       ids.push(id);
-      localStorage.setItem(READ_STORAGE_KEY, JSON.stringify(ids));
+      localStorage.setItem(key, JSON.stringify(ids));
     }
   } catch (e) {}
 
@@ -264,14 +277,15 @@ const saveReadId = (id) => {
         'Content-Type': 'application/json',
         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
       },
-      body: JSON.stringify({ id })
+      body: JSON.stringify({ id, portal: effectivePortalRole.value })
     });
   } catch (e) {}
 };
 
 const fetchNotifications = async () => {
   try {
-    const res = await fetch('/api/notifications');
+    const portalParam = encodeURIComponent(effectivePortalRole.value);
+    const res = await fetch(`/api/notifications?portal=${portalParam}`, { cache: 'no-store' });
     const data = await res.json();
     if (data.success) {
       const readIds = getReadIds();
@@ -283,7 +297,6 @@ const fetchNotifications = async () => {
       unreadCount.value = notifications.value.filter(n => !n.is_read).length;
     }
   } catch (e) {
-    // Fallback rỗng khi có lỗi mạng hoặc chưa đăng nhập
     notifications.value = [];
     unreadCount.value = 0;
   }
@@ -291,7 +304,7 @@ const fetchNotifications = async () => {
 
 const toggleDropdown = () => {
   isOpen.value = !isOpen.value;
-  if (isOpen.value && notifications.value.length === 0) {
+  if (isOpen.value) {
     fetchNotifications();
   }
 };
@@ -299,7 +312,7 @@ const toggleDropdown = () => {
 const markAllAsRead = () => {
   const allIds = notifications.value.map(n => n.id);
   try {
-    localStorage.setItem(READ_STORAGE_KEY, JSON.stringify(allIds));
+    localStorage.setItem(getStorageKey(), JSON.stringify(allIds));
   } catch (e) {}
 
   notifications.value.forEach(n => {
@@ -315,10 +328,20 @@ const markAllAsRead = () => {
         'Content-Type': 'application/json',
         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
       },
-      body: JSON.stringify({ all: true, ids: allIds })
+      body: JSON.stringify({ all: true, ids: allIds, portal: effectivePortalRole.value })
     });
   } catch (e) {}
 };
+
+watch(
+  () => [authUserId.value, authUserRole.value, props.role],
+  () => {
+    notifications.value = [];
+    unreadCount.value = 0;
+    isOpen.value = false;
+    fetchNotifications();
+  }
+);
 
 const handleClickItem = (item) => {
   saveReadId(item.id);

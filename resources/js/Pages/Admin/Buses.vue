@@ -1163,7 +1163,6 @@
       </div>
     </div>
 
-    <AiChatModal />
   </div>
 </template>
 
@@ -1171,7 +1170,6 @@
 import { ref, computed, watch } from 'vue';
 import { useForm, router, Link } from '@inertiajs/vue3';
 import AdminHeader from '@/Components/AdminHeader.vue';
-import AiChatModal from '@/Components/AiChatModal.vue';
 
 const props = defineProps({
   buses_list: { type: Array, default: () => [] },

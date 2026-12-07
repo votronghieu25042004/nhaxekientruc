@@ -110,6 +110,12 @@ class TripController extends Controller
             $cleanOrigin = str_replace(['Thừa Thiên - Huế', 'Thừa Thiên – Huế', 'Thừa Thiên — Huế'], 'Thừa Thiên Huế', $route->origin);
             $cleanDest = str_replace(['Thừa Thiên - Huế', 'Thừa Thiên – Huế', 'Thừa Thiên — Huế'], 'Thừa Thiên Huế', $route->destination);
 
+            $realBusTypes = $matchingTrips->pluck('bus.bus_type')->filter()->unique()->values();
+            $primaryBusType = $realBusTypes->first() ?: ($busTypeByRoute[$route->id] ?? 'Giường nằm VIP');
+            if ($realBusTypes->count() > 1) {
+                $primaryBusType = $realBusTypes->first() . ' (+' . ($realBusTypes->count() - 1) . ')';
+            }
+
             return [
                 'id' => $route->id,
                 'name' => $cleanName,
@@ -117,7 +123,7 @@ class TripController extends Controller
                 'destination' => $cleanDest,
                 'distance_km' => $route->distance_km,
                 'estimated_hours' => $route->estimated_hours,
-                'bus_type' => $busTypeByRoute[$route->id] ?? 'Giường nằm VIP',
+                'bus_type' => $primaryBusType,
                 'min_price' => (float)$minPrice,
                 'daily_frequency' => $matchingTrips->count() . ' chuyến/ngày',
                 'stops' => $route->stops,
@@ -158,7 +164,7 @@ class TripController extends Controller
             ->get();
         
         $todayTrips = Trip::select(['id', 'route_id'])
-            ->whereDate('departure_time', $today)
+            ->whereBetween('departure_time', [$today->copy()->startOfDay(), $today->copy()->endOfDay()])
             ->where('status', '!=', 'CANCELLED')
             ->get();
         
@@ -177,7 +183,7 @@ class TripController extends Controller
         });
 
         $featuredTrips = Trip::with(['route.stops', 'bus', 'driver', 'bookings.bookingSeats'])
-            ->whereDate('departure_time', '>=', $today)
+            ->where('departure_time', '>=', $today->copy()->startOfDay())
             ->where('status', '!=', 'CANCELLED')
             ->orderBy('departure_time', 'asc')
             ->take(6)
@@ -1683,6 +1689,34 @@ class TripController extends Controller
         $isEligible = (bool) ($eval['is_eligible'] ?? false);
         $estimatedRefund = (float) ($eval['refund_amount'] ?? 0);
 
+        $paidAmt = (float) $booking->paid_amount;
+        $totAmt = (float) $booking->total_amount;
+        $remainingAmt = max(0.0, $totAmt - $paidAmt);
+        $isFullyPaid = ($booking->payment_status === 'PAID') || ($remainingAmt <= 0.0 && $paidAmt > 0);
+        $isStillDeposit = !$isFullyPaid && (
+            in_array($booking->payment_status, ['DEPOSIT_PAID', 'PARTIAL', 'PARTIALLY_PAID'])
+            || $booking->payment_method === 'DEPOSIT_30'
+            || str_contains($booking->notes ?? '', 'Cọc trước 30%')
+        );
+
+        // Làm sạch ghi chú nội bộ trước khi hiển thị cho hành khách
+        $displayNotes = (string) ($booking->notes ?? '');
+        if ($isFullyPaid && str_contains($displayNotes, '[VIETQR_REMAINING]')) {
+            $cleanParts = [];
+            foreach (explode('|', $displayNotes) as $part) {
+                $p = trim(str_replace('[VIETQR_REMAINING]', '', $part));
+                if ($p === '' || str_contains($p, 'lơ xe thu khi lên xe')) {
+                    continue;
+                }
+                $cleanParts[] = $p;
+            }
+            $displayNotes = !empty($cleanParts)
+                ? implode(' • ', $cleanParts)
+                : 'Đã thanh toán đủ 100% giá vé qua VietQR.';
+        } else {
+            $displayNotes = trim(str_replace('[VIETQR_REMAINING]', '', $displayNotes));
+        }
+
         return Inertia::render('Bookings/Detail', [
             'booking' => [
                 'id'             => $booking->id,
@@ -1693,11 +1727,11 @@ class TripController extends Controller
                 'seats'          => $booking->bookingSeats->pluck('seat_number')->toArray(),
                 'pickup_stop'    => $booking->pickupStop,
                 'dropoff_stop'   => $booking->dropoffStop,
-                'total_amount'   => (float)$booking->total_amount,
-                'paid_amount'    => (float)$booking->paid_amount,
-                'remaining_amount' => max(0, (float)$booking->total_amount - (float)$booking->paid_amount),
-                'is_deposit'     => in_array($booking->payment_status, ['DEPOSIT_PAID', 'PARTIAL', 'PARTIALLY_PAID']) || ($booking->payment_method === 'DEPOSIT_30') || str_contains($booking->notes ?? '', 'Cọc trước 30%'),
-                'payment_status' => $booking->payment_status,
+                'total_amount'   => $totAmt,
+                'paid_amount'    => $paidAmt,
+                'remaining_amount' => $remainingAmt,
+                'is_deposit'     => $isStillDeposit,
+                'payment_status' => $isFullyPaid ? 'PAID' : $booking->payment_status,
                 'payment_method' => $booking->payment_method,
                 'checkin_status' => $booking->checkin_status,
                 'is_checked_in'  => $isCheckedIn,
@@ -1710,7 +1744,7 @@ class TripController extends Controller
                 'trip_completed' => $isTripCompleted,
                 'has_reviewed'   => $booking->review !== null,
                 'created_at'     => $booking->created_at->format('H:i d/m/Y'),
-                'notes'          => $booking->notes,
+                'notes'          => $displayNotes,
                 'cancelled_at'   => $booking->cancelled_at ? Carbon::parse($booking->cancelled_at)->format('H:i d/m/Y') : null,
                 'cancel_reason'  => $booking->cancel_reason,
                 'refund_status'  => $booking->refund_status,

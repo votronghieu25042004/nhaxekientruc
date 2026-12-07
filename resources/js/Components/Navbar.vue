@@ -52,8 +52,18 @@
         <!-- Cổng Đăng Nhập & Ngôn Ngữ Theo Mẫu: VN | [👤] Đăng nhập -->
         <div class="flex items-center gap-2 sm:gap-3 shrink-0">
           
-          <!-- Nút Countdown Gói Sinh Viên / Hội Viên Pro & Ultra -->
+          <!-- Nút Countdown Gói Sinh Viên / Hội Viên Pro & Ultra (Chỉ hiện cho Khách vãng lai / Khách hàng; Nhân sự nội bộ hiển thị nút về Cổng điều hành) -->
+          <Link
+            v-if="isStaffRole"
+            :href="staffPortalHref"
+            class="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-black transition shadow-2xs border bg-slate-900 hover:bg-slate-800 text-white border-slate-700 whitespace-nowrap"
+            title="Quay lại cổng làm việc nội bộ"
+          >
+            <span>{{ staffPortalIcon }}</span>
+            <span>{{ staffPortalLabel }}</span>
+          </Link>
           <button
+            v-else
             type="button"
             @click="showMembershipModal = true"
             class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-bold transition shadow-2xs border cursor-pointer active:scale-95 bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300"
@@ -78,9 +88,10 @@
           <!-- Dấu gạch phân cách -->
           <span class="hidden sm:inline-block text-slate-300 select-none">|</span>
 
-          <!-- CHUÔNG THÔNG BÁO KHÁCH HÀNG (CHỈ HIỂN THỊ KHI ĐÃ ĐĂNG NHẬP TÀI KHOẢN) -->
+          <!-- CHUÔNG THÔNG BÁO THEO ĐÚNG VAI TRÒ TÀI KHOẢN (CHỈ HIỂN THỊ KHI ĐÃ ĐĂNG NHẬP) -->
           <NotificationDropdown 
             v-if="$page.props.auth?.user" 
+            :role="currentUserRole || 'customer'"
             customButtonClass="bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs" 
           />
 
@@ -117,8 +128,15 @@
                   {{ cleanUserDisplayName }}
                 </span>
                 
-                <!-- Badge Gói Hội Viên Gọn Gàng Trên Thanh Header -->
+                <!-- Badge Vai Trò / Gói Hội Viên Gọn Gàng Trên Thanh Header -->
                 <span 
+                  v-if="isStaffRole"
+                  class="px-1.5 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-tight shadow-2xs bg-slate-900 text-white"
+                >
+                  {{ currentUserRole === 'admin' ? 'ADMIN' : (currentUserRole === 'driver' ? 'TÀI XẾ' : 'LƠ XE') }}
+                </span>
+                <span 
+                  v-else
                   class="px-1.5 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-tight shadow-2xs"
                   :class="userMembershipPlan === 'ULTRA'
                     ? 'bg-gradient-to-r from-red-600 to-amber-600 text-white'
@@ -143,8 +161,30 @@
             >
               <!-- 1. KHI ĐÃ ĐĂNG NHẬP -->
               <div v-if="$page.props.auth?.user">
-                <!-- KHUNG HỘI VIÊN CHUẨN: ULTRA / PRO / THƯỜNG -->
+                <!-- KHUNG NHÂN SỰ NỘI BỘ (ADMIN / TÀI XẾ / LƠ XE) -->
+                <div
+                  v-if="isStaffRole"
+                  class="p-3 mx-2.5 mb-2 rounded-2xl border-2 border-slate-200 bg-slate-50 space-y-2 shadow-sm"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-black text-slate-900 truncate">{{ cleanUserDisplayName }}</span>
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-slate-900 text-white shrink-0">
+                      {{ currentUserRole === 'admin' ? '🛡️ Admin' : (currentUserRole === 'driver' ? '🧑‍✈️ Tài Xế' : '🎫 Lơ Xe') }}
+                    </span>
+                  </div>
+                  <Link
+                    :href="staffPortalHref"
+                    @click="isRoleOpen = false"
+                    class="w-full py-2 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-xs transition"
+                  >
+                    <span>{{ staffPortalIcon }}</span>
+                    <span>{{ staffPortalLabel }}</span>
+                  </Link>
+                </div>
+
+                <!-- KHUNG HỘI VIÊN CHUẨN: ULTRA / PRO / THƯỜNG (CHỈ KHÁCH HÀNG) -->
                 <div 
+                  v-else
                   class="p-3 mx-2.5 mb-2 rounded-2xl border-2 space-y-1.5 shadow-sm transition"
                   :class="userMembershipPlan === 'ULTRA' ? 'bg-gradient-to-br from-amber-100/90 via-orange-50/60 to-amber-50/80 border-amber-400 ring-2 ring-amber-300/40' : (userMembershipPlan === 'PRO' ? 'bg-gradient-to-br from-emerald-100/90 via-teal-50/60 to-emerald-50/80 border-emerald-400 ring-2 ring-emerald-300/40' : 'bg-gradient-to-br from-slate-100 via-slate-50 to-white border-slate-200')"
                 >
@@ -202,14 +242,15 @@
                   </div>
                 </div>
 
-                <!-- TÙY CHỌN TÀI KHOẢN KHÁCH HÀNG -->
+                <!-- TÙY CHỌN TÀI KHOẢN -->
                 <div class="px-4 py-1 text-[10px] font-black text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                  Hội Viên & Quản Lý Gói
+                  {{ isStaffRole ? 'Quản Lý Tài Khoản' : 'Hội Viên & Quản Lý Gói' }}
                 </div>
 
                 <div class="py-1">
-                  <!-- Mua / Nâng Cấp Gói Hội Viên (Pro, Ultra) -->
+                  <!-- Mua / Nâng Cấp Gói Hội Viên (Chỉ khách hàng) -->
                   <button
+                    v-if="!isStaffRole"
                     type="button"
                     @click.prevent.stop="showMembershipModal = true; isRoleOpen = false"
                     class="w-full text-left flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-amber-950 bg-amber-50/70 hover:bg-amber-100/80 transition-colors cursor-pointer border-b border-amber-200/50"
@@ -224,8 +265,9 @@
                     </div>
                   </button>
 
-                  <!-- Xem Chi Tiết Gói Đang Dùng -->
+                  <!-- Xem Chi Tiết Gói Đang Dùng (Chỉ khách hàng) -->
                   <button
+                    v-if="!isStaffRole"
                     type="button"
                     @click.prevent.stop="openProfile('membership')"
                     class="w-full text-left flex items-center gap-3 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-red-600 transition-colors cursor-pointer"
@@ -728,6 +770,24 @@ import MembershipModal from '@/Components/MembershipModal.vue';
 import { getCurrentLanguage, getLanguageInfo } from '@/utils/translator';
 
 const page = usePage();
+
+const currentUserRole = computed(() => String(page.props.auth?.user?.role || '').toLowerCase().trim());
+const isStaffRole = computed(() => ['admin', 'driver', 'conductor', 'staff'].includes(currentUserRole.value));
+const staffPortalHref = computed(() => {
+  if (currentUserRole.value === 'admin') return '/admin';
+  if (currentUserRole.value === 'driver') return '/driver';
+  return '/conductor';
+});
+const staffPortalIcon = computed(() => {
+  if (currentUserRole.value === 'admin') return '🛡️';
+  if (currentUserRole.value === 'driver') return '🧑‍✈️';
+  return '🎫';
+});
+const staffPortalLabel = computed(() => {
+  if (currentUserRole.value === 'admin') return 'Về Trang Admin';
+  if (currentUserRole.value === 'driver') return 'Về Cổng Tài Xế';
+  return 'Về Cổng Lơ Xe';
+});
 
 const isRoleOpen = ref(false);
 const isMobileMenuOpen = ref(false);

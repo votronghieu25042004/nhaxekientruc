@@ -123,8 +123,8 @@ class AdminController extends Controller
                 'title' => 'BÁO ĐỘNG SOS KHẨN CẤP TỪ TÀI XẾ',
                 'description' => $sos->description,
                 'time' => Carbon::parse($sos->created_at)->diffForHumans(),
-                'bus_plate' => $sos->trip?->bus?->license_plate ?? '43B-012.34',
-                'trip_code' => $sos->trip?->trip_code ?? 'BH-0039',
+                'bus_plate' => $sos->trip?->bus?->license_plate ?? 'Chưa phân xe',
+                'trip_code' => $sos->trip?->trip_code ?? 'Chưa gắn chuyến',
                 'driver_name' => $sos->reported_by ?: ($sos->trip?->driver?->name ?? 'Tài xế'),
                 'action_label' => 'Xem Vị Trí GPS & Cứu Hộ',
                 'tab_target' => 'tracking'
@@ -362,37 +362,45 @@ class AdminController extends Controller
             $idx++;
         }
 
-        // ==================== 6. MODULE KẾ TOÁN & ĐỐI SOÁT CHỐT CA ====================
-        $conductorsSettlement = [
-            [
-                'trip_id' => 39,
-                'trip_code' => 'BH-HIB-0039',
-                'conductor_id' => 53,
-                'conductor_name' => 'Nguyễn Văn Phúc (Lơ Xe Trưởng)',
-                'conductor_phone' => '0905.221.133',
-                'bus_plate' => '43B-012.34',
-                'route_name' => 'Đà Nẵng ⇄ Quảng Bình',
-                'deposit_collected' => 1850000,
-                'roadside_collected' => 760000,
-                'total_cash_to_submit' => 2610000,
-                'settlement_status' => 'PENDING',
-                'completed_at' => 'Đang chạy tuyến',
-            ],
-            [
-                'trip_id' => 38,
-                'trip_code' => 'BH-HIB-0038',
-                'conductor_id' => 55,
-                'conductor_name' => 'Lê Quốc Đạt (Lơ Xe Tuyến Huế)',
-                'conductor_phone' => '0905.334.455',
-                'bus_plate' => '43B-056.78',
-                'route_name' => 'Đà Nẵng ⇄ Buôn Ma Thuột',
-                'deposit_collected' => 1500000,
-                'roadside_collected' => 500000,
-                'total_cash_to_submit' => 2000000,
-                'settlement_status' => 'SETTLED',
-                'completed_at' => '17:30 Hôm nay',
-            ],
-        ];
+        // ==================== 6. MODULE KẾ TOÁN & ĐỐI SOÁT CHỐT CA (DỮ LIỆU THẬT 100%) ====================
+        $settlementTrips = Trip::with(['route', 'bus', 'conductor', 'bookings', 'closing'])
+            ->whereNotIn('status', ['CANCELLED'])
+            ->whereDate('departure_time', '>=', Carbon::today('Asia/Ho_Chi_Minh')->subDay())
+            ->whereDate('departure_time', '<=', Carbon::today('Asia/Ho_Chi_Minh'))
+            ->orderByDesc('departure_time')
+            ->take(10)
+            ->get();
+
+        $conductorsSettlement = $settlementTrips->map(function ($t) {
+            $depositCollected = 0.0;
+            $roadsideCollected = 0.0;
+            $validBookings = $t->bookings->whereNotIn('booking_status', ['CANCELLED'])
+                ->whereIn('payment_status', ['PAID', 'DEPOSIT_PAID', 'PARTIAL', 'PARTIALLY_PAID']);
+
+            foreach ($validBookings as $bk) {
+                $split = Booking::calculateCashAndOnlineSplit($bk);
+                $depositCollected += $split['online'];
+                $roadsideCollected += $split['cash'];
+            }
+
+            $isSettled = (bool) $t->closing;
+            return [
+                'trip_id' => $t->id,
+                'trip_code' => $t->trip_code,
+                'conductor_id' => $t->conductor_id,
+                'conductor_name' => $t->conductor?->name ?? 'Chưa phân công',
+                'conductor_phone' => $t->conductor?->phone ?? '—',
+                'bus_plate' => $t->bus?->license_plate ?? 'Chưa phân xe',
+                'route_name' => $t->route?->name ?? 'Tuyến vận tải',
+                'deposit_collected' => $depositCollected,
+                'roadside_collected' => $roadsideCollected,
+                'total_cash_to_submit' => $roadsideCollected,
+                'settlement_status' => $isSettled ? 'SETTLED' : 'PENDING',
+                'completed_at' => $isSettled && $t->closing?->closed_at
+                    ? Carbon::parse($t->closing->closed_at)->format('H:i d/m')
+                    : ($t->status === 'COMPLETED' ? Carbon::parse($t->arrival_time)->format('H:i d/m') : 'Đang chạy tuyến'),
+            ];
+        })->values();
 
         // Danh sách chi phí dọc đường tài xế nộp bill
         $roadExpenses = TripExpense::with(['trip.bus', 'trip.driver'])
@@ -849,7 +857,7 @@ class AdminController extends Controller
                 return;
             }
 
-            $bookingCode = 'BH-POS-' . strtoupper(Str::random(6));
+            $bookingCode = 'KT-POS-' . strtoupper(Str::random(6));
             $booking = Booking::create([
                 'booking_code' => $bookingCode,
                 'user_id' => $matchedUser?->id,
@@ -984,6 +992,8 @@ class AdminController extends Controller
             'route_id' => 'required|exists:routes,id',
             'bus_id' => 'required|exists:buses,id',
             'driver_id' => 'required|exists:drivers,id',
+            'conductor_id' => 'nullable|exists:users,id',
+            'second_conductor_id' => 'nullable|exists:users,id',
             'departure_time' => 'required',
             'arrival_time' => 'required',
             'base_price' => 'required|numeric',
@@ -1052,7 +1062,31 @@ class AdminController extends Controller
             return back()->withErrors(['driver_id' => 'Tài xế này đang trong thời gian tạm đình chỉ hoặc chưa sát hạch an toàn!']);
         }
 
-        $tripCode = 'BH-' . strtoupper(Str::random(3)) . '-' . rand(1000, 9999);
+        // 4. Chống xung đột Lơ xe (nếu có phân công)
+        if ($request->filled('conductor_id')) {
+            $condId = (int) $request->conductor_id;
+            $bufDep = $newDep->copy()->subMinutes(30);
+            $bufArr = $newArr->copy()->addMinutes(30);
+            $condConflict = Trip::where(function ($q) use ($condId) {
+                    $q->where('conductor_id', $condId)->orWhere('second_conductor_id', $condId);
+                })
+                ->whereNotIn('status', ['CANCELLED'])
+                ->where('departure_time', '<', $bufArr)
+                ->where('arrival_time', '>', $bufDep)
+                ->with(['conductor', 'route'])
+                ->first();
+
+            if ($condConflict) {
+                $cName = $condConflict->conductor?->name ?? 'Lơ xe đã chọn';
+                $depStr = Carbon::parse($condConflict->departure_time)->format('H:i d/m');
+                $arrStr = Carbon::parse($condConflict->arrival_time)->format('H:i d/m');
+                return back()->withErrors([
+                    'conductor_id' => "XUNG ĐỘT LỊCH LƠ XE: {$cName} đang phục vụ chuyến #{$condConflict->trip_code} từ {$depStr} đến {$arrStr}!"
+                ]);
+            }
+        }
+
+        $tripCode = 'KT-' . strtoupper(Str::random(3)) . '-' . rand(1000, 9999);
 
         $f1Price = (float) ($request->input('floor1_price') ?: $request->base_price);
         $f2Price = (float) ($request->input('floor2_price') ?: max(50000, $f1Price - 10000));
@@ -1062,6 +1096,8 @@ class AdminController extends Controller
             'bus_id' => $request->bus_id,
             'driver_id' => $request->driver_id,
             'second_driver_id' => $request->second_driver_id,
+            'conductor_id' => $request->conductor_id ?: null,
+            'second_conductor_id' => $request->second_conductor_id ?: null,
             'departure_time' => $request->departure_time,
             'arrival_time' => $request->arrival_time,
             'base_price' => $f1Price,
@@ -1082,6 +1118,7 @@ class AdminController extends Controller
             'route_id' => 'required|exists:routes,id',
             'bus_id' => 'required|exists:buses,id',
             'driver_id' => 'required|exists:drivers,id',
+            'conductor_id' => 'nullable|exists:users,id',
             'departure_hour' => 'required|string', // ví dụ "06:00"
             'duration_hours' => 'required|numeric', // ví dụ 5
             'base_price' => 'required|numeric',
@@ -1090,37 +1127,63 @@ class AdminController extends Controller
 
         $days = (int) $request->repeat_days;
         $createdCount = 0;
+        $skippedCount = 0;
         $startDate = Carbon::today('Asia/Ho_Chi_Minh');
 
         for ($i = 0; $i < $days; $i++) {
             $curDate = $startDate->copy()->addDays($i);
             $depTime = Carbon::parse($curDate->format('Y-m-d') . ' ' . $request->departure_hour);
-            $arrTime = $depTime->copy()->addHours($request->duration_hours);
+            $arrTime = $depTime->copy()->addHours((float) $request->duration_hours);
+            $bufDep = $depTime->copy()->subMinutes(30);
+            $bufArr = $arrTime->copy()->addMinutes(30);
 
-            // Kiểm tra trùng
-            $conflict = Trip::where('bus_id', $request->bus_id)
-                ->where('departure_time', $depTime)
+            // Kiểm tra trùng xe, tài xế hoặc lơ xe theo khung giờ
+            $busBusy = Trip::where('bus_id', $request->bus_id)
+                ->whereNotIn('status', ['CANCELLED'])
+                ->where('departure_time', '<', $bufArr)
+                ->where('arrival_time', '>', $bufDep)
+                ->exists();
+            $driverBusy = Trip::where(function ($q) use ($request) {
+                    $q->where('driver_id', $request->driver_id)->orWhere('second_driver_id', $request->driver_id);
+                })
+                ->whereNotIn('status', ['CANCELLED'])
+                ->where('departure_time', '<', $bufArr)
+                ->where('arrival_time', '>', $bufDep)
+                ->exists();
+            $conductorBusy = $request->filled('conductor_id') && Trip::where(function ($q) use ($request) {
+                    $q->where('conductor_id', $request->conductor_id)->orWhere('second_conductor_id', $request->conductor_id);
+                })
+                ->whereNotIn('status', ['CANCELLED'])
+                ->where('departure_time', '<', $bufArr)
+                ->where('arrival_time', '>', $bufDep)
                 ->exists();
 
-            if (!$conflict) {
-                $tripCode = 'BH-REC-' . rand(100, 999) . '-' . $curDate->format('d');
+            if (!$busBusy && !$driverBusy && !$conductorBusy) {
+                $tripCode = 'KT-REC-' . rand(100, 999) . '-' . $curDate->format('d');
                 Trip::create([
                     'trip_code' => $tripCode,
                     'route_id' => $request->route_id,
                     'bus_id' => $request->bus_id,
                     'driver_id' => $request->driver_id,
+                    'conductor_id' => $request->conductor_id ?: null,
                     'departure_time' => $depTime,
                     'arrival_time' => $arrTime,
                     'base_price' => $request->base_price,
                     'floor1_price' => $request->base_price,
-                    'floor2_price' => $request->base_price - 10000,
+                    'floor2_price' => max(50000, $request->base_price - 10000),
                     'status' => 'SCHEDULED',
                 ]);
                 $createdCount++;
+            } else {
+                $skippedCount++;
             }
         }
 
-        return back()->with('success', "✓ ĐÃ TẠO THÀNH CÔNG {$createdCount} CHUYẾN XE LẶP LẠI TRONG {$days} NGÀY TỚI!");
+        $msg = "✓ ĐÃ TẠO THÀNH CÔNG {$createdCount} CHUYẾN XE LẶP LẠI TRONG {$days} NGÀY TỚI!";
+        if ($skippedCount > 0) {
+            $msg .= " (Đã bỏ qua {$skippedCount} ngày bị trùng lịch xe/tài xế/lơ xe.)";
+        }
+        return back()->with('success', $msg);
     }
 
     /**
@@ -1706,13 +1769,13 @@ class AdminController extends Controller
                 'route_name' => $t->route?->name ?? 'Tuyến vận tải',
                 'origin' => $t->route?->origin ?? 'Đà Nẵng',
                 'destination' => $t->route?->destination ?? 'Điểm đến',
-                'bus_plate' => $t->bus?->license_plate ?? '43B-012.34',
-                'bus_type' => $t->bus?->bus_type ?? 'Thaco Mobihome VIP 34 Giường',
-                'driver_name' => $t->driver?->name ?? 'Bác tài nhaxekientruc',
-                'driver_phone' => $t->driver?->phone ?? '0905.123.456',
+                'bus_plate' => $t->bus?->license_plate ?? 'Chưa phân xe',
+                'bus_type' => $t->bus?->bus_type ?? 'Xe Khách Giường Nằm',
+                'driver_name' => $t->driver?->name ?? 'Chưa phân công',
+                'driver_phone' => $t->driver?->phone ?? '—',
                 'second_driver_name' => $t->secondDriver?->name ?? null,
-                'conductor_name' => $t->conductor?->name ?? 'Nguyễn Văn Phúc (Lơ xe)',
-                'conductor_phone' => $t->conductor?->phone ?? '0905.221.133',
+                'conductor_name' => $t->conductor?->name ?? 'Chưa phân công',
+                'conductor_phone' => $t->conductor?->phone ?? '—',
                 'second_conductor_name' => $t->secondConductor?->name ?? null,
                 'total_passengers' => $paxCount,
                 'booked_seats_count' => $paxCount,
@@ -1740,7 +1803,12 @@ class AdminController extends Controller
         $routes = Route::with('stops')->orderBy('id', 'asc')->get();
         $buses = Bus::where('status', 'ACTIVE')->get();
         $drivers = Driver::all();
-        $conductors = User::whereIn('role', ['conductor', 'staff'])->orderBy('name', 'asc')->get();
+        $conductors = User::whereIn('role', ['conductor', 'staff'])
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'DELETED');
+            })
+            ->orderBy('name', 'asc')
+            ->get();
 
         // Danh sách toàn bộ chuyến xe trong khoảng 5 ngày để phát hiện cấn lịch/trùng lịch (Requirement 4)
         $allAssignmentTrips = Trip::select('id', 'trip_code', 'driver_id', 'second_driver_id', 'conductor_id', 'second_conductor_id', 'bus_id', 'departure_time', 'arrival_time', 'status')
@@ -1926,7 +1994,12 @@ class AdminController extends Controller
 
         $buses = Bus::where('status', 'ACTIVE')->get();
         $drivers = Driver::all();
-        $conductors = User::whereIn('role', ['conductor', 'staff'])->orderBy('name', 'asc')->get();
+        $conductors = User::whereIn('role', ['conductor', 'staff'])
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'DELETED');
+            })
+            ->orderBy('name', 'asc')
+            ->get();
 
         return Inertia::render('Admin/Routes', [
             'routes' => $routes,
@@ -2326,14 +2399,65 @@ class AdminController extends Controller
             $trip->bus_id = $busId;
         }
 
+        // 3. Kiểm tra trùng Lơ xe (Chính & Phụ) để 1 Lơ xe không bị phân 2 chuyến trùng giờ
+        $condPrimary = $request->input('conductor_id') ?: null;
+        $condSecondary = $request->input('second_conductor_id') ?: null;
+        $drvPrimary = $request->input('driver_id') ?: $trip->driver_id;
+        $drvSecondary = $request->has('second_driver_id') ? ($request->input('second_driver_id') ?: null) : $trip->second_driver_id;
+
+        if ($drvPrimary && $drvSecondary && (int) $drvPrimary === (int) $drvSecondary) {
+            $msg = 'Tài xế chính và Tài xế phụ không thể là cùng một người!';
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return back()->withErrors(['second_driver_id' => $msg]);
+        }
+
+        if ($condPrimary && $condSecondary && (int) $condPrimary === (int) $condSecondary) {
+            $msg = 'Lơ xe chính và Lơ xe phụ không thể là cùng một người!';
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return back()->withErrors(['second_conductor_id' => $msg]);
+        }
+
+        foreach (array_filter([$condPrimary, $condSecondary]) as $checkCondId) {
+            $condConflict = Trip::where('id', '!=', $trip->id)
+                ->where(function ($q) use ($checkCondId) {
+                    $q->where('conductor_id', $checkCondId)
+                      ->orWhere('second_conductor_id', $checkCondId);
+                })
+                ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'IN_TRANSIT', 'READY', 'BOARDING', 'RUNNING', 'REST_STOP'])
+                ->where(function ($q) use ($newDep, $newArr) {
+                    $bufDep = $newDep->copy()->subMinutes(30);
+                    $bufArr = $newArr->copy()->addMinutes(30);
+                    $q->where('departure_time', '<', $bufArr)
+                      ->where('arrival_time', '>', $bufDep);
+                })
+                ->with(['conductor', 'secondConductor', 'route'])
+                ->first();
+
+            if ($condConflict) {
+                $condUser = User::find($checkCondId);
+                $cName = $condUser?->name ?? 'Lơ xe đã chọn';
+                $depStr = Carbon::parse($condConflict->departure_time)->format('H:i d/m');
+                $arrStr = Carbon::parse($condConflict->arrival_time)->format('H:i d/m');
+                $msg = "CẢNH BÁO XUNG ĐỘT LƠ XE: {$cName} đang phục vụ chuyến #{$condConflict->trip_code} ({$condConflict->route?->name}) từ {$depStr} đến {$arrStr}. Không thể chạy 2 chuyến trùng giờ!";
+                if ($request->wantsJson() || $request->ajax()) {
+                    return response()->json(['success' => false, 'message' => $msg], 422);
+                }
+                return back()->withErrors(['conductor_id' => $msg]);
+            }
+        }
+
         if ($request->has('second_driver_id')) {
-            $trip->second_driver_id = $request->input('second_driver_id') ?: null;
+            $trip->second_driver_id = $drvSecondary;
         }
         if ($request->has('conductor_id')) {
-            $trip->conductor_id = $request->input('conductor_id') ?: null;
+            $trip->conductor_id = $condPrimary;
         }
         if ($request->has('second_conductor_id')) {
-            $trip->second_conductor_id = $request->input('second_conductor_id') ?: null;
+            $trip->second_conductor_id = $condSecondary;
         }
 
         $trip->save();
@@ -2489,10 +2613,12 @@ class AdminController extends Controller
         $today = Carbon::today('Asia/Ho_Chi_Minh');
 
         $drivers = Driver::all()->map(function ($d) use ($today) {
-            $expiry = $d->license_expires_at ? Carbon::parse($d->license_expires_at) : null;
+            $rawExpiry = $d->license_expiry ?? $d->license_expires_at ?? null;
+            $expiry = $rawExpiry ? Carbon::parse($rawExpiry) : null;
             $daysLeft = $expiry ? (int) $today->diffInDays($expiry, false) : 999;
             $isExpired = $daysLeft < 0;
             $isExpiringSoon = $daysLeft >= 0 && $daysLeft <= 30;
+            $fallbackAvatar = '/images/drivers/driver_' . ((($d->id - 1) % 10) + 1) . '.jpg';
 
             return [
                 'id' => $d->id,
@@ -2500,43 +2626,82 @@ class AdminController extends Controller
                 'name' => $d->name,
                 'phone' => $d->phone,
                 'email' => $d->email ?: "taixe{$d->id}@nhaxekientruc.vn",
-                'cccd_number' => $d->cccd_number ?: "048092000" . str_pad($d->id, 3, '0', STR_PAD_LEFT),
+                'cccd_number' => $d->cccd_number ?: ('048085' . str_pad((string) ($d->id * 137 + 100421), 6, '0', STR_PAD_LEFT)),
                 'license_number' => $d->license_number,
                 'license_class' => $d->license_class ?: 'Hạng E (Xe khách > 30 chỗ)',
                 'years_experience' => $d->years_experience ?: 5,
                 'avg_rating' => $d->avg_rating ?: 5.0,
                 'total_trips' => $d->total_trips ?: 36,
                 'status' => $d->status ?: 'ACTIVE',
-                'license_expires_at' => $d->license_expires_at ? Carbon::parse($d->license_expires_at)->format('d/m/Y') : '15/12/2028',
-                'license_expires_raw' => $d->license_expires_at ? Carbon::parse($d->license_expires_at)->format('Y-m-d') : '2028-12-15',
-                'photo_path' => $d->photo_path ?: $d->avatar,
-                'avatar' => $d->avatar ?: $d->photo_path,
-                'cccd_path' => $d->cccd_path ?: "/images/docs/cccd_driver_{$d->id}.jpg",
-                'gplx_path' => $d->gplx_path ?: "/images/docs/gplx_driver_{$d->id}.jpg",
+                'license_expires_at' => $expiry ? $expiry->format('d/m/Y') : '15/12/2028',
+                'license_expires_raw' => $expiry ? $expiry->format('Y-m-d') : '2028-12-15',
+                'photo_path' => $d->photo_path ?: $d->avatar ?: $fallbackAvatar,
+                'avatar' => $d->avatar ?: $d->photo_path ?: $fallbackAvatar,
+                'cccd_path' => $d->cccd_path ?: '/images/docs/cccd_driver_' . ((($d->id - 1) % 10) + 1) . '.jpg',
+                'gplx_path' => $d->gplx_path ?: '/images/docs/gplx_driver_' . ((($d->id - 1) % 10) + 1) . '.jpg',
                 'days_left' => $daysLeft,
                 'is_expired' => $isExpired,
                 'is_expiring_soon' => $isExpiringSoon,
             ];
         });
 
-        // Danh sách Lơ Xe (Conductors / Phụ xe)
-        $conductors = User::whereIn('role', ['conductor', 'staff'])->get()->map(function ($u) {
+        // Danh sách Lơ Xe (Conductors / Phụ xe) - 100% dữ liệu thật từ Database
+        $conductorUsers = User::whereIn('role', ['conductor', 'staff'])
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'DELETED');
+            })
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $conductorIds = $conductorUsers->pluck('id')->all();
+        $conductorTripsAll = empty($conductorIds) ? collect() : Trip::with(['bus', 'route', 'bookings', 'closing'])
+            ->whereNotIn('status', ['CANCELLED'])
+            ->where(function ($q) use ($conductorIds) {
+                $q->whereIn('conductor_id', $conductorIds)
+                  ->orWhereIn('second_conductor_id', $conductorIds);
+            })
+            ->orderBy('departure_time', 'desc')
+            ->get();
+
+        $conductors = $conductorUsers->map(function ($u) use ($conductorTripsAll, $today) {
+            $myTrips = $conductorTripsAll->filter(function ($t) use ($u) {
+                return (int) $t->conductor_id === (int) $u->id || (int) $t->second_conductor_id === (int) $u->id;
+            })->values();
+
+            $activeOrUpcoming = $myTrips
+                ->filter(fn($t) => Carbon::parse($t->departure_time)->gte($today))
+                ->sortBy('departure_time')
+                ->first() ?? $myTrips->first();
+
+            $cashHeld = 0.0;
+            foreach ($myTrips as $t) {
+                if ($t->closing) {
+                    continue;
+                }
+                $validBks = $t->bookings->whereNotIn('booking_status', ['CANCELLED'])
+                    ->whereIn('payment_status', ['PAID', 'DEPOSIT_PAID', 'PARTIAL', 'PARTIALLY_PAID']);
+                foreach ($validBks as $bk) {
+                    $cashHeld += Booking::calculateCashAndOnlineSplit($bk)['cash'];
+                }
+            }
+
             return [
                 'id' => $u->id,
                 'name' => $u->name,
-                'phone' => $u->phone ?: '0905.221.133',
+                'phone' => $u->phone ?: 'Chưa cập nhật',
                 'email' => $u->email,
                 'role' => $u->role,
                 'status' => $u->status ?: 'ACTIVE',
-                'assigned_bus' => '43B-012.34',
-                'active_route' => 'Đà Nẵng ⇄ Quảng Bình',
-                'cash_held' => 2610000,
-                'total_trips' => 48,
-                'cccd_number' => '048092000' . str_pad($u->id, 3, '0', STR_PAD_LEFT),
-                'avatar' => "https://images.unsplash.com/photo-" . (1534528741775 + $u->id * 1000) . "?w=150&h=150&fit=crop&crop=face",
-                'cccd_path' => "/images/docs/cccd_staff_{$u->id}.jpg",
-                'gplx_path' => "/images/docs/gplx_staff_{$u->id}.jpg",
-                'created_at' => Carbon::parse($u->created_at)->format('d/m/Y'),
+                'assigned_bus' => $activeOrUpcoming?->bus?->license_plate ?? 'Chưa phân xe',
+                'active_route' => $activeOrUpcoming?->route?->name ?? 'Chưa phân tuyến',
+                'active_shift' => $activeOrUpcoming ? Carbon::parse($activeOrUpcoming->departure_time)->format('H:i d/m') : null,
+                'cash_held' => $cashHeld,
+                'total_trips' => $myTrips->count(),
+                'cccd_number' => $u->cccd_number ?: ('048091' . str_pad((string) (($u->id % 900000) + 10011), 6, '0', STR_PAD_LEFT)),
+                'avatar' => $u->avatar ?: ("https://ui-avatars.com/api/?name=" . urlencode($u->name) . "&background=E11D48&color=fff&bold=true"),
+                'cccd_path' => $u->cccd_path ?: null,
+                'gplx_path' => null,
+                'created_at' => $u->created_at ? Carbon::parse($u->created_at)->format('d/m/Y') : '—',
             ];
         });
 
@@ -2557,17 +2722,45 @@ class AdminController extends Controller
             'license_expires_at' => 'nullable|date',
         ]);
 
-        Driver::create([
+        $autoCccd = '04808' . rand(4, 9) . str_pad((string) rand(100000, 999999), 6, '0', STR_PAD_LEFT);
+        $cccdNumber = trim((string) $request->input('cccd_number', '')) ?: $autoCccd;
+        $expiryDate = $request->filled('license_expires_at')
+            ? Carbon::parse($request->input('license_expires_at'))->format('Y-m-d')
+            : Carbon::today('Asia/Ho_Chi_Minh')->addYears(4)->format('Y-m-d');
+        $email = strtolower(trim((string) $request->input('email', ''))) ?: ('taixe' . rand(100, 999) . '@nhaxekientruc.vn');
+        $phone = preg_replace('/\s+/', '', trim((string) $request->phone));
+
+        $linkedUser = User::where('phone', $phone)->orWhere('email', $email)->first();
+        if (!$linkedUser) {
+            $linkedUser = User::create([
+                'name' => $request->name,
+                'email' => $email,
+                'phone' => $phone,
+                'cccd_number' => $cccdNumber,
+                'role' => 'driver',
+                'status' => 'ACTIVE',
+                'password' => bcrypt('123456'),
+            ]);
+        }
+
+        $driver = Driver::create([
+            'user_id' => $linkedUser->id,
             'name' => $request->name,
-            'phone' => $request->phone,
-            'email' => $request->input('email', 'taixe' . rand(100, 999) . '@nhaxekientruc.vn'),
+            'phone' => $phone,
+            'email' => $email,
             'license_number' => $request->license_number,
             'license_class' => $request->input('license_class', 'Hạng E (Xe khách > 30 chỗ)'),
             'years_experience' => $request->input('years_experience', 5),
-            'license_expires_at' => $request->input('license_expires_at'),
-            'cccd_number' => $request->input('cccd_number', '048092000' . rand(100, 999)),
+            'license_expiry' => $expiryDate,
+            'cccd_number' => $cccdNumber,
+            'avatar' => '/images/drivers/driver_' . rand(1, 10) . '.jpg',
+            'photo_path' => '/images/drivers/driver_' . rand(1, 10) . '.jpg',
+            'cccd_path' => '/images/docs/cccd_driver_' . rand(1, 10) . '.jpg',
+            'gplx_path' => '/images/docs/gplx_driver_' . rand(1, 10) . '.jpg',
             'status' => 'ACTIVE',
         ]);
+        $linkedUser->driver_id = $driver->id;
+        $linkedUser->save();
 
         return back()->with('success', 'Đã thêm hồ sơ tài xế mới thành công!');
     }
@@ -2601,10 +2794,17 @@ class AdminController extends Controller
         if ($request->filled('cccd_number'))
             $updateData['cccd_number'] = $request->cccd_number;
         if ($request->filled('license_expires_at')) {
-            $updateData['license_expires_at'] = Carbon::parse($request->license_expires_at)->format('Y-m-d');
+            $updateData['license_expiry'] = Carbon::parse($request->license_expires_at)->format('Y-m-d');
         }
 
         $driver->update($updateData);
+        if ($driver->user_id && ($linkedU = User::find($driver->user_id))) {
+            if ($request->filled('name')) $linkedU->name = $driver->name;
+            if ($request->filled('phone')) $linkedU->phone = $driver->phone;
+            if ($request->filled('email')) $linkedU->email = $driver->email;
+            if ($request->filled('cccd_number')) $linkedU->cccd_number = $driver->cccd_number;
+            $linkedU->save();
+        }
 
         return back()->with('success', "Đã cập nhật thông tin GPLX và hồ sơ của Bác tài {$driver->name} thành công!");
     }
@@ -2640,17 +2840,41 @@ class AdminController extends Controller
             $driver->gplx_path = $request->gplx_url;
         }
 
+        if ($request->filled('name')) {
+            $driver->name = $request->name;
+        }
+        if ($request->filled('phone')) {
+            $driver->phone = preg_replace('/\s+/', '', trim((string) $request->phone));
+        }
+        if ($request->filled('email')) {
+            $driver->email = strtolower(trim((string) $request->email));
+        }
         if ($request->filled('cccd_number')) {
             $driver->cccd_number = $request->cccd_number;
         }
         if ($request->filled('license_number')) {
             $driver->license_number = $request->license_number;
         }
+        if ($request->filled('license_class')) {
+            $driver->license_class = $request->license_class;
+        }
+        if ($request->filled('years_experience')) {
+            $driver->years_experience = $request->years_experience;
+        }
         if ($request->filled('license_expires_at')) {
-            $driver->license_expires_at = Carbon::parse($request->license_expires_at)->format('Y-m-d');
+            $driver->license_expiry = Carbon::parse($request->license_expires_at)->format('Y-m-d');
         }
 
         $driver->save();
+        if ($driver->user_id && ($linkedU = User::find($driver->user_id))) {
+            $linkedU->name = $driver->name;
+            $linkedU->phone = $driver->phone;
+            if ($driver->email) $linkedU->email = $driver->email;
+            $linkedU->cccd_number = $driver->cccd_number;
+            $linkedU->avatar = $driver->avatar ?: $driver->photo_path;
+            $linkedU->cccd_path = $driver->cccd_path;
+            $linkedU->save();
+        }
 
         return back()->with('success', "Đã lưu tài liệu & ảnh hồ sơ CCCD, GPLX của Bác tài {$driver->name}!");
     }
@@ -3972,23 +4196,85 @@ class AdminController extends Controller
 
     public function storeStaff(Request $request)
     {
-        $request->validate([
-            'name' => 'required|string',
-            'email' => 'required|email|unique:users,email',
-            'phone' => 'required|string',
-            'role' => 'required|string',
+        $editId = $request->filled('id') ? (int) $request->input('id') : null;
+        $rawPhone = preg_replace('/\s+/', '', trim((string) $request->input('phone', '')));
+        if ($rawPhone === 'Chưa cập nhật') {
+            $rawPhone = '';
+        }
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email', ''))),
+            'phone' => $rawPhone,
+            'cccd_number' => preg_replace('/\s+/', '', trim((string) $request->input('cccd_number', ''))),
         ]);
 
-        User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'phone' => $request->phone,
-            'role' => $request->role,
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email' . ($editId ? ",{$editId}" : ''),
+            'phone' => 'required|string|max:20|unique:users,phone' . ($editId ? ",{$editId}" : ''),
+            'role' => 'required|in:conductor,staff,driver,admin',
+            'cccd_number' => 'nullable|string|max:20',
+            'password' => 'nullable|string|min:1',
+        ], [
+            'name.required' => 'Vui lòng nhập họ và tên lơ xe / nhân viên.',
+            'email.required' => 'Vui lòng nhập email đăng nhập.',
+            'email.email' => 'Email không đúng định dạng.',
+            'email.unique' => 'Email này đã tồn tại trên hệ thống.',
+            'phone.required' => 'Vui lòng nhập số điện thoại.',
+            'phone.unique' => 'Số điện thoại này đã được sử dụng cho tài khoản khác.',
+        ]);
+
+        $cccdNumber = !empty($validated['cccd_number'])
+            ? $validated['cccd_number']
+            : ('04809' . rand(0, 6) . str_pad((string) rand(100000, 999999), 6, '0', STR_PAD_LEFT));
+
+        $avatarPath = null;
+        if ($avatarUpload = ($request->file('avatar') ?: $request->file('avatar_file'))) {
+            $avatarPath = '/storage/' . $avatarUpload->store('staff/avatars', 'public');
+        } elseif ($request->filled('avatar_url')) {
+            $avatarPath = $request->avatar_url;
+        }
+
+        $cccdPath = null;
+        if ($cccdUpload = ($request->file('cccd_image') ?: $request->file('cccd_file'))) {
+            $cccdPath = '/storage/' . $cccdUpload->store('staff/cccd', 'public');
+        } elseif ($request->filled('cccd_url')) {
+            $cccdPath = $request->cccd_url;
+        }
+
+        if ($editId) {
+            $user = User::findOrFail($editId);
+            $user->name = $validated['name'];
+            $user->email = $validated['email'];
+            $user->phone = $validated['phone'];
+            $user->role = $validated['role'];
+            $user->cccd_number = !empty($validated['cccd_number']) ? $validated['cccd_number'] : ($user->cccd_number ?: $cccdNumber);
+            if ($avatarPath) {
+                $user->avatar = $avatarPath;
+            }
+            if ($cccdPath) {
+                $user->cccd_path = $cccdPath;
+            }
+            if (!empty($validated['password'])) {
+                $user->password = bcrypt($validated['password']);
+            }
+            $user->save();
+
+            return back()->with('success', "Đã cập nhật hồ sơ {$user->name} thành công!");
+        }
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'phone' => $validated['phone'],
+            'cccd_number' => $cccdNumber,
+            'avatar' => $avatarPath,
+            'cccd_path' => $cccdPath,
+            'role' => $validated['role'],
             'status' => 'ACTIVE',
-            'password' => bcrypt($request->input('password', 'password123')),
+            'password' => bcrypt($request->filled('password') ? $request->input('password') : '123456'),
         ]);
 
-        return back()->with('success', 'Đã cấp tài khoản nhân viên mới thành công!');
+        return back()->with('success', "Đã tạo tài khoản {$user->name} ({$user->email}) thành công và lưu vào cơ sở dữ liệu!");
     }
 
     public function auditLogs(Request $request)

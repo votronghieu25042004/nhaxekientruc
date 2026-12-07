@@ -70,10 +70,10 @@
 
 
       <!-- ==================== BƯỚC 1: CHỌN CHỖ NGỒI 2 TẦNG (RỘNG RÃI & SANG TRỌNG) ==================== -->
-      <div v-if="step === 1" class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-7 items-start">
+      <div v-if="step === 1" class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_356px] gap-4 lg:gap-5 items-start max-w-[1260px] mx-auto w-full">
         
-        <!-- Cột Trái (8/12 hoặc 7/12): SƠ ĐỒ GHẾ NGỒI XE 2 TẦNG RỘNG RÃI -->
-        <div class="lg:col-span-7 xl:col-span-8 bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 border border-slate-200 shadow-sm space-y-4 sm:space-y-6">
+        <!-- Cột Trái: SƠ ĐỒ GHẾ NGỒI XE 2 TẦNG RỘNG RÃI -->
+        <div class="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 border border-slate-200 shadow-sm space-y-4 sm:space-y-6">
           
           <!-- Banner Yêu Cầu Đăng Nhập Nếu Chưa Đăng Nhập -->
           <div v-if="!props.user" class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
@@ -95,21 +95,15 @@
             </button>
           </div>
 
-          <!-- Header Sơ Đồ & Bộ Đếm Thời Gian Giữ Chỗ -->
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <div class="flex items-center gap-2">
-                <span class="w-3 h-3 rounded-full bg-red-600 animate-pulse"></span>
-                <h2 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">Sơ Đồ Chọn Chỗ Ngồi Giường Nằm</h2>
-              </div>
-              <p class="text-xs text-slate-500 mt-1">
-                Xe Limousine 2 tầng VIP (30 chỗ) • Bấm vào vị trí giường mong muốn để chọn chỗ ngồi
-              </p>
+          <!-- Header Sơ Đồ Chọn Chỗ Ngồi (Bỏ bộ đếm thời gian tại đây; chỉ giữ chỗ khi sang bước Thanh Toán) -->
+          <div class="pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-red-600 animate-pulse"></span>
+              <h2 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">Sơ Đồ Chọn Chỗ Ngồi Giường Nằm</h2>
             </div>
-            <div v-if="selectedSeats.length > 0" class="px-3.5 py-1.5 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-bold flex items-center gap-2 animate-pulse shrink-0 self-start sm:self-auto">
-              <span>⏱️ Ghế đang giữ trong:</span>
-              <span class="font-mono text-sm font-black">{{ timerMinutes }}:{{ timerSeconds < 10 ? '0' + timerSeconds : timerSeconds }}</span>
-            </div>
+            <p class="text-xs text-slate-500 mt-1">
+              Xe Limousine 2 tầng VIP (30 chỗ) • Bấm vào vị trí giường mong muốn để chọn chỗ ngồi
+            </p>
           </div>
 
           <!-- ==================================================================== -->
@@ -235,14 +229,23 @@
 
           </div>
 
-          <!-- Bus Frame Container (Khoang Xe Limousine Sang Trọng) -->
-          <div class="border-2 border-slate-200/90 rounded-3xl p-5 sm:p-6 bg-slate-50/70 space-y-5 shadow-inner">
+          <!-- Bus Frame Container (Khung Khoang Xe Giường Nằm 3D) -->
+          <div class="border-2 border-slate-200/90 rounded-[32px] p-4.5 sm:p-6 bg-gradient-to-b from-slate-100/80 via-slate-50/70 to-slate-100/80 space-y-4 shadow-inner">
             
-            <!-- Đầu xe & Vị trí Bác Tài -->
-            <div class="flex items-center justify-center gap-2 py-2 px-4 rounded-2xl bg-white border border-slate-200 text-slate-600 text-xs font-bold shadow-2xs">
-              <span>🧭</span>
-              <span class="uppercase tracking-wider text-[11px] font-black text-slate-700">ĐẦU XE • BÁC TÀI & CỬA LÊN XUỐNG</span>
-              <span>🚍</span>
+            <!-- Đầu xe (Cabin Bác Tài & Cửa Lên Xuống) -->
+            <div class="flex items-center justify-between gap-3 py-2.5 px-4 rounded-2xl bg-white border border-slate-200/90 border-b-[3px] border-b-slate-300/70 text-slate-700 text-xs font-bold shadow-xs">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-sm shadow-2xs" title="Vô-lăng Bác Tài">🎡</span>
+                <span class="text-[11px] font-black text-slate-600 hidden sm:inline">Bác tài</span>
+              </div>
+              <span class="uppercase tracking-widest text-[11px] font-black text-slate-800 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span>KHOANG XE GIƯỜNG NẰM VIP</span>
+              </span>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-black text-emerald-700 hidden sm:inline">Cửa lên xuống</span>
+                <span class="w-7 h-7 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-sm shadow-2xs">🚪</span>
+              </div>
             </div>
 
             <!-- Mobile Floor Segmented Switcher (md:hidden) -->
@@ -272,38 +275,40 @@
               
               <!-- TẦNG 1: DÃY A (18 Giường VIP Dưới) -->
               <div 
-                class="bg-white p-4.5 rounded-2xl border border-slate-200 text-center flex flex-col justify-start shadow-xs space-y-3"
+                class="bg-white p-4.5 rounded-2xl border border-slate-200/90 text-center flex flex-col justify-between shadow-sm space-y-3"
                 :class="{ 'hidden md:flex': activeMobileFloor !== 'f1' }"
               >
-                <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
-                  <div class="flex items-center gap-2">
-                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                    <span class="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-tight">TẦNG 1 (DÃY A)</span>
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                    <div class="flex items-center gap-2">
+                      <span class="w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-emerald-100"></span>
+                      <span class="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-tight">TẦNG 1 • KHOANG DƯỚI</span>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono font-black text-xs">
+                      {{ formatPrice(trip.floor1_price || trip.fare || 140000) }}đ
+                    </span>
                   </div>
-                  <span class="px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-mono font-black text-xs">
-                    {{ formatPrice(trip.floor1_price || trip.fare || 140000) }}đ
-                  </span>
-                </div>
 
-                <!-- Tiện nghi Tầng 1 -->
-                <div class="p-2 rounded-xl bg-emerald-50/70 border border-emerald-200/60 text-left space-y-1">
-                  <div class="text-[10px] font-black text-emerald-900 uppercase flex items-center justify-between">
-                    <span>✨ Tiện Nghi Giường Tầng 1 (Dưới)</span>
-                    <span class="text-[9px] font-bold text-emerald-700 bg-white px-1.5 py-0.2 rounded border border-emerald-200">Giảm xóc 98%</span>
+                  <!-- Tiện nghi Tầng 1 -->
+                  <div class="p-2.5 rounded-xl bg-gradient-to-br from-emerald-50/90 to-teal-50/50 border border-emerald-200/70 text-left space-y-1.5 min-h-[76px]">
+                    <div class="text-[10px] font-black text-emerald-900 uppercase flex items-center justify-between">
+                      <span>✨ Tiện Nghi Giường Tầng 1</span>
+                      <span class="text-[9px] font-bold text-emerald-700 bg-white px-2 py-0.5 rounded-full border border-emerald-200">Giảm xóc 98%</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1 text-[10px] text-slate-700 font-medium">
+                      <span class="bg-white/95 px-1.5 py-0.5 rounded-md border border-emerald-100">🎁 Nước suối</span>
+                      <span class="bg-white/95 px-1.5 py-0.5 rounded-md border border-emerald-100">❄️ Khăn lạnh</span>
+                      <span class="bg-white/95 px-1.5 py-0.5 rounded-md border border-emerald-100">🔌 Type-C &amp; USB</span>
+                      <span class="bg-white/95 px-1.5 py-0.5 rounded-md border border-emerald-100">📺 TV LED</span>
+                      <span class="bg-white/95 px-1.5 py-0.5 rounded-md border border-emerald-100 text-emerald-800 font-bold">🌀 Êm nhất</span>
+                    </div>
                   </div>
-                  <div class="flex flex-wrap gap-1 text-[10px] text-slate-700 font-medium">
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-emerald-100 flex items-center gap-1">🎁 Tặng 1 chai nước</span>
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-emerald-100 flex items-center gap-1">❄️ Khăn lạnh</span>
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-emerald-100 flex items-center gap-1">🔌 Sạc Type-C & USB</span>
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-emerald-100 flex items-center gap-1">📺 TV LED</span>
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-emerald-100 flex items-center gap-1 text-emerald-800 font-bold">🌀 Giảm xóc êm nhất</span>
-                  </div>
-                </div>
 
-                <div class="grid grid-cols-3 gap-2 text-[11px] font-bold text-slate-500 pb-1.5 border-b border-slate-100 select-none">
-                  <span>🪟 Cửa sổ</span>
-                  <span>🚶 Dãy giữa</span>
-                  <span>🪟 Cửa sổ</span>
+                  <div class="grid grid-cols-3 gap-2 text-[11px] font-bold text-slate-500 pb-1.5 border-b border-slate-100 select-none">
+                    <span>🪟 Cửa sổ</span>
+                    <span>🛏️ Dãy giữa</span>
+                    <span>🪟 Cửa sổ</span>
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-3 gap-2.5">
@@ -315,39 +320,58 @@
                       @click="toggleSeat(seat)"
                       :disabled="seat.status === 'booked'"
                       :title="`${seat.seat_number} - ${seat.is_window ? 'Cạnh cửa sổ Tầng 1' : 'Dãy giữa Tầng 1'} (${seat.price ? formatPrice(seat.price) + 'đ' : ''})`"
-                      class="group p-2 rounded-2xl text-center font-mono transition-all relative cursor-pointer border min-h-[66px] sm:min-h-[72px] flex flex-col justify-between items-center select-none"
+                      class="group rounded-2xl text-center font-mono transition-all duration-150 relative cursor-pointer min-h-[72px] sm:min-h-[78px] px-2 pt-2 pb-1.5 flex flex-col justify-between items-center select-none"
                       :class="[
                         seat.status === 'booked' 
-                          ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                          ? 'seat-booked-hatch border border-slate-200/90 border-b-[3px] border-b-slate-300/90 text-slate-400 cursor-not-allowed'
                           : isSeatSelected(seat.seat_number)
-                            ? 'bg-gradient-to-br from-red-600 via-rose-600 to-red-700 text-white border-red-600 shadow-md shadow-red-500/30 scale-[1.03] ring-2 ring-red-400/80 z-10'
+                            ? 'bg-gradient-to-b from-emerald-500 to-emerald-600 border border-emerald-700 border-b-[4px] border-b-emerald-900 text-white shadow-md shadow-emerald-500/25 ring-2 ring-emerald-300 active:border-b active:translate-y-[3px] z-10'
                             : isAiRecommended(seat.seat_number)
-                              ? 'bg-amber-50/95 border-amber-500 ring-4 ring-amber-400 text-slate-900 shadow-lg shadow-amber-400/40 scale-[1.03] animate-pulse z-10'
-                              : 'bg-white border-slate-200 text-slate-700 hover:border-red-400 hover:shadow-md hover:-translate-y-0.5 active:scale-95'
+                              ? 'bg-gradient-to-b from-amber-50 to-amber-100/70 border border-amber-400 border-b-[4px] border-b-amber-500 text-slate-900 ring-2 ring-amber-300/80 hover:bg-amber-100 hover:border-amber-600 hover:border-b-amber-700 active:border-b active:translate-y-[3px] z-10'
+                              : 'bg-white border border-slate-200 border-b-[4px] border-b-emerald-400/90 text-slate-800 shadow-2xs hover:bg-emerald-50 hover:border-emerald-600 hover:border-b-emerald-700 active:border-b active:translate-y-[3px]'
                       ]"
                     >
                       <!-- Badge AI Khuyên Chọn -->
                       <span 
                         v-if="isAiRecommended(seat.seat_number) && !isSeatSelected(seat.seat_number)" 
-                        class="absolute -top-2.5 px-2 py-0.2 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[8px] uppercase tracking-wider shadow-sm z-20 animate-bounce"
+                        class="absolute -top-0.5 px-2 py-0.2 rounded-b-lg bg-amber-500 text-white font-black text-[8px] uppercase tracking-wider shadow-xs z-20"
                       >
                         ⭐ AI Khuyên
                       </span>
 
-                      <!-- Gối tựa đầu mô phỏng giường nằm -->
+                      <!-- Gối tựa đầu 3D êm ái -->
                       <div 
-                        class="w-7 h-1.5 rounded-full transition"
-                        :class="isSeatSelected(seat.seat_number) ? 'bg-white/40' : (seat.status === 'booked' ? 'bg-slate-200' : 'bg-slate-200 group-hover:bg-red-200')"
+                        class="w-11 h-2.5 rounded-full border shadow-inner transition-colors"
+                        :class="isSeatSelected(seat.seat_number) ? 'bg-white/40 border-white/50' : (seat.status === 'booked' ? 'bg-slate-200/90 border-slate-300/80' : 'bg-emerald-100/90 border-emerald-300/80 group-hover:bg-emerald-500 group-hover:border-emerald-600')"
                       ></div>
+                      <div v-if="seat.status === 'booked'" class="w-4/5 h-px bg-slate-200/90"></div>
                       
-                      <!-- Mã số ghế -->
-                      <div class="font-black text-sm sm:text-base leading-none" :class="isSeatSelected(seat.seat_number) ? 'text-white' : (seat.status === 'booked' ? 'text-slate-400' : 'text-slate-900')">
+                      <!-- Mã số giường -->
+                      <div class="font-black text-sm sm:text-base leading-none tracking-tight" :class="isSeatSelected(seat.seat_number) ? 'text-white' : (seat.status === 'booked' ? 'text-slate-400' : 'text-slate-900 group-hover:text-emerald-950')">
                         {{ seat.seat_number }}
                       </div>
 
                       <!-- Nhãn trạng thái / Giá -->
-                      <div class="text-[9.5px] font-bold leading-tight" :class="isSeatSelected(seat.seat_number) ? 'text-white/95' : (seat.status === 'booked' ? 'text-slate-400 font-normal' : (isAiRecommended(seat.seat_number) ? 'text-amber-800 font-black' : 'text-emerald-700'))">
-                        {{ seat.status === 'booked' ? 'Đã bán' : (isSeatSelected(seat.seat_number) ? '✓ Đã chọn' : (isAiRecommended(seat.seat_number) ? 'Khuyên chọn' : (seat.price ? formatPrice(seat.price) + 'đ' : 'Trống'))) }}
+                      <div
+                        class="text-[9.5px] font-bold leading-tight px-2 py-0.5 transition-colors inline-flex items-center justify-center gap-1"
+                        :class="isSeatSelected(seat.seat_number)
+                          ? 'rounded-md bg-white/20 text-white'
+                          : (seat.status === 'booked'
+                            ? 'rounded-full bg-slate-200/80 text-slate-500 font-sans'
+                            : (isAiRecommended(seat.seat_number)
+                              ? 'rounded-md text-amber-800 font-black'
+                              : 'rounded-md bg-emerald-50 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white'))"
+                      >
+                        <template v-if="seat.status === 'booked'">
+                          <svg class="w-2.5 h-2.5 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="7" width="10" height="7" rx="1.5" />
+                            <path d="M5 7V5a3 3 0 0 1 6 0v2" />
+                          </svg>
+                          <span>Đã bán</span>
+                        </template>
+                        <template v-else>
+                          {{ isSeatSelected(seat.seat_number) ? '✓ Đang chọn' : (isAiRecommended(seat.seat_number) ? 'Khuyên chọn' : (seat.price ? formatPrice(seat.price) + 'đ' : 'Trống')) }}
+                        </template>
                       </div>
                     </button>
                   </template>
@@ -356,127 +380,116 @@
 
               <!-- TẦNG 2: DÃY B (12 Giường Tiêu Chuẩn 2 Bên Cửa Sổ) -->
               <div 
-                class="bg-white p-4.5 rounded-2xl border border-slate-200 text-center flex flex-col justify-start shadow-xs space-y-3"
+                class="bg-white p-4.5 rounded-2xl border border-slate-200/90 text-center flex flex-col justify-between shadow-sm space-y-3"
                 :class="{ 'hidden md:flex': activeMobileFloor !== 'f2' }"
               >
-                <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
-                  <div class="flex items-center gap-2">
-                    <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-                    <span class="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-tight">TẦNG 2 (DÃY B)</span>
-                  </div>
-                  <span class="px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-800 font-mono font-black text-xs">
-                    {{ formatPrice(trip.floor2_price ?? trip.floor1_price ?? trip.fare ?? 140000) }}đ
-                  </span>
-                </div>
-
-                <!-- Tiện nghi Tầng 2 -->
-                <div class="p-2 rounded-xl bg-blue-50/70 border border-blue-200/60 text-left space-y-1">
-                  <div class="text-[10px] font-black text-blue-900 uppercase flex items-center justify-between">
-                    <span>✨ Tiện Nghi Giường Tầng 2 (Trên)</span>
-                    <span class="text-[9px] font-bold text-blue-700 bg-white px-1.5 py-0.2 rounded border border-blue-200">Riêng tư 100%</span>
-                  </div>
-                  <div class="flex flex-wrap gap-1 text-[10px] text-slate-700 font-medium">
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-blue-100 flex items-center gap-1">🎁 Tặng 1 chai nước</span>
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-blue-100 flex items-center gap-1">❄️ Khăn lạnh</span>
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-blue-100 flex items-center gap-1">🔌 Sạc USB</span>
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-blue-100 flex items-center gap-1">📺 TV LED</span>
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-blue-100 flex items-center gap-1 text-blue-800 font-black">🎪 Rèm che riêng tư 100%</span>
-                    <span class="bg-white/90 px-1.5 py-0.5 rounded border border-blue-100 flex items-center gap-1">🪟 Cửa sổ ngắm cảnh</span>
-                  </div>
-                </div>
-
-                <div class="grid grid-cols-3 gap-2 text-[11px] font-bold text-slate-500 pb-1.5 border-b border-slate-100 select-none">
-                  <span>🪟 Cửa sổ (Trái)</span>
-                  <span>🚶 Lối thông tầng</span>
-                  <span>🪟 Cửa sổ (Phải)</span>
-                </div>
-
-                <!-- 3 Cột đối xứng 100% với Tầng 1 (Cột giữa là lối đi thông tầng) -->
-                <div class="grid grid-cols-3 gap-2.5">
-                  <template v-for="(row, rIdx) in floor2Rows" :key="'f2-' + rIdx">
-                    <!-- Ghế Cửa Sổ Trái -->
-                    <button
-                      type="button"
-                      @click="toggleSeat(row.left)"
-                      :disabled="row.left.status === 'booked'"
-                      :title="`${row.left.seat_number} - Cạnh cửa sổ Tầng 2 (${row.left.price ? formatPrice(row.left.price) + 'đ' : ''})`"
-                      class="group p-2 rounded-2xl text-center font-mono transition-all relative cursor-pointer border min-h-[66px] sm:min-h-[72px] flex flex-col justify-between items-center select-none"
-                      :class="[
-                        row.left.status === 'booked' 
-                          ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed shadow-none'
-                          : isSeatSelected(row.left.seat_number)
-                            ? 'bg-gradient-to-br from-red-600 via-rose-600 to-red-700 text-white border-red-600 shadow-md shadow-red-500/30 scale-[1.03] ring-2 ring-red-400/80 z-10'
-                            : isAiRecommended(row.left.seat_number)
-                              ? 'bg-amber-50/95 border-amber-500 ring-4 ring-amber-400 text-slate-900 shadow-lg shadow-amber-400/40 scale-[1.03] animate-pulse z-10'
-                              : 'bg-white border-slate-200 text-slate-700 hover:border-red-400 hover:shadow-md hover:-translate-y-0.5 active:scale-95'
-                      ]"
-                    >
-                      <!-- Badge AI Khuyên Chọn -->
-                      <span 
-                        v-if="isAiRecommended(row.left.seat_number) && !isSeatSelected(row.left.seat_number)" 
-                        class="absolute -top-2.5 px-2 py-0.2 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[8px] uppercase tracking-wider shadow-sm z-20 animate-bounce"
-                      >
-                        ⭐ AI Khuyên
-                      </span>
-
-                      <div 
-                        class="w-7 h-1.5 rounded-full transition"
-                        :class="isSeatSelected(row.left.seat_number) ? 'bg-white/40' : (row.left.status === 'booked' ? 'bg-slate-200' : 'bg-slate-200 group-hover:bg-red-200')"
-                      ></div>
-                      <div class="font-black text-sm sm:text-base leading-none" :class="isSeatSelected(row.left.seat_number) ? 'text-white' : (row.left.status === 'booked' ? 'text-slate-400' : 'text-slate-900')">
-                        {{ row.left.seat_number }}
-                      </div>
-                      <div class="text-[9.5px] font-bold leading-tight" :class="isSeatSelected(row.left.seat_number) ? 'text-white/95' : (row.left.status === 'booked' ? 'text-slate-400 font-normal' : (isAiRecommended(row.left.seat_number) ? 'text-amber-800 font-black' : 'text-blue-700'))">
-                        {{ row.left.status === 'booked' ? 'Đã bán' : (isSeatSelected(row.left.seat_number) ? '✓ Đã chọn' : (isAiRecommended(row.left.seat_number) ? 'Khuyên chọn' : (row.left.price ? formatPrice(row.left.price) + 'đ' : 'Trống'))) }}
-                      </div>
-                    </button>
-
-                    <!-- Lối Đi Giữa Thông Tầng -->
-                    <div class="flex flex-col items-center justify-center text-[10px] text-slate-400 font-bold select-none min-h-[66px] sm:min-h-[72px] border-x border-dashed border-slate-200/80 rounded-xl bg-slate-50/60 p-1">
-                      <span class="text-xs opacity-50">🚶</span>
-                      <span class="text-[9px] text-slate-400 font-semibold tracking-tight">Lối đi</span>
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                    <div class="flex items-center gap-2">
+                      <span class="w-3 h-3 rounded-full bg-blue-500 ring-4 ring-blue-100"></span>
+                      <span class="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-tight">TẦNG 2 • KHOANG TRÊN</span>
                     </div>
+                    <span class="px-2.5 py-1 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 font-mono font-black text-xs">
+                      {{ formatPrice(trip.floor2_price ?? trip.floor1_price ?? trip.fare ?? 140000) }}đ
+                    </span>
+                  </div>
 
-                    <!-- Ghế Cửa Sổ Phải -->
+                  <!-- Tiện nghi Tầng 2 -->
+                  <div class="p-2.5 rounded-xl bg-gradient-to-br from-blue-50/90 to-sky-50/50 border border-blue-200/70 text-left space-y-1.5 min-h-[76px]">
+                    <div class="text-[10px] font-black text-blue-900 uppercase flex items-center justify-between">
+                      <span>✨ Tiện Nghi Giường Tầng 2</span>
+                      <span class="text-[9px] font-bold text-blue-700 bg-white px-2 py-0.5 rounded-full border border-blue-200">Riêng tư 100%</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1 text-[10px] text-slate-700 font-medium">
+                      <span class="bg-white/95 px-1.5 py-0.5 rounded-md border border-blue-100">🎁 Nước suối</span>
+                      <span class="bg-white/95 px-1.5 py-0.5 rounded-md border border-blue-100">❄️ Khăn lạnh</span>
+                      <span class="bg-white/95 px-1.5 py-0.5 rounded-md border border-blue-100">🔌 Sạc USB</span>
+                      <span class="bg-white/95 px-1.5 py-0.5 rounded-md border border-blue-100">📺 TV LED</span>
+                      <span class="bg-white/95 px-1.5 py-0.5 rounded-md border border-blue-100 text-blue-800 font-bold">🎪 Rèm che riêng</span>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-2.5 text-[11px] font-bold text-slate-500 pb-1.5 border-b border-slate-100 select-none">
+                    <span>🪟 Cửa sổ (Trái)</span>
+                    <span>🪟 Cửa sổ (Phải)</span>
+                  </div>
+                </div>
+
+                <!-- 2 Cột Trái & Phải (Giao diện y hệt các giường Tầng 1, cao đều 6 hàng) -->
+                <div class="grid grid-cols-2 gap-2.5">
+                  <template v-for="(row, rIdx) in floor2Rows" :key="'f2-' + rIdx">
                     <button
+                      v-for="seat in [row.left, row.right]"
+                      :key="seat.seat_number"
                       type="button"
-                      @click="toggleSeat(row.right)"
-                      :disabled="row.right.status === 'booked'"
-                      :title="`${row.right.seat_number} - Cạnh cửa sổ Tầng 2 (${row.right.price ? formatPrice(row.right.price) + 'đ' : ''})`"
-                      class="group p-2 rounded-2xl text-center font-mono transition-all relative cursor-pointer border min-h-[66px] sm:min-h-[72px] flex flex-col justify-between items-center select-none"
+                      @click="toggleSeat(seat)"
+                      :disabled="seat.status === 'booked'"
+                      :title="`${seat.seat_number} - Cạnh cửa sổ Tầng 2 (${seat.price ? formatPrice(seat.price) + 'đ' : ''})`"
+                      class="group rounded-2xl text-center font-mono transition-all duration-150 relative cursor-pointer min-h-[72px] sm:min-h-[78px] px-2 pt-2 pb-1.5 flex flex-col justify-between items-center select-none"
                       :class="[
-                        row.right.status === 'booked' 
-                          ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed shadow-none'
-                          : isSeatSelected(row.right.seat_number)
-                            ? 'bg-gradient-to-br from-red-600 via-rose-600 to-red-700 text-white border-red-600 shadow-md shadow-red-500/30 scale-[1.03] ring-2 ring-red-400/80 z-10'
-                            : isAiRecommended(row.right.seat_number)
-                              ? 'bg-amber-50/95 border-amber-500 ring-4 ring-amber-400 text-slate-900 shadow-lg shadow-amber-400/40 scale-[1.03] animate-pulse z-10'
-                              : 'bg-white border-slate-200 text-slate-700 hover:border-red-400 hover:shadow-md hover:-translate-y-0.5 active:scale-95'
+                        seat.status === 'booked' 
+                          ? 'seat-booked-hatch border border-slate-200/90 border-b-[3px] border-b-slate-300/90 text-slate-400 cursor-not-allowed'
+                          : isSeatSelected(seat.seat_number)
+                            ? 'bg-gradient-to-b from-blue-500 to-blue-600 border border-blue-700 border-b-[4px] border-b-blue-900 text-white shadow-md shadow-blue-500/25 ring-2 ring-blue-300 active:border-b active:translate-y-[3px] z-10'
+                            : isAiRecommended(seat.seat_number)
+                              ? 'bg-gradient-to-b from-amber-50 to-amber-100/70 border border-amber-400 border-b-[4px] border-b-amber-500 text-slate-900 ring-2 ring-amber-300/80 hover:bg-amber-100 hover:border-amber-600 hover:border-b-amber-700 active:border-b active:translate-y-[3px] z-10'
+                              : 'bg-white border border-slate-200 border-b-[4px] border-b-blue-400/90 text-slate-800 shadow-2xs hover:bg-blue-50 hover:border-blue-600 hover:border-b-blue-700 active:border-b active:translate-y-[3px]'
                       ]"
                     >
                       <!-- Badge AI Khuyên Chọn -->
                       <span 
-                        v-if="isAiRecommended(row.right.seat_number) && !isSeatSelected(row.right.seat_number)" 
-                        class="absolute -top-2.5 px-2 py-0.2 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[8px] uppercase tracking-wider shadow-sm z-20 animate-bounce"
+                        v-if="isAiRecommended(seat.seat_number) && !isSeatSelected(seat.seat_number)" 
+                        class="absolute -top-0.5 px-2 py-0.2 rounded-b-lg bg-amber-500 text-white font-black text-[8px] uppercase tracking-wider shadow-xs z-20"
                       >
                         ⭐ AI Khuyên
                       </span>
 
+                      <!-- Gối tựa đầu 3D êm ái đồng bộ Tầng 1 -->
                       <div 
-                        class="w-7 h-1.5 rounded-full transition"
-                        :class="isSeatSelected(row.right.seat_number) ? 'bg-white/40' : (row.right.status === 'booked' ? 'bg-slate-200' : 'bg-slate-200 group-hover:bg-red-200')"
+                        class="w-11 h-2.5 rounded-full border shadow-inner transition-colors"
+                        :class="isSeatSelected(seat.seat_number) ? 'bg-white/40 border-white/50' : (seat.status === 'booked' ? 'bg-slate-200/90 border-slate-300/80' : 'bg-blue-100/90 border-blue-300/80 group-hover:bg-blue-500 group-hover:border-blue-600')"
                       ></div>
-                      <div class="font-black text-sm sm:text-base leading-none" :class="isSeatSelected(row.right.seat_number) ? 'text-white' : (row.right.status === 'booked' ? 'text-slate-400' : 'text-slate-900')">
-                        {{ row.right.seat_number }}
+                      <div v-if="seat.status === 'booked'" class="w-4/5 h-px bg-slate-200/90"></div>
+
+                      <!-- Mã số giường -->
+                      <div class="font-black text-sm sm:text-base leading-none tracking-tight" :class="isSeatSelected(seat.seat_number) ? 'text-white' : (seat.status === 'booked' ? 'text-slate-400' : 'text-slate-900 group-hover:text-blue-950')">
+                        {{ seat.seat_number }}
                       </div>
-                      <div class="text-[9.5px] font-bold leading-tight" :class="isSeatSelected(row.right.seat_number) ? 'text-white/95' : (row.right.status === 'booked' ? 'text-slate-400 font-normal' : (isAiRecommended(row.right.seat_number) ? 'Khuyên chọn' : 'text-blue-700'))">
-                        {{ row.right.status === 'booked' ? 'Đã bán' : (isSeatSelected(row.right.seat_number) ? '✓ Đã chọn' : (isAiRecommended(row.right.seat_number) ? 'Khuyên chọn' : (row.right.price ? formatPrice(row.right.price) + 'đ' : 'Trống'))) }}
+
+                      <!-- Nhãn trạng thái / Giá -->
+                      <div
+                        class="text-[9.5px] font-bold leading-tight px-2 py-0.5 transition-colors inline-flex items-center justify-center gap-1"
+                        :class="isSeatSelected(seat.seat_number)
+                          ? 'rounded-md bg-white/20 text-white'
+                          : (seat.status === 'booked'
+                            ? 'rounded-full bg-slate-200/80 text-slate-500 font-sans'
+                            : (isAiRecommended(seat.seat_number)
+                              ? 'rounded-md text-amber-800 font-black'
+                              : 'rounded-md bg-blue-50 text-blue-700 group-hover:bg-blue-600 group-hover:text-white'))"
+                      >
+                        <template v-if="seat.status === 'booked'">
+                          <svg class="w-2.5 h-2.5 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="7" width="10" height="7" rx="1.5" />
+                            <path d="M5 7V5a3 3 0 0 1 6 0v2" />
+                          </svg>
+                          <span>Đã bán</span>
+                        </template>
+                        <template v-else>
+                          {{ isSeatSelected(seat.seat_number) ? '✓ Đang chọn' : (isAiRecommended(seat.seat_number) ? 'Khuyên chọn' : (seat.price ? formatPrice(seat.price) + 'đ' : 'Trống')) }}
+                        </template>
                       </div>
                     </button>
                   </template>
                 </div>
               </div>
 
+            </div>
+
+            <!-- Đuôi xe (Hoàn thiện khung dáng xe khách 3D) -->
+            <div class="flex items-center justify-between px-4 py-2 rounded-2xl bg-white/85 border border-slate-200/80 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+              <span>◀ Đèn hậu trái</span>
+              <span>ĐUÔI XE • KHOANG HÀNH LÝ 20KG</span>
+              <span>Đèn hậu phải ▶</span>
             </div>
 
           </div>
@@ -489,12 +502,20 @@
                 <span>Còn trống</span>
               </div>
               <div class="flex items-center justify-center space-x-2 p-2 rounded-xl bg-slate-50 border border-slate-200">
-                <div class="w-4 h-4 rounded-md bg-gradient-to-r from-red-600 to-rose-600 border border-red-600 shadow-xs"></div>
-                <span class="text-red-700 font-black">Đang chọn</span>
+                <div class="flex items-center -space-x-1">
+                  <div class="w-3.5 h-4 rounded-l-md bg-emerald-600 border border-emerald-700 shadow-xs"></div>
+                  <div class="w-3.5 h-4 rounded-r-md bg-blue-600 border border-blue-700 shadow-xs"></div>
+                </div>
+                <span class="text-emerald-700 font-black">Đang chọn</span>
               </div>
               <div class="flex items-center justify-center space-x-2 p-2 rounded-xl bg-slate-50 border border-slate-200">
-                <div class="w-4 h-4 rounded-md bg-slate-200 border border-slate-300 text-[9px] text-slate-400 font-bold flex items-center justify-center">✕</div>
-                <span class="text-slate-400">Đã bán</span>
+                <div class="w-4 h-4 rounded-md seat-booked-hatch border border-slate-300 flex items-center justify-center">
+                  <svg class="w-2.5 h-2.5 text-slate-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="7" width="10" height="7" rx="1.5" />
+                    <path d="M5 7V5a3 3 0 0 1 6 0v2" />
+                  </svg>
+                </div>
+                <span class="text-slate-500">Đã bán</span>
               </div>
               <div class="flex items-center justify-center space-x-2 p-2 rounded-xl bg-amber-50 border border-amber-300">
                 <div class="w-4 h-4 rounded-md bg-amber-100 border-2 border-amber-500 shadow-xs ring-2 ring-amber-300"></div>
@@ -502,189 +523,318 @@
               </div>
             </div>
 
-            <!-- Vị trí Ghế: Cửa Sổ vs Dãy Giữa -->
+            <!-- Vị trí Ghế: Tầng 1 vs Tầng 2 -->
             <div class="flex items-center justify-center gap-3 text-xs text-slate-500 font-semibold pt-1 border-t border-slate-100 flex-wrap">
               <span class="flex items-center gap-1.5">
                 <span>🪟</span>
-                <span>Cửa sổ (Dãy Trái & Dãy Phải: 24 giường)</span>
+                <span>Tầng 1: 18 giường (Cửa sổ &amp; Dãy giữa)</span>
               </span>
               <span class="text-slate-300">•</span>
               <span class="flex items-center gap-1.5">
-                <span>🚶</span>
-                <span>Dãy giữa (6 giường VIP Tầng 1 • Tầng 2 là lối đi thông thoáng)</span>
+                <span>🛏️</span>
+                <span>Tầng 2: 12 giường (2 dãy cửa sổ Trái &amp; Phải)</span>
               </span>
             </div>
           </div>
 
         </div>
 
-        <!-- Cột Phải (4/12 hoặc 5/12): THÔNG TIN CHUYẾN XE & TẠM TÍNH (STICKY) -->
-        <div class="lg:col-span-5 xl:col-span-4 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-6 lg:sticky lg:top-24 self-start">
-          
-          <!-- Header Thông Tin Chuyến Đi -->
-          <div class="pb-4 border-b border-slate-100">
-            <div class="text-[11px] font-black text-red-600 uppercase tracking-wider flex items-center gap-1.5">
-              <span>🚌</span>
-              <span>CHUYẾN XE NHAXEKIENTRUC TERMINAL</span>
-            </div>
-            <h2 class="text-xl sm:text-2xl font-black text-slate-900 mt-1">
-              {{ trip.route?.name || trip.route_name || (trip.origin && trip.destination ? `Tuyến ${trip.origin} ➔ ${trip.destination}` : 'Chuyến xe nhaxekientruc') }}
-            </h2>
-            <div class="text-xs text-slate-500 mt-2 space-y-1.5">
-              <div class="flex items-center gap-1.5 font-medium">
-                <span>🕒</span>
-                <span>Xuất bến: <b class="text-slate-900 font-mono">{{ trip.departure_time }}</b> ngày <b class="text-slate-900">{{ trip.departure_date }}</b></span>
+        <!-- Cột Phải (Thon gọn, xích sát sơ đồ ghế & Trượt theo khi lướt xuống) -->
+        <aside class="lg:sticky lg:top-[116px] self-start w-full max-w-[356px] mx-auto lg:mx-0">
+          <div class="bg-white rounded-[28px] p-5 sm:p-6 border border-slate-200/90 shadow-[0_14px_38px_-12px_rgba(15,23,42,0.1)] space-y-4 relative overflow-x-clip">
+            
+            <!-- Header Thông Tin Chuyến Đi (Sạch sẽ, không dải đỏ trên đầu) -->
+            <div class="space-y-2">
+              <div class="text-[10.5px] font-black text-red-600 uppercase tracking-wider flex items-center gap-1.5">
+                <span>🚌</span>
+                <span>CHUYẾN XE NHAXEKIENTRUC TERMINAL</span>
               </div>
-              <div class="flex items-center gap-2 flex-wrap text-slate-500">
-                <span>Biển số: <b class="text-slate-800 font-mono">{{ trip.license_plate || trip.bus?.license_plate || '43B-012.34' }}</b></span>
-                <span>•</span>
-                <span>Bác tài: <b class="text-slate-800">{{ trip.driver?.name || 'Nguyễn Văn Hùng' }}</b></span>
+              <h2 class="text-lg sm:text-[19px] font-black text-slate-900 leading-snug flex items-center flex-wrap gap-1.5">
+                <template v-if="trip.origin && trip.destination">
+                  <span>{{ String(trip.origin).replace(/Thừa Thiên\s*[-–—]\s*Huế/gi, 'Thừa Thiên Huế') }}</span>
+                  <span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md bg-rose-50 text-red-600 text-xs font-black">⇄</span>
+                  <span>{{ String(trip.destination).replace(/Thừa Thiên\s*[-–—]\s*Huế/gi, 'Thừa Thiên Huế') }}</span>
+                </template>
+                <span v-else>{{ String(trip.route?.name || trip.route_name || 'Chuyến xe nhaxekientruc').replace(/Thừa Thiên\s*[-–—]\s*Huế/gi, 'Thừa Thiên Huế') }}</span>
+              </h2>
+              <div class="text-xs text-slate-500 space-y-1.5 pt-0.5">
+                <div class="flex items-center gap-1.5 font-medium">
+                  <span>🕒</span>
+                  <span>Xuất bến: <b class="text-slate-900 font-mono">{{ trip.departure_time }}</b> ngày <b class="text-slate-900">{{ trip.departure_date }}</b></span>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap text-slate-500">
+                  <span>🎫</span>
+                  <span>Biển số: <b class="text-slate-800 font-mono">{{ trip.license_plate || trip.bus?.license_plate || '43B-012.34' }}</b></span>
+                  <span>•</span>
+                  <span>Bác tài: <b class="text-slate-800">{{ trip.driver?.name || 'Bác tài nhaxekientruc' }}</b></span>
+                </div>
               </div>
-            </div>
-          </div>
-
-          <!-- Khung Ghế Đã Chọn & Tạm Tính -->
-          <div class="p-4.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3.5">
-            <div class="flex justify-between items-center text-xs">
-              <span class="font-bold text-slate-600">Ghế đang chọn:</span>
-              <span class="font-black text-sm" :class="selectedSeats.length > 0 ? 'text-red-600' : 'text-slate-400'">
-                {{ selectedSeats.length > 0 ? `${selectedSeats.length} chỗ` : 'Chưa chọn ghế' }}
-              </span>
             </div>
 
-            <!-- Chips Chi Tiết Từng Ghế (Có nút X để hủy nhanh) -->
-            <div v-if="selectedSeats.length > 0" class="flex flex-wrap gap-2 pt-1">
-              <div 
-                v-for="s in selectedSeats" 
-                :key="'badge-' + s.seat_number"
-                class="px-3 py-1.5 rounded-xl bg-white border border-red-200 text-xs font-bold text-slate-800 shadow-2xs flex items-center gap-2"
-              >
-                <span class="text-red-600 font-black text-sm">{{ s.seat_number }}</span>
-                <span class="text-[10px] px-1.5 py-0.5 rounded-md" :class="s.is_window ? 'bg-amber-100 text-amber-900 font-bold' : 'bg-slate-100 text-slate-600'">
-                  {{ s.is_window ? '🪟 Cửa sổ' : '🚶 Dãy giữa' }}
-                </span>
-                <span class="text-[11px] text-slate-600 font-mono font-bold">{{ formatPrice(s.price || trip.base_price) }}đ</span>
+            <!-- Đường rãnh cắt cuống vé -->
+            <div class="relative -mx-5 sm:-mx-6 py-0.5 flex items-center">
+              <span class="w-4 h-4 -ml-2 rounded-full bg-[#F8FAFC] border border-slate-200/90 shrink-0"></span>
+              <div class="flex-1 border-t border-dashed border-slate-200 mx-1.5"></div>
+              <span class="w-4 h-4 -mr-2 rounded-full bg-[#F8FAFC] border border-slate-200/90 shrink-0"></span>
+            </div>
+
+            <!-- Khung Ghế Đã Chọn & Tạm Tính -->
+            <div class="space-y-3">
+              <div class="flex justify-between items-center text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-slate-600">Ghế đang chọn:</span>
+                  <span
+                    class="px-2.5 py-0.5 rounded-full font-black text-[11px]"
+                    :class="selectedSeats.length > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70' : 'bg-slate-100 text-slate-400'"
+                  >
+                    {{ selectedSeats.length > 0 ? `${selectedSeats.length} chỗ` : 'Chưa chọn' }}
+                  </span>
+                </div>
                 <button
+                  v-if="selectedSeats.length > 0"
                   type="button"
-                  @click.stop="toggleSeat(s)"
-                  class="w-4 h-4 rounded-full bg-slate-100 hover:bg-red-100 hover:text-red-600 text-slate-400 flex items-center justify-center text-xs font-bold transition cursor-pointer"
-                  title="Bỏ chọn ghế này"
-                >✕</button>
+                  @click="selectedSeats = []"
+                  class="text-[11px] font-bold text-slate-400 hover:text-red-600 transition cursor-pointer"
+                >
+                  Xóa hết
+                </button>
               </div>
-            </div>
-            <div v-else class="text-xs text-slate-400 italic py-1 leading-relaxed">
-              👉 Bấm vào sơ đồ xe bên trái để chọn vị trí ghế bạn muốn ngồi (tối đa 5 chỗ/lần đặt).
+
+              <!-- Danh sách ghế dạng hàng ngang gọn đẹp (không cắt cuộn để dáng thẻ thon dài tự nhiên) -->
+              <div v-if="selectedSeats.length > 0" class="space-y-2">
+                <div 
+                  v-for="s in selectedSeats" 
+                  :key="'badge-' + s.seat_number"
+                  class="px-3 py-2.5 rounded-2xl bg-slate-50/75 border border-slate-200/80 text-xs font-bold text-slate-800 flex items-center justify-between gap-2"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span
+                      class="px-2 py-0.5 rounded-lg font-mono font-black text-xs shrink-0 border"
+                      :class="String(s.seat_number).startsWith('B') ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
+                    >
+                      {{ s.seat_number }}
+                    </span>
+                    <span
+                      class="text-[10px] px-2 py-0.5 rounded-md font-bold shrink-0"
+                      :class="s.is_window ? 'bg-amber-100 text-amber-900' : 'bg-slate-200/70 text-slate-600'"
+                    >
+                      {{ s.is_window ? 'Cửa sổ' : 'Dãy giữa' }}
+                    </span>
+                    <span class="text-[11px] text-slate-400 font-medium truncate">
+                      {{ String(s.seat_number).startsWith('B') ? 'Tầng 2' : 'Tầng 1' }}
+                    </span>
+                  </div>
+
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-xs text-slate-800 font-mono font-black">{{ formatPrice(s.price || trip.base_price) }}đ</span>
+                    <button
+                      type="button"
+                      @click.stop="toggleSeat(s)"
+                      class="w-5 h-5 rounded-full bg-slate-200/70 hover:bg-red-100 hover:text-red-600 text-slate-500 flex items-center justify-center text-[11px] font-bold transition cursor-pointer"
+                      title="Bỏ chọn ghế này"
+                    >×</button>
+                  </div>
+                </div>
+              </div>
+              <div v-else class="text-xs text-slate-400 italic py-3.5 px-3.5 leading-relaxed bg-slate-50/70 rounded-2xl border border-dashed border-slate-200">
+                👉 Bấm vào sơ đồ xe bên trái để chọn vị trí giường (tối đa 5 chỗ/lần đặt).
+              </div>
             </div>
 
             <!-- Tạm Tính -->
-            <div class="flex justify-between items-center text-xs pt-3 border-t border-slate-200">
-              <span class="font-bold text-slate-700">Tạm tính tiền vé:</span>
-              <span class="font-black text-xl text-red-600 font-mono">{{ formatPrice(totalSeatPrice) }}đ</span>
+            <div class="flex justify-between items-center text-xs pt-3.5 border-t border-dashed border-slate-200">
+              <span class="font-bold text-slate-600">Tạm tính tiền vé:</span>
+              <span class="font-black text-2xl text-red-600 font-mono tracking-tight">{{ formatPrice(totalSeatPrice) }}đ</span>
             </div>
-          </div>
 
-          <!-- Nút Bước Tiếp Theo -->
-          <div>
-            <button
-              @click="goToStep2"
-              :disabled="selectedSeats.length === 0"
-              class="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-700 hover:to-rose-700 disabled:from-slate-200 disabled:to-slate-200 text-white disabled:text-slate-400 font-black text-sm shadow-lg shadow-red-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed active:scale-[0.99]"
-            >
-              <span>Tiếp Tục: Chọn Điểm Đón & Trả</span>
-              <span class="text-base">➔</span>
-            </button>
-            <p v-if="selectedSeats.length === 0" class="text-center text-[11px] text-slate-400 mt-2">
-              Vui lòng chọn ít nhất 1 chỗ ngồi để tiếp tục
-            </p>
-          </div>
-
-          <!-- Cam Kết Dịch Vụ Nhà Xe -->
-          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-2">
-            <div class="font-bold text-slate-800 flex items-center gap-1.5">
-              <span>🛡️</span>
-              <span>Cam kết dịch vụ nhaxekientruc:</span>
+            <!-- Nút Bước Tiếp Theo -->
+            <div>
+              <button
+                @click="goToStep2"
+                :disabled="selectedSeats.length === 0"
+                class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-700 hover:to-rose-700 disabled:from-slate-200 disabled:to-slate-200 text-white disabled:text-slate-400 font-black text-sm shadow-lg shadow-red-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed active:scale-[0.99]"
+              >
+                <span>Tiếp Tục: Chọn Điểm Đón &amp; Trả</span>
+                <span class="text-base">➔</span>
+              </button>
+              <p v-if="selectedSeats.length === 0" class="text-center text-[11px] text-slate-400 mt-2">
+                Vui lòng chọn ít nhất 1 chỗ ngồi để tiếp tục
+              </p>
             </div>
-            <ul class="space-y-1.5 text-[11px] text-slate-600 pl-1">
-              <li class="flex items-center gap-2">
-                <span class="text-emerald-600 font-bold">✓</span>
-                <span>Giữ đúng 100% số ghế đã chọn, không nhồi nhét</span>
-              </li>
-              <li class="flex items-center gap-2">
-                <span class="text-emerald-600 font-bold">✓</span>
-                <span>Hỗ trợ chọn điểm đón & trả tận nơi dọc lộ trình</span>
-              </li>
-              <li class="flex items-center gap-2">
-                <span class="text-emerald-600 font-bold">✓</span>
-                <span>Miễn phí khăn lạnh, nước suối & wifi 5G tốc độ cao</span>
-              </li>
-            </ul>
-          </div>
 
-        </div>
+            <!-- Cam Kết Dịch Vụ Nhà Xe -->
+            <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 text-xs text-slate-600 space-y-2.5">
+              <div class="font-bold text-slate-800 flex items-center gap-1.5">
+                <span>🛡️</span>
+                <span>Cam kết dịch vụ nhaxekientruc:</span>
+              </div>
+              <ul class="space-y-2 text-[11px] text-slate-600 pl-0.5 leading-relaxed">
+                <li class="flex items-start gap-2">
+                  <span class="text-emerald-600 font-bold">✓</span>
+                  <span>Giữ đúng 100% số ghế đã chọn, không nhồi nhét</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <span class="text-emerald-600 font-bold">✓</span>
+                  <span>Hỗ trợ chọn trạm đón &amp; trạm trả chuẩn xác dọc lộ trình</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <span class="text-emerald-600 font-bold">✓</span>
+                  <span>Miễn phí khăn lạnh, nước suối &amp; wifi 5G tốc độ cao</span>
+                </li>
+              </ul>
+            </div>
+
+          </div>
+        </aside>
 
       </div>
 
       <!-- ==================== BƯỚC 2: CHỌN ĐIỂM ĐÓN & ĐIỂM TRẢ ==================== -->
-      <div v-else-if="step === 2" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-8 max-w-4xl mx-auto">
-        <div>
-          <h2 class="text-xl font-black text-slate-900">Chọn Điểm Đón & Điểm Trả Trên Tuyến</h2>
-          <p class="text-xs text-slate-500 mt-1">Danh sách trạm dừng chính xác theo lộ trình thực tế của chuyến xe</p>
+      <div v-else-if="step === 2" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-6 max-w-4xl mx-auto">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-black text-slate-900">Chọn Điểm Đón &amp; Điểm Trả Trên Tuyến</h2>
+            <p class="text-xs text-slate-500 mt-1">Chọn chính xác điểm lên xe và xuống xe theo lộ trình thực tế</p>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-black self-start sm:self-auto">
+            Bước 2 / 3 • Lộ trình đón trả
+          </span>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <!-- Pickup Station Selection -->
-          <div class="space-y-3">
-            <h3 class="text-sm font-black text-slate-900 flex items-center gap-2">
-              <span class="w-6 h-6 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-xs font-bold">1</span>
-              Điểm Đón Khách (Điểm đi)
+        <!-- Sa bàn Hành Trình Trực Quan Chạy Ngang (Nối Điểm Đón ➔ Điểm Trả) -->
+        <div class="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-rose-50/85 via-white to-emerald-50/85 border border-slate-200/90 shadow-xs space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              <span class="w-9 h-9 rounded-2xl bg-red-600 text-white font-black flex items-center justify-center shrink-0 shadow-sm ring-4 ring-rose-100">📍</span>
+              <div class="min-w-0">
+                <span class="text-[10px] font-black uppercase text-red-600 tracking-wide block">Điểm đón • {{ selectedPickup?.time || '--:--' }}</span>
+                <strong class="text-slate-900 font-black truncate block text-sm">{{ selectedPickup?.name || 'Chưa chọn điểm đón' }}</strong>
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-[140px] max-w-[260px] flex flex-col items-center">
+              <span class="text-[10px] font-black text-slate-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shadow-2xs mb-1">
+                Lộ trình đưa đón đã chọn
+              </span>
+              <div class="w-full h-6 rounded-full bg-slate-100/90 border border-slate-200/90 px-2 flex items-center relative overflow-hidden">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-rose-200 shrink-0 z-10"></span>
+                <div class="flex-1 mx-1.5 h-[2px] step2-road-flow"></div>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 ring-2 ring-emerald-200 shrink-0 z-10"></span>
+                <div class="step2-bus-glide absolute top-1/2 -translate-y-1/2 pointer-events-none z-20 flex items-center">
+                  <svg class="w-8 h-4 drop-shadow-xs" viewBox="0 0 46 22" fill="none">
+                    <rect x="2" y="3" width="35" height="13" rx="3.5" fill="#DC2626"/>
+                    <rect x="2" y="11.5" width="35" height="2.8" fill="#991B1B"/>
+                    <rect x="5" y="5.5" width="7" height="4.5" rx="1" fill="#E0F2FE"/>
+                    <rect x="13.5" y="5.5" width="7" height="4.5" rx="1" fill="#E0F2FE"/>
+                    <rect x="22" y="5.5" width="7" height="4.5" rx="1" fill="#E0F2FE"/>
+                    <path d="M31 5.5H35C35.8 5.5 36.2 6.2 36.2 7.5V10H31V5.5Z" fill="#BAE6FD"/>
+                    <ellipse cx="41.5" cy="11.5" rx="4.5" ry="2.6" fill="#FDE047" opacity="0.8"/>
+                    <circle cx="10.5" cy="16.5" r="2.8" fill="#1E293B" stroke="#FFFFFF" stroke-width="1"/>
+                    <circle cx="29" cy="16.5" r="2.8" fill="#1E293B" stroke="#FFFFFF" stroke-width="1"/>
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2.5 min-w-0 flex-1 sm:justify-end sm:text-right">
+              <div class="min-w-0 order-2 sm:order-1">
+                <span class="text-[10px] font-black uppercase text-emerald-700 tracking-wide block">Điểm trả • {{ selectedDropoff?.time || '--:--' }}</span>
+                <strong class="text-slate-900 font-black truncate block text-sm">{{ selectedDropoff?.name || 'Chưa chọn điểm trả' }}</strong>
+              </div>
+              <span class="w-9 h-9 rounded-2xl bg-emerald-600 text-white font-black flex items-center justify-center shrink-0 shadow-sm ring-4 ring-emerald-100 order-1 sm:order-2">🏁</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+          <!-- Pickup Station Selection (Connected Vertical Route Line) -->
+          <div class="space-y-3 p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80">
+            <h3 class="text-sm font-black text-slate-900 flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70">
+              <span class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center text-xs font-black">1</span>
+                <span>Điểm Đón Khách (Điểm đi)</span>
+              </span>
+              <span class="text-[10px] font-bold text-slate-500">{{ pickupStops.length }} điểm</span>
             </h3>
-            <div class="space-y-2">
+            <div class="relative pl-4 space-y-2.5 before:content-[''] before:absolute before:left-[7px] before:top-4 before:bottom-4 before:w-[2px] before:border-l-2 before:border-dashed before:border-rose-300">
               <label 
                 v-for="st in pickupStops" 
                 :key="'pickup-' + (st.unique_key || st.id || st.name)"
-                class="p-3.5 rounded-2xl border flex items-start space-x-3 cursor-pointer transition select-none"
-                :class="((selectedPickup?.unique_key && selectedPickup.unique_key === st.unique_key) || selectedPickup?.name === st.name) ? 'bg-red-50/70 border-red-500 ring-2 ring-red-500/20 shadow-xs' : 'border-slate-200 hover:bg-slate-50'">
-                <input type="radio" name="pickup" :value="st" v-model="selectedPickup" class="w-4 h-4 text-red-600 accent-red-600 mt-0.5" />
-                <div class="text-xs">
-                  <div class="font-bold text-slate-800">{{ st.time }} - {{ st.name }}</div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">{{ st.address }}</div>
+                class="relative p-3.5 rounded-2xl border flex items-center gap-3 cursor-pointer transition-all duration-200 select-none group hover:translate-x-1"
+                :class="((selectedPickup?.unique_key && selectedPickup.unique_key === st.unique_key) || selectedPickup?.name === st.name) ? 'bg-white border-red-500 ring-2 ring-red-500/20 shadow-md translate-x-1' : 'bg-white/85 border-slate-200 hover:border-red-300 hover:bg-white'">
+                <span
+                  class="absolute -left-[15px] w-3 h-3 rounded-full border-2 border-white shadow-xs transition-transform"
+                  :class="((selectedPickup?.unique_key && selectedPickup.unique_key === st.unique_key) || selectedPickup?.name === st.name) ? 'bg-red-600 scale-125 ring-4 ring-rose-200' : 'bg-rose-300'"
+                ></span>
+                <input type="radio" name="pickup" :value="st" v-model="selectedPickup" class="w-4 h-4 text-red-600 accent-red-600 shrink-0" />
+                <span
+                  class="px-2.5 py-1 rounded-xl font-mono font-black text-xs shrink-0 border transition-colors"
+                  :class="((selectedPickup?.unique_key && selectedPickup.unique_key === st.unique_key) || selectedPickup?.name === st.name) ? 'bg-red-600 text-white border-red-600' : 'bg-rose-50 text-rose-700 border-rose-200'"
+                >
+                  {{ st.time }}
+                </span>
+                <div class="text-xs min-w-0 flex-1">
+                  <div class="font-black text-slate-900 group-hover:text-red-600 transition-colors">{{ st.name }}</div>
+                  <div class="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{{ st.address }}</div>
                 </div>
+                <span
+                  v-if="((selectedPickup?.unique_key && selectedPickup.unique_key === st.unique_key) || selectedPickup?.name === st.name)"
+                  class="w-6 h-6 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-xs font-black shrink-0 animate-bounce"
+                >✓</span>
               </label>
             </div>
           </div>
 
-          <!-- Dropoff Station Selection -->
-          <div class="space-y-3">
-            <h3 class="text-sm font-black text-slate-900 flex items-center gap-2">
-              <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold">2</span>
-              Điểm Trả Khách (Điểm đến)
+          <!-- Dropoff Station Selection (Connected Vertical Route Line) -->
+          <div class="space-y-3 p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80">
+            <h3 class="text-sm font-black text-slate-900 flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70">
+              <span class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-black">2</span>
+                <span>Điểm Trả Khách (Điểm đến)</span>
+              </span>
+              <span class="text-[10px] font-bold text-slate-500">{{ dropoffStops.length }} điểm</span>
             </h3>
-            <div class="space-y-2">
+            <div class="relative pl-4 space-y-2.5 before:content-[''] before:absolute before:left-[7px] before:top-4 before:bottom-4 before:w-[2px] before:border-l-2 before:border-dashed before:border-emerald-300">
               <label 
                 v-for="st in dropoffStops" 
                 :key="'dropoff-' + (st.unique_key || st.id || st.name)"
-                class="p-3.5 rounded-2xl border flex items-start space-x-3 cursor-pointer transition select-none"
-                :class="((selectedDropoff?.unique_key && selectedDropoff.unique_key === st.unique_key) || selectedDropoff?.name === st.name) ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20 shadow-xs' : 'border-slate-200 hover:bg-slate-50'">
-                <input type="radio" name="dropoff" :value="st" v-model="selectedDropoff" class="w-4 h-4 text-emerald-600 accent-emerald-600 mt-0.5" />
-                <div class="text-xs">
-                  <div class="font-bold text-slate-800">{{ st.time }} - {{ st.name }}</div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">{{ st.address }}</div>
+                class="relative p-3.5 rounded-2xl border flex items-center gap-3 cursor-pointer transition-all duration-200 select-none group hover:translate-x-1"
+                :class="((selectedDropoff?.unique_key && selectedDropoff.unique_key === st.unique_key) || selectedDropoff?.name === st.name) ? 'bg-white border-emerald-500 ring-2 ring-emerald-500/20 shadow-md translate-x-1' : 'bg-white/85 border-slate-200 hover:border-emerald-300 hover:bg-white'">
+                <span
+                  class="absolute -left-[15px] w-3 h-3 rounded-full border-2 border-white shadow-xs transition-transform"
+                  :class="((selectedDropoff?.unique_key && selectedDropoff.unique_key === st.unique_key) || selectedDropoff?.name === st.name) ? 'bg-emerald-600 scale-125 ring-4 ring-emerald-200' : 'bg-emerald-300'"
+                ></span>
+                <input type="radio" name="dropoff" :value="st" v-model="selectedDropoff" class="w-4 h-4 text-emerald-600 accent-emerald-600 shrink-0" />
+                <span
+                  class="px-2.5 py-1 rounded-xl font-mono font-black text-xs shrink-0 border transition-colors"
+                  :class="((selectedDropoff?.unique_key && selectedDropoff.unique_key === st.unique_key) || selectedDropoff?.name === st.name) ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
+                >
+                  {{ st.time }}
+                </span>
+                <div class="text-xs min-w-0 flex-1">
+                  <div class="font-black text-slate-900 group-hover:text-emerald-700 transition-colors">{{ st.name }}</div>
+                  <div class="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{{ st.address }}</div>
                 </div>
+                <span
+                  v-if="((selectedDropoff?.unique_key && selectedDropoff.unique_key === st.unique_key) || selectedDropoff?.name === st.name)"
+                  class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-black shrink-0 animate-bounce"
+                >✓</span>
               </label>
             </div>
           </div>
         </div>
 
-        <div class="flex items-center justify-between pt-6 border-t border-slate-100">
-          <button @click="step = 1" class="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition cursor-pointer">
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-5 border-t border-slate-100">
+          <button @click="step = 1" class="px-5 py-3 rounded-2xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition cursor-pointer">
             ← Quay Lại Chọn Ghế
           </button>
           <button
             @click="goToStep3"
             :disabled="!selectedPickup || !selectedDropoff"
-            class="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 disabled:from-slate-200 disabled:to-slate-200 text-white disabled:text-slate-400 font-bold text-sm shadow-lg shadow-red-500/25 transition cursor-pointer"
+            class="btn-glass-shine relative overflow-hidden group/cta inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-700 hover:to-rose-700 disabled:from-slate-200 disabled:to-slate-200 text-white disabled:text-slate-400 font-black text-sm shadow-lg shadow-red-500/25 transition cursor-pointer active:scale-[0.99]"
           >
-            Tiếp Tục: Điền Thông Tin & Thanh Toán →
+            <span>Tiếp Tục: Điền Thông Tin &amp; Thanh Toán</span>
+            <span class="group-hover/cta:translate-x-1 transition-transform">➔</span>
           </button>
         </div>
       </div>
@@ -2257,10 +2407,6 @@ const handleVerifyEmailOtp = async () => {
   }
 };
 
-// 3-Minute Hold Timer
-const timerMinutes = ref(3);
-const timerSeconds = ref(0);
-
 onMounted(() => {
   initSavedVouchers();
 
@@ -2315,15 +2461,6 @@ onMounted(() => {
       }
     }
   }
-
-  const interval = setInterval(() => {
-    if (timerSeconds.value > 0) {
-      timerSeconds.value--;
-    } else if (timerMinutes.value > 0) {
-      timerMinutes.value--;
-      timerSeconds.value = 59;
-    }
-  }, 1000);
 });
 
 const isSeatSelected = (seatNum) => {
@@ -2804,3 +2941,53 @@ const formatDateTime = (val) => {
 
 const formatPrice = (val) => new Intl.NumberFormat('vi-VN').format(val || 0);
 </script>
+
+<style scoped>
+.seat-booked-hatch {
+  background-color: #f8fafc;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(226, 232, 240, 0.85) 0px,
+    rgba(226, 232, 240, 0.85) 6px,
+    #f1f5f9 6px,
+    #f1f5f9 12px
+  );
+}
+
+@keyframes step2RoadDash {
+  0% { background-position: 0 0; }
+  100% { background-position: -24px 0; }
+}
+.step2-road-flow {
+  background-image: repeating-linear-gradient(90deg, #CBD5E1 0px, #CBD5E1 6px, transparent 6px, transparent 12px);
+  background-size: 24px 100%;
+  animation: step2RoadDash 0.9s linear infinite;
+}
+
+@keyframes step2BusMove {
+  0% { left: -34px; opacity: 0.25; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: 102%; opacity: 0.25; }
+}
+.step2-bus-glide {
+  animation: step2BusMove 4.2s ease-in-out infinite;
+}
+
+.btn-glass-shine::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: skewX(-20deg);
+  animation: btnShineSweep 3.5s infinite;
+}
+@keyframes btnShineSweep {
+  0% { left: -120%; }
+  25% { left: 180%; }
+  100% { left: 180%; }
+}
+</style>
