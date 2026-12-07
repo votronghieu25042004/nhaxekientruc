@@ -521,12 +521,14 @@ const filteredConductors = computed(() => {
 // Lưu ý đặc biệt của hành khách (Đồng bộ Bác tài, Lơ xe, Khách, Admin)
 // CHỈ HIỆN KHI CÓ KHÁCH HÀNG ĐỂ LẠI LƯU Ý THỰC TẾ, HIỂN THỊ RÕ TÊN VÀ SỐ GHẾ CỦA KHÁCH!
 const currentTripCustomerNotes = computed(() => {
-    if (props.currentTrip?.customer_notes_list && Array.isArray(props.currentTrip.customer_notes_list) && props.currentTrip.customer_notes_list.length > 0) {
-        return props.currentTrip.customer_notes_list
+    const tripObj = currentTrip.value || props.selectedTrip
+    if (tripObj?.customer_notes_list && Array.isArray(tripObj.customer_notes_list) && tripObj.customer_notes_list.length > 0) {
+        return tripObj.customer_notes_list
     }
     const list = []
-    if (props.passengers && props.passengers.length > 0) {
-        for (const p of props.passengers) {
+    const paxList = props.passengers || tripObj?.bookings || []
+    if (paxList && paxList.length > 0) {
+        for (const p of paxList) {
             const rawNote = (p.notes || '').trim()
             if (
                 rawNote &&
@@ -545,13 +547,13 @@ const currentTripCustomerNotes = computed(() => {
             }
         }
     }
-    if (props.currentTrip?.passenger_notes && props.currentTrip.passenger_notes.trim() !== '') {
+    if (tripObj?.passenger_notes && tripObj.passenger_notes.trim() !== '') {
         list.push({
             type: 'trip',
             customer_name: 'Ban Điều Hành',
             customer_phone: '',
             seat_label: 'Toàn chuyến',
-            note: props.currentTrip.passenger_notes.trim()
+            note: tripObj.passenger_notes.trim()
         })
     }
     return list
@@ -1089,7 +1091,7 @@ const openClosingModal = () => {
         alert('Chuyến xe này đã hoàn tất chốt ca (COMPLETED/CLOSED)!')
         return
     }
-    closingForm.actual_cash_submitted = props.financeSummary?.cash_collected_amount || ''
+    closingForm.actual_cash_submitted = props.financeSummary?.net_cash_to_remit ?? props.financeSummary?.cash_collected_amount ?? ''
     closingForm.notes = ''
     showClosingModal.value = true
 }

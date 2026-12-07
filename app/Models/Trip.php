@@ -67,45 +67,25 @@ class Trip extends Model {
             ->whereNotIn('status', ['BOARDING', 'REST_STOP', 'CANCELLED', 'CLOSED'])
             ->update(['status' => 'BOARDING']);
 
-        // 4. Chuyến trong ngày nhưng còn hơn 45 phút mới chạy => OPEN_FOR_SALE
+        // 4. Chuyến trong ngày nhưng còn hơn 45 phút mới chạy => OPEN_FOR_SALE (không đẩy ngược chuyến đã khởi hành sớm IN_TRANSIT)
         self::where('departure_time', '>', $now->copy()->addMinutes(45))
             ->whereDate('departure_time', $now->toDateString())
-            ->whereIn('status', ['IN_TRANSIT', 'BOARDING'])
+            ->whereIn('status', ['BOARDING'])
             ->update(['status' => 'OPEN_FOR_SALE']);
 
-        // 5. Tự động check-in cho chuyến xe ĐÃ HOÀN THÀNH:
-        // TUYỆT ĐỐI KHÔNG GHI ĐÈ các vé đã bị NO_SHOW hoặc CANCELLED hoặc REFUNDED!
+        // 5. Đồng bộ check-in cho chuyến xe ĐÃ HOÀN THÀNH:
+        // CHỈ cập nhật vé ĐÃ THANH TOÁN ĐỦ (PAID), tuyệt đối không tự ép vé UNPAID/PARTIAL thành PAID hay ghi đè NO_SHOW/CANCELLED/REFUNDED!
         \App\Models\Booking::whereHas('trip', function($q) {
             $q->whereIn('status', ['COMPLETED', 'CLOSED']);
         })
-        ->whereNotIn('payment_status', ['REFUNDED', 'CANCELLED'])
+        ->where('payment_status', 'PAID')
         ->whereNotIn('checkin_status', ['NO_SHOW', 'CANCELLED', 'CHECKED_IN'])
         ->update([
             'checkin_status' => 'CHECKED_IN',
             'checkin_method' => 'QR_AUTO',
-            'payment_status' => 'PAID',
         ]);
 
-        // 6. Tự động check-in cho chuyến xe ĐANG CHẠY (IN_TRANSIT):
-        // Chỉ tự động check-in cho những vé ĐÃ THANH TOÁN ĐỦ 100% (payment_status = PAID) và đang PENDING.
-        // TUYỆT ĐỐI KHÔNG tự động check-in vé cọc DEPOSIT hoặc chưa thanh toán (để Lơ xe thu đủ tiền mặt khi lên xe).
-        $inTransitTrips = self::where('status', 'IN_TRANSIT')->get();
-        foreach ($inTransitTrips as $itTrip) {
-            $itBookings = $itTrip->bookings()
-                ->where('payment_status', 'PAID')
-                ->whereNotIn('checkin_status', ['CHECKED_IN', 'NO_SHOW', 'CANCELLED'])
-                ->get();
-            $total = $itBookings->count();
-            if ($total > 0) {
-                $boardCount = max(1, $total - 2);
-                foreach ($itBookings->take($boardCount) as $bk) {
-                    $bk->checkin_status = 'CHECKED_IN';
-                    $bk->checkin_method = 'QR_AUTO';
-                    $bk->checked_in_at = $itTrip->departure_time;
-                    $bk->save();
-                }
-            }
-        }
+        // 6. Không tự bịa check-in cho chuyến đang chạy (IN_TRANSIT) — giữ dữ liệu quét QR / lơ xe trung thực 100%
 
         // 7. Tự động cộng điểm thưởng cho các chuyến xe đã hoàn thành & đã thanh toán
         self::awardLoyaltyPointsForCompletedTrips();
@@ -147,8 +127,10 @@ class Trip extends Model {
             }
 
             if ($user) {
-                // Tổng chi tiêu thực tế của khách hàng
-                $totalSpent = (float)$user->bookings()->where('payment_status', '!=', 'REFUNDED')->sum('total_amount');
+                // Tổng chi tiêu thực tế của khách hàng (chỉ tính vé đã thanh toán/đặt cọc, loại UNPAID/CANCELLED/REFUNDED)
+                $totalSpent = (float) $user->bookings()
+                    ->whereIn('payment_status', ['PAID', 'DEPOSIT_PAID', 'PARTIAL', 'PARTIALLY_PAID'])
+                    ->sum('paid_amount');
                 $maxPoints = (int)($totalSpent / 1000);
 
                 // Điểm tích lũy chỉ có thể bằng hoặc ít hơn tổng chi tiêu (points <= total_spent / 1000)

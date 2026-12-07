@@ -32,10 +32,10 @@ class HandleInertiaRequests extends Middleware
                     'student_days_remaining' => $user->student_days_remaining,
                     'student_days_total' => $user->student_days_total,
                     'student_registered_at' => $user->student_registered_at ? $user->student_registered_at->format('d/m/Y') : ($user->created_at ? $user->created_at->format('d/m/Y') : null),
-                    'student_first_trip_used' => (bool)($user->student_first_trip_used || \App\Models\Booking::where('user_id', $user->id)
+                    'student_first_trip_used' => (bool)($user->student_first_trip_used || ($user->is_student && \App\Models\Booking::where('user_id', $user->id)
                         ->whereIn('voucher_code', ['SINHVIEN100', 'SINHVIEN0DONG', 'SV0DONG', 'TET0DONG', 'VE0DONG'])
                         ->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED'])
-                        ->exists()),
+                        ->exists())),
                     'membership_plan' => $user->membership_plan ?: 'STANDARD',
                     'membership_discount_percent' => ($user->membership_plan && $user->membership_plan !== 'CANCELLED') ? (int)$user->membership_discount_percent : 0,
                     'membership_registered_at' => $user->student_registered_at ? $user->student_registered_at->format('d/m/Y') : ($user->created_at ? $user->created_at->format('d/m/Y') : now()->format('d/m/Y')),
@@ -48,6 +48,7 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
                 'otp_notice' => fn () => $request->session()->get('otp_notice'),
+                'pos_booking_code' => fn () => $request->session()->get('pos_booking_code'),
             ],
             'appName' => config('app.name', 'nhaxekientruc'),
         ]);

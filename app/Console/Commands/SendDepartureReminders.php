@@ -29,13 +29,15 @@ class SendDepartureReminders extends Command
         $this->info("Đang quét các chuyến xe khởi hành từ {$windowStart->format('H:i')} đến {$windowEnd->format('H:i')}...");
 
         $trips = Trip::with(['bookings.bookingSeats', 'bookings.user', 'bookings.pickupStop', 'route', 'bus', 'driver'])
-            ->whereIn('status', ['SCHEDULED', 'RUNNING', 'READY'])
+            ->whereIn('status', ['SCHEDULED', 'OPEN_FOR_SALE', 'BOARDING', 'DRIVER_CONFIRMED', 'RUNNING', 'READY'])
             ->whereBetween('departure_time', [$windowStart, $windowEnd])
             ->get();
 
         $totalSent = 0;
         foreach ($trips as $trip) {
-            $validBookings = $trip->bookings->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED']);
+            $validBookings = $trip->bookings
+                ->whereIn('payment_status', ['PAID', 'DEPOSIT_PAID', 'PARTIAL', 'PARTIALLY_PAID'])
+                ->whereNotIn('checkin_status', ['CANCELLED', 'NO_SHOW', 'CHECKED_IN']);
             $plate = $trip->bus ? ($trip->bus->license_plate ?? '43B-012.34') : '43B-012.34';
             $busType = $trip->bus ? ($trip->bus->bus_type ?? 'Xe Giường Nằm VIP') : 'Xe Giường Nằm VIP';
             $driverName = $trip->driver ? $trip->driver->name : 'Bác tài nhaxekientruc';
@@ -55,12 +57,14 @@ class SendDepartureReminders extends Command
                     $totalSent++;
                 }
 
-                // AI tự động kích hoạt cuộc gọi thoại viễn thông & tin nhắn nhắc nhở chuyến đi
-                try {
-                    \App\Services\AiCallService::makeReminderCallAuto($b);
-                    Log::info("📞 [AUTO-CALL 45P] Đã kích hoạt cuộc gọi AI nhắc nhở tới khách {$b->customer_name} ({$b->customer_phone})");
-                } catch (\Throwable $ce) {
-                    Log::warning("⚠️ [AUTO-CALL-ERR] Lỗi kích hoạt cuộc gọi tự động vé #{$b->booking_code}: " . $ce->getMessage());
+                // AI tự động kích hoạt cuộc gọi thoại viễn thông nhắc nhở (chỉ gọi 1 lần duy nhất, tránh spam khi email lỗi)
+                if (empty($b->ai_call_at)) {
+                    try {
+                        \App\Services\AiCallService::makeReminderCallAuto($b);
+                        Log::info("📞 [AUTO-CALL 45P] Đã kích hoạt cuộc gọi AI nhắc nhở tới khách {$b->customer_name} ({$b->customer_phone})");
+                    } catch (\Throwable $ce) {
+                        Log::warning("⚠️ [AUTO-CALL-ERR] Lỗi kích hoạt cuộc gọi tự động vé #{$b->booking_code}: " . $ce->getMessage());
+                    }
                 }
             }
         }

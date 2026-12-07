@@ -1460,7 +1460,7 @@ const formatCurrency = (val) => new Intl.NumberFormat('vi-VN', { style: 'currenc
                             <select v-model="bulkPriceForm.type" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800">
                                 <option value="add_percent">Tăng theo % (Ví dụ: +30%)</option>
                                 <option value="sub_percent">Giảm theo % (Ví dụ: -10%)</option>
-                                <option value="set_fixed">Đặt giá cố định (VNĐ)</option>
+                                <option value="fixed_price">Đặt giá cố định (VNĐ)</option>
                             </select>
                         </div>
                         <div>

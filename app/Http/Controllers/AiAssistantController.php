@@ -1414,8 +1414,11 @@ class AiAssistantController extends Controller
             ]);
         }
 
-        // Lưu tin nhắn user (nếu không rỗng) trước khi AI xử lý
-        if ($conv && $message !== '') {
+        // Lưu tin nhắn user (không lưu nguyên văn khi đang nhập mật khẩu trong luồng auth chat)
+        $authFlowStepNow = (string) ($request->input('booking_state.auth_flow.step') ?? '');
+        $isSensitiveAuthMsg = ($authFlowStepNow === 'AUTH_WAIT_PASSWORD')
+            || (bool) preg_match('/(?:mật khẩu|mk|password|pass)\s*(?:là|:|=)?\s*\S{4,}/iu', $message);
+        if ($conv && $message !== '' && !$isSensitiveAuthMsg) {
             \App\Models\SupportMessage::create([
                 'conversation_id' => $conv->id,
                 'sender_role' => 'user',
@@ -3888,9 +3891,15 @@ class AiAssistantController extends Controller
             }
 
             if ($inlinePw !== null) {
-                $validList = ['1', 'password123', '123456', '25042004', 'admin', 'driver123', 'phuxe123', 'customer123'];
-                if (Hash::check($inlinePw, $existingUser->password) || in_array($inlinePw, $validList, true)) {
+                $isAdminAcc = strtolower((string) ($existingUser->role ?? '')) === 'admin';
+                $pwMatched = $isAdminAcc
+                    ? Hash::check($inlinePw, (string) $existingUser->password)
+                    : Hash::check($inlinePw, (string) $existingUser->password);
+                if ($pwMatched) {
                     Auth::login($existingUser, true);
+                    if ($request->hasSession()) {
+                        $request->session()->regenerate();
+                    }
                     return $this->buildAuthCompletedWelcomeAndSeatAdvice($existingUser, $pendingBooking, 'login', $memory, $history);
                 }
             }
@@ -3933,8 +3942,7 @@ class AiAssistantController extends Controller
                     ->orWhere('email', $idCur . '@nhaxekientruc.vn')
                     ->first();
 
-            $validList = ['1', 'password123', '123456', '25042004', 'admin', 'driver123', 'phuxe123', 'customer123'];
-            $pwOk = $targetUser && (Hash::check($pwInput, $targetUser->password) || in_array($pwInput, $validList, true));
+            $pwOk = $targetUser && Hash::check($pwInput, (string) $targetUser->password);
 
             if (!$pwOk) {
                 return [
@@ -4219,7 +4227,7 @@ class AiAssistantController extends Controller
         }
 
         $tier = strtoupper((string) ($authUser->loyalty_tier ?: 'MEMBER'));
-        $points = (int) ($authUser?->loyalty_points ?? 0);
+        $points = (int) ($authUser?->reward_points ?? 0);
         $emailLower = strtolower(trim((string) ($emailOverride ?: ($authUser?->email ?? ''))));
         $isStudent = ($authUser && !empty($authUser->is_student))
             || str_contains($emailLower, '.edu.vn')
@@ -4564,8 +4572,8 @@ class AiAssistantController extends Controller
     private function computeFareBreakdown(Trip $trip, array $seats, $authUser = null, ?string $voucherCode = null, ?string $emailOverride = null): array
     {
         $trip->loadMissing(['route.stops', 'bus']);
-        $baseF1 = (float) ($trip->floor1_price ?? $trip->base_price ?? $trip->price ?? 150000);
-        $baseF2 = (float) ($trip->floor2_price ?: max(50000, $baseF1 - 10000));
+        $baseF1 = (float) ($trip->floor1_price ?? $trip->base_price ?? $trip->price ?? 180000);
+        $baseF2 = (float) ($trip->floor2_price ?? $baseF1);
 
         $subtotal = 0.0;
         $seatFares = [];
@@ -6014,8 +6022,8 @@ class AiAssistantController extends Controller
         }
 
         $user = Auth::user();
-        if ($booking->user_id && (!$user || (int) $user->id !== (int) $booking->user_id)) {
-            return response()->json(['success' => false, 'message' => 'Bạn không có quyền gửi yêu cầu cho vé này.'], 403);
+        if (!$user || !$booking->userCanAccess($user)) {
+            return response()->json(['success' => false, 'message' => 'Bạn không có quyền gửi yêu cầu cho vé này.'], $user ? 403 : 401);
         }
         if ($booking->payment_status === 'REFUNDED' || $booking->refund_status === 'APPROVED') {
             return response()->json(['success' => false, 'message' => 'Vé này đã được hoàn tiền trước đó.'], 422);
@@ -6096,12 +6104,24 @@ class AiAssistantController extends Controller
     {
         try {
             $rawKey = trim((string) ($request->input('session_key') ?: $request->query('session_key', '')));
-            if ($rawKey === '') {
-                $rawKey = $user ? "user_{$user->id}" : ('guest_' . md5((string) ($request->ip() ?: 'local') . '|' . (string) $request->userAgent()));
+            if ($user) {
+                $ownPrefix = "user_{$user->id}";
+                // Người dùng đã đăng nhập chỉ được mở phiên chat của chính mình (chống IDOR đọc trộm chat người khác)
+                if ($rawKey === '' || (!($rawKey === $ownPrefix || str_starts_with($rawKey, $ownPrefix . '_')))) {
+                    $rawKey = $ownPrefix;
+                }
+            } else {
+                // Khách chưa đăng nhập tuyệt đối không được truy cập session_key dạng user_{id}
+                if ($rawKey === '' || preg_match('/^user_/i', $rawKey)) {
+                    $rawKey = 'guest_' . md5((string) ($request->ip() ?: 'local') . '|' . (string) $request->userAgent());
+                }
             }
             $sessionKey = mb_substr(preg_replace('/[^A-Za-z0-9_\-:]/', '_', $rawKey), 0, 95);
 
             $conv = \App\Models\SupportConversation::where('session_key', $sessionKey)->first();
+            if ($conv && $conv->user_id !== null && (!$user || (int) $conv->user_id !== (int) $user->id)) {
+                return null;
+            }
             if (!$conv) {
                 $conv = \App\Models\SupportConversation::create([
                     'session_key' => $sessionKey,
@@ -6330,8 +6350,8 @@ class AiAssistantController extends Controller
         $pickupOrder = $firstStop?->stop_order ?? 0;
         $dropoffOrder = $lastStop?->stop_order ?? 1;
 
-        $baseF1 = (float) ($trip->floor1_price ?? $trip->base_price ?? $trip->price ?? 150000);
-        $baseF2 = (float) ($trip->floor2_price ?: max(50000, $baseF1 - 10000));
+        $baseF1 = (float) ($trip->floor1_price ?? $trip->base_price ?? $trip->price ?? 180000);
+        $baseF2 = (float) ($trip->floor2_price ?? $baseF1);
 
         if (!in_array($trip->status, ['SCHEDULED', 'OPEN_FOR_SALE', 'READY', 'BOARDING']) || ($trip->departure_time && Carbon::parse($trip->departure_time)->lt(Carbon::now('Asia/Ho_Chi_Minh')))) {
             return [
@@ -6426,11 +6446,17 @@ class AiAssistantController extends Controller
                 'notes' => $cleanCareNote !== '' ? $cleanCareNote : null,
             ]);
 
-            if ($isZeroTotal && $appliedVoucher) {
-                if ($authUser && $appliedVoucher === 'SINHVIEN0DONG') {
+            if ($appliedVoucher) {
+                if ($isZeroTotal && $authUser && $appliedVoucher === 'SINHVIEN0DONG') {
                     $authUser->update(['student_first_trip_used' => true]);
                 }
-                \App\Models\Voucher::where('code', $appliedVoucher)->increment('used_count');
+                $vObj = \App\Models\Voucher::where('code', $appliedVoucher)->first();
+                if ($vObj) {
+                    $vObj->increment('usage_count');
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('vouchers', 'used_count')) {
+                        $vObj->increment('used_count');
+                    }
+                }
             }
 
             $discountPerSeat = count($seats) > 0 ? round($discountAmount / count($seats)) : 0;
@@ -6677,6 +6703,14 @@ class AiAssistantController extends Controller
             ], 404);
         }
 
+        $user = Auth::user();
+        if (!$user || !$booking->userCanAccess($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Bạn không có quyền kiểm tra thanh toán cho vé này.',
+            ], $user ? 403 : 401);
+        }
+
         $statusRes = app(\App\Http\Controllers\TripController::class)->checkPaymentStatus(new Request(), $booking->booking_code);
         $statusData = json_decode($statusRes->getContent(), true) ?: [];
 
@@ -6785,6 +6819,19 @@ class AiAssistantController extends Controller
         $bookingCode = strtoupper(trim((string) $request->input('booking_code', '')));
         if (empty($bookingCode)) {
             return response()->json(['success' => false, 'message' => 'Thiếu mã đặt chỗ cần hủy giữ chỗ.'], 422);
+        }
+
+        $user = Auth::user();
+        if (!$user) {
+            return response()->json(['success' => false, 'message' => 'Vui lòng đăng nhập để hủy giữ chỗ.'], 401);
+        }
+
+        $booking = Booking::where('booking_code', $bookingCode)->first();
+        if (!$booking) {
+            return response()->json(['success' => true, 'message' => 'Đơn giữ chỗ không còn tồn tại hoặc đã giải phóng.']);
+        }
+        if (!$booking->userCanAccess($user)) {
+            return response()->json(['success' => false, 'message' => 'Bạn không có quyền hủy giữ chỗ cho vé này.'], 403);
         }
 
         $rel = $this->releasePendingHoldByCode($bookingCode, 'Khách hủy giữ chỗ / Hết hạn 5 phút chưa thanh toán - Giải phóng ghế');
@@ -7425,11 +7472,23 @@ class AiAssistantController extends Controller
         $cleanCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $booking->booking_code));
         $seatsStr = $booking->bookingSeats->pluck('seat_number')->implode(', ');
         $seatLabel = $seatsStr ? " (ghế **{$seatsStr}**)" : '';
-        $isFullMode = str_contains((string) ($booking->notes ?? ''), 'Full 100%')
-            || ((float) $booking->deposit_amount >= (float) $booking->total_price && (float) $booking->total_price > 0);
-        $payNowAmount = $isFullMode ? (float) $booking->total_price : (float) $booking->deposit_amount;
+        $isFullMode = ($booking->payment_method !== 'DEPOSIT_30')
+            && (
+                str_contains((string) ($booking->notes ?? ''), 'Full 100%')
+                || !empty($booking->voucher_code)
+                || (float) ($booking->discount_amount ?? 0) > 0
+                || in_array((string) $booking->payment_method, ['VIETQR', 'VOUCHER_100', 'ONLINE', 'BANK_TRANSFER'], true)
+            );
+        $totalAmt = (float) ($booking->total_amount ?? 0);
+        $paidAmt = (float) ($booking->paid_amount ?? 0);
+        if ($paidAmt > 0 && $paidAmt < $totalAmt) {
+            $payNowAmount = max(0, $totalAmt - $paidAmt);
+            $modeLabel = 'Phần còn lại 70%';
+        } else {
+            $payNowAmount = $isFullMode ? $totalAmt : (float) round($totalAmt * 0.3);
+            $modeLabel = $isFullMode ? 'Thanh toán Full 100%' : 'Cọc giữ chỗ 30%';
+        }
         $payNowFmt = number_format($payNowAmount, 0, ',', '.') . 'đ';
-        $modeLabel = $isFullMode ? 'Thanh toán Full 100%' : 'Cọc giữ chỗ 30%';
 
         return [
             'reply' => "Dạ em vừa kiểm tra đối soát cổng **MBBank / SePay** cho mã giữ chỗ **{$booking->booking_code}**{$seatLabel}, nhưng hiện hệ thống **chưa nhận được tiền chuyển khoản** ạ. ⏳\n\n"
@@ -8304,7 +8363,7 @@ class AiAssistantController extends Controller
                     'SILVER' => '🥈 Thân Thiết Bạc',
                     default => '⭐ Hội Viên Thân Thiết',
                 };
-                $points = number_format($user->loyalty_points ?? 0);
+                $points = number_format($user->reward_points ?? 0);
 
                 // Tìm vé xe gần nhất của khách
                 $latestBooking = Booking::with('trip.route')
@@ -8618,7 +8677,7 @@ class AiAssistantController extends Controller
             if ($user) {
                 $loyalty = $this->getUserLoyaltyAndEligibleVouchers($user, 200000);
                 $tierStr = $loyalty['tier'] ?? ($user->loyalty_tier ?? 'MEMBER');
-                $pts = (int) ($loyalty['points'] ?? ($user->loyalty_points ?? 0));
+                $pts = (int) ($loyalty['points'] ?? ($user->reward_points ?? 0));
                 $planUpper = strtoupper((string) ($user->membership_plan ?? 'THƯỜNG'));
                 $eligibleText = !empty($loyalty['vouchers'])
                     ? implode(', ', array_map(fn($v) => "`{$v['code']}`", $loyalty['vouchers']))
@@ -10047,7 +10106,7 @@ class AiAssistantController extends Controller
                                     'logged_in' => true,
                                     'name' => $user->name,
                                     'loyalty_tier' => $user->loyalty_tier ?? 'MEMBER',
-                                    'loyalty_points' => (int) ($user->loyalty_points ?? 0),
+                                    'loyalty_points' => (int) ($user->reward_points ?? 0),
                                     'is_student' => !empty($user->is_student),
                                     'active_tickets_count' => count($toolUserBookings),
                                     'recent_bookings' => $recentBookings,
@@ -10066,7 +10125,7 @@ class AiAssistantController extends Controller
                                         fn($bk) => "• Mã vé **{$bk['code']}** — **{$bk['route_name']}** • Xuất bến **{$bk['time']}** • Ghế **{$bk['seats_text']}** (*{$bk['paid']}*)",
                                         $toolUserBookings
                                     ));
-                                    $toolFallbackReply = "Dạ anh/chị **{$user->name}** đang ở hạng **" . ($user->loyalty_tier ?? 'MEMBER') . "** (**" . number_format((int) ($user->loyalty_points ?? 0)) . " điểm**) và hiện có **" . count($toolUserBookings) . " vé**:\n\n{$toolBookingSummary}";
+                                    $toolFallbackReply = "Dạ anh/chị **{$user->name}** đang ở hạng **" . ($user->loyalty_tier ?? 'MEMBER') . "** (**" . number_format((int) ($user->reward_points ?? 0)) . " điểm**) và hiện có **" . count($toolUserBookings) . " vé**:\n\n{$toolBookingSummary}";
                                     $toolFallbackSuggestions = ['Đổi điểm ưu đãi', 'Đà Nẵng đi Huế', "Hotline {$hotline}"];
                                 }
                             } else {

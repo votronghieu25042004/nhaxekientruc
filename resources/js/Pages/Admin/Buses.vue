@@ -841,7 +841,7 @@
                         <div class="text-[11px] text-slate-500 font-mono flex items-center gap-2 flex-wrap">
                           <span>Ghế: <b class="text-red-700">{{ b.seat_code }}</b> ({{ b.total_seats }} chỗ)</span>
                           <span class="text-slate-300">•</span>
-                          <span class="text-emerald-700 font-bold">Giá: {{ formatCurrency(b.seat_price || (b.total_amount / max(1, b.total_seats))) }}/ghế</span>
+                          <span class="text-emerald-700 font-bold">Giá: {{ formatCurrency(b.seat_price || (b.total_amount / Math.max(1, b.total_seats))) }}/ghế</span>
                           <span class="text-slate-300">•</span>
                           <!-- Nút bấm gọi số điện thoại khách hàng trực tiếp -->
                           <a 

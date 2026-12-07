@@ -66,9 +66,19 @@ class ScannerController extends Controller
     public function checkin(Request $request)
     {
         $bookingId = $request->input('booking_id');
-        $staffName = $request->input('staff_name', 'Nhân viên soát vé quầy');
+        $staffName = \Illuminate\Support\Facades\Auth::user()?->name ?? 'Nhân viên soát vé quầy';
 
         $booking = Booking::findOrFail($bookingId);
+
+        if (
+            in_array($booking->payment_status, ['CANCELLED', 'REFUNDED'], true)
+            || in_array($booking->checkin_status, ['CANCELLED', 'NO_SHOW'], true)
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'CẢNH BÁO: Vé này đã bị HỦY, HOÀN TIỀN hoặc BỎ CHUYẾN — không hợp lệ để check-in lên xe!',
+            ], 422);
+        }
 
         if ($booking->checkin_status === 'CHECKED_IN' || $booking->checkin_status === 'boarded') {
             return response()->json([
@@ -78,15 +88,25 @@ class ScannerController extends Controller
         }
 
         $remainingAmt = max(0, (float)$booking->total_amount - (float)($booking->paid_amount ?: 0));
-
-        $booking->update([
+        $updateData = [
             'payment_status' => 'PAID',
             'paid_amount' => $booking->total_amount,
             'checkin_status' => 'CHECKED_IN',
+            'boarding_status' => 'BOARDED',
+            'is_boarded' => true,
             'checkin_method' => 'QR_SCAN',
             'checked_in_at' => Carbon::now(),
             'checked_in_by' => $staffName,
-        ]);
+        ];
+        if ($remainingAmt > 0) {
+            $wasDeposit = ($booking->paid_amount > 0 && $booking->paid_amount < $booking->total_amount)
+                || strtoupper((string) $booking->payment_method) === 'DEPOSIT_30';
+            $updateData['payment_method'] = $wasDeposit ? 'DEPOSIT_30_CASH' : 'CASH';
+        }
+
+        $booking->update($updateData);
+        \App\Models\BookingSeat::where('booking_id', $booking->id)->update(['checkin_status' => 'boarded']);
+        \App\Models\AuditLog::log('SCANNER_CHECKIN', "Soát vé QR check-in khách {$booking->customer_name} (Vé {$booking->booking_code})", 'Booking', $booking->id);
 
         return response()->json([
             'success' => true,

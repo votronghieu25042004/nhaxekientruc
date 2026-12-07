@@ -27,13 +27,21 @@ class DriverController extends Controller
      */
     public function index(Request $request)
     {
+        $user = Auth::user();
+        $role = $user ? strtolower(trim((string) ($user->role ?? 'customer'))) : '';
+        if (!$user || !in_array($role, ['driver', 'admin'], true)) {
+            if (!$user) {
+                return redirect()->route('login');
+            }
+            abort(403, 'Bạn không có quyền truy cập cổng Tài xế.');
+        }
+
         \App\Services\TripScheduleService::ensureUpcomingTripsExist(3);
         Trip::syncRealTimeStatuses();
-        $user = Auth::user();
         // Xác định quyền hiển thị Admin Viewing Mode:
         // - CHỈ hiển thị khi tài khoản đăng nhập có role === 'admin'.
         // - Khi Bác tài (driver) đăng nhập thật thì luôn ẩn thanh Admin Viewing Mode.
-        $isAdminViewing = ($user && $user->role === 'admin');
+        $isAdminViewing = ($role === 'admin');
 
         $today = Carbon::today();
         $tomorrow = Carbon::tomorrow();
@@ -58,15 +66,12 @@ class DriverController extends Controller
             if ($currentDriver) {
                 session(['admin_selected_driver_id' => $currentDriver->id]);
             }
-        } elseif ($user) {
+        } else {
             // Tài xế đăng nhập thật: Khóa cứng chỉ xem đúng tài khoản của mình
             $currentDriver = Driver::where('user_id', $user->id)->first()
                 ?? ($user->phone ? Driver::where('phone', $user->phone)->first() : null)
                 ?? ($user->email ? Driver::where('email', $user->email)->first() : null)
                 ?? $drivers->first();
-        } else {
-            // Chưa đăng nhập (khách xem nhanh từ menu): fallback tài xế mặc định để không bị lỗi null
-            $currentDriver = $drivers->firstWhere('name', 'Bùi Tiến Dũng') ?? $drivers->first();
         }
 
         // Bổ sung thông tin số chuyến và biển số xe cho danh sách dropdown chọn tài xế
@@ -644,7 +649,7 @@ class DriverController extends Controller
         AuditLog::create([
             'trip_id' => $trip->id,
             'action' => 'VEHICLE_CHECKLIST_PASSED',
-            'description' => "Tài xế {$trip->driver?->name} đã hoàn tất kiểm tra an toàn xe ({$trip->bus?->plate_number}) - Sẵn sàng khởi hành.",
+            'description' => "Tài xế {$trip->driver?->name} đã hoàn tất kiểm tra an toàn xe ({$trip->bus?->license_plate}) - Sẵn sàng khởi hành.",
             'performed_by' => $trip->driver?->name ?? 'Tài xế'
         ]);
 
@@ -689,6 +694,9 @@ class DriverController extends Controller
      */
     public function reportIncident(Request $request, $id)
     {
+        if (!$request->filled('incident_type') && $request->filled('type')) {
+            $request->merge(['incident_type' => $request->input('type')]);
+        }
         $request->validate([
             'incident_type' => 'required|string',
             'severity' => 'required|string',
@@ -723,6 +731,9 @@ class DriverController extends Controller
      */
     public function reportDelay(Request $request, $id)
     {
+        if (!$request->filled('reason') && $request->filled('delay_reason')) {
+            $request->merge(['reason' => $request->input('delay_reason')]);
+        }
         $request->validate([
             'delay_minutes' => 'required|integer|min:5|max:180',
             'reason' => 'required|string'
@@ -924,37 +935,27 @@ class DriverController extends Controller
 
         $trip = Trip::with(['bookings.bookingSeats', 'expenses', 'route'])->findOrFail($id);
 
-        // Tính toán doanh thu và chi phí đồng bộ 100% với Lơ xe & Admin
-        $activeBookings = $trip->bookings->whereNotIn('checkin_status', ['NO_SHOW', 'CANCELLED'])->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED']);
-        $totalRevenue = 0;
-        $onlinePaid = 0;
-        $cashCollected = 0;
-
-        foreach ($activeBookings as $b) {
-            $tot = (float)($b->total_price ?: $b->total_amount ?: 0);
-            $paid = (float)($b->paid_amount ?: 0);
-            $totalRevenue += $tot;
-
-            if ($b->payment_method === 'CASH' || $b->booking_source === 'ROADSIDE_ON_BUS') {
-                if ($b->payment_status === 'PAID' || $b->checkin_status === 'CHECKED_IN') {
-                    $cashCollected += $tot;
-                } else {
-                    $cashCollected += $paid;
-                }
-            } elseif ($b->payment_method === 'DEPOSIT_30' || str_contains($b->notes ?? '', 'Cọc trước 30%')) {
-                $depositOnline = round($tot * 0.3);
-                $onlinePaid += $depositOnline;
-                if ($b->payment_status === 'PAID' || $b->checkin_status === 'CHECKED_IN') {
-                    $cashCollected += max(0, $tot - $depositOnline);
-                }
-            } else {
-                $onlinePaid += $paid;
-            }
+        $existingClosing = TripClosing::where('trip_id', $trip->id)->first();
+        if ($existingClosing && $existingClosing->audit_status === 'AUDITED_OK') {
+            return back()->with('error', "Chuyến {$trip->trip_code} đã được kế toán duyệt chốt ca (AUDITED_OK), không thể chốt đè!");
         }
 
-        $totalExpenses = (float)($trip->expenses->sum('amount') ?: 0);
-        $netProfit = max(0, $totalRevenue - $totalExpenses);
-        $expectedCash = max(0, $cashCollected - $totalExpenses);
+        // Tính toán doanh thu và chi phí đồng bộ 100% với Lơ xe & Admin
+        $activeBookings = $trip->bookings->whereNotIn('checkin_status', ['NO_SHOW', 'CANCELLED'])->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED']);
+        $totalRevenue = 0.0;
+        $onlinePaid = 0.0;
+        $cashCollected = 0.0;
+
+        foreach ($activeBookings as $b) {
+            $split = Booking::calculateCashAndOnlineSplit($b);
+            $totalRevenue += (float) ($b->total_amount ?? 0);
+            $onlinePaid += $split['online'];
+            $cashCollected += $split['cash'];
+        }
+
+        $totalExpenses = (float) ($trip->expenses->where('status', '!=', 'REJECTED')->sum('amount') ?: 0);
+        $netProfit = $totalRevenue - $totalExpenses;
+        $expectedCash = $cashCollected - $totalExpenses;
 
         $actualCash = (float) $request->actual_cash_submitted;
         $discrepancy = $actualCash - $expectedCash;
@@ -1004,18 +1005,24 @@ class DriverController extends Controller
     public function storeExpense(Request $request, $id)
     {
         $request->validate([
-            'expense_type' => 'required|string',
+            'expense_type' => 'required|string|max:100',
             'amount' => 'required|numeric|min:1000',
-            'description' => 'nullable|string',
-            'receipt_image' => 'nullable|string',
+            'description' => 'nullable|string|max:1000',
+            'receipt_image' => 'nullable|string|max:500',
+            'receipt_file' => 'nullable|file|image|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
         $trip = Trip::findOrFail($id);
         $receiptImage = $request->receipt_image;
         if ($request->hasFile('receipt_file')) {
             $file = $request->file('receipt_file');
-            $fileName = 'receipt_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/receipts'), $fileName);
+            $safeExt = $file->extension() ?: 'jpg';
+            $fileName = 'receipt_' . time() . '_' . uniqid() . '.' . $safeExt;
+            $uploadDir = public_path('uploads/receipts');
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+            $file->move($uploadDir, $fileName);
             $receiptImage = '/uploads/receipts/' . $fileName;
         }
 

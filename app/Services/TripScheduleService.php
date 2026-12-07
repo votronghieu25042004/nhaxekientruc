@@ -445,12 +445,12 @@ class TripScheduleService
                     ['route' => $rQB_DN, 'dep' => '15:30', 'dur' => 5.5, 'price' => 195000],
                 ]
             ],
-            // Xe 6: Đà Nẵng ⇄ Quảng Bình (20:00 & 22:30)
+            // Xe 6: Đà Nẵng ⇄ Quảng Bình (07:00 đi -> 12:30 tới, 20:00 về -> không trùng giờ vật lý)
             [
                 'bus_idx' => 5, 'driver_idx' => 5, 'conductor_idx' => 5,
                 'trips' => [
-                    ['route' => $rDN_QB, 'dep' => '20:00', 'dur' => 5.5, 'price' => 210000],
-                    ['route' => $rQB_DN, 'dep' => '22:30', 'dur' => 5.5, 'price' => 210000],
+                    ['route' => $rDN_QB, 'dep' => '07:00', 'dur' => 5.5, 'price' => 210000],
+                    ['route' => $rQB_DN, 'dep' => '20:00', 'dur' => 5.5, 'price' => 210000],
                 ]
             ],
             // Xe 7: Đà Nẵng ⇄ Quy Nhơn (07:30 & 19:30)

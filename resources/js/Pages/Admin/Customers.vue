@@ -751,10 +751,10 @@
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Hạng Hội Viên</label>
               <select
-                v-model="createForm.tier"
+                v-model="createForm.loyalty_tier"
                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-red-500 focus:ring-1 focus:ring-red-500 bg-white"
               >
-                <option value="STANDARD">Thường (Mới Đăng Ký)</option>
+                <option value="MEMBER">Thường (Mới Đăng Ký)</option>
                 <option value="SILVER">🥈 Thân Thiết Bạc</option>
                 <option value="GOLD">👑 VIP Vàng</option>
                 <option value="DIAMOND">💎 VIP Kim Cương</option>
@@ -763,7 +763,7 @@
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Điểm Tích Lũy Ban Đầu</label>
               <input
-                v-model.number="createForm.loyalty_points"
+                v-model.number="createForm.reward_points"
                 type="number"
                 min="0"
                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-red-500 focus:ring-1 focus:ring-red-500"
@@ -809,8 +809,8 @@ const createForm = useForm({
   phone: '',
   email: '',
   password: '',
-  tier: 'STANDARD',
-  loyalty_points: 0,
+  loyalty_tier: 'MEMBER',
+  reward_points: 0,
 });
 
 const submitCreateCustomer = () => {

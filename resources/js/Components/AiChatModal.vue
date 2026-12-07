@@ -2709,59 +2709,9 @@
               </button>
             </div>
 
-            <!-- Tùy chọn 2: Điền nhanh tên + SĐT -->
-            <div class="space-y-3 pt-1">
-              <div class="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                Hoặc chốt vé nhanh không cần tài khoản:
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Họ và tên hành khách <span class="text-red-500">*</span></label>
-                <input
-                  v-model="guestBookingInfo.name"
-                  type="text"
-                  placeholder="VD: Nguyễn Văn A"
-                  class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-red-500 focus:bg-white transition"
-                />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Số điện thoại nhận vé <span class="text-red-500">*</span></label>
-                <input
-                  v-model="guestBookingInfo.phone"
-                  type="tel"
-                  placeholder="VD: 0905123456"
-                  class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-red-500 focus:bg-white transition"
-                />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Chọn 1 trong 2 hình thức thanh toán</label>
-                <div class="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    @click="guestBookingInfo.paymentMode = 'full'"
-                    class="py-2 px-2.5 rounded-xl text-[11px] font-bold border transition cursor-pointer"
-                    :class="guestBookingInfo.paymentMode === 'full' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-400'"
-                  >
-                    💳 Thanh toán đủ 100%
-                  </button>
-                  <button
-                    type="button"
-                    @click="guestBookingInfo.paymentMode = 'deposit'"
-                    class="py-2 px-2.5 rounded-xl text-[11px] font-bold border transition cursor-pointer"
-                    :class="guestBookingInfo.paymentMode === 'deposit' ? 'bg-red-600 text-white border-red-600' : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-red-400'"
-                  >
-                    🟡 Cọc giữ chỗ 30%
-                  </button>
-                </div>
-              </div>
-              <button
-                type="button"
-                @click="submitGuestBooking"
-                :disabled="isBookingInstant"
-                class="w-full py-2.5 px-4 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 disabled:opacity-50 text-white font-black text-xs rounded-xl shadow-md transition cursor-pointer flex items-center justify-center gap-2 active:scale-95"
-              >
-                <span v-if="isBookingInstant" class="animate-spin">⏳</span>
-                <span>⏳ Giữ Ghế 5 Phút & Hiện Mã VietQR ➔</span>
-              </button>
+            <!-- Thông báo bắt buộc đăng nhập thay cho form đặt không cần tài khoản -->
+            <div class="pt-1 text-center text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+              🔒 Hệ thống yêu cầu <strong>đăng nhập tài khoản</strong> để bảo vệ mã vé QR và lịch sử thanh toán của Quý khách.
             </div>
           </div>
         </div>
@@ -3768,7 +3718,7 @@ const aiResetForgotPassword = async (msg) => {
       method: 'POST',
       credentials: 'same-origin',
       headers: csrfHeaders(),
-      body: JSON.stringify({ target: idVal, password: pw, password_confirmation: pw2 })
+      body: JSON.stringify({ target: idVal, new_password: pw, new_password_confirmation: pw2 })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success || !data.user) {
@@ -4490,8 +4440,15 @@ const formatAiMessage = (content) => {
   html = html.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-slate-900">$1</strong>');
   // Italic *text*
   html = html.replace(/\*(.*?)\*/g, '<em class="italic">$1</em>');
-  // Markdown links [text](url)
-  html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" class="text-slate-900 underline font-bold hover:text-red-700" onclick="window.location.href=\'$2\'; return false;">$1</a>');
+  // Markdown links [text](url) — chỉ cho phép link nội bộ / hoặc http(s) để chống XSS
+  html = html.replace(/\[(.*?)\]\((.*?)\)/g, (_, label, rawUrl) => {
+    const cleanUrl = String(rawUrl || '').trim();
+    if (!/^(\/|https?:\/\/)/i.test(cleanUrl)) {
+      return label;
+    }
+    const safeUrl = cleanUrl.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    return `<a href="${safeUrl}" class="text-slate-900 underline font-bold hover:text-red-700">${label}</a>`;
+  });
   // Bullet lists
   html = html.replace(/^[•\-\*]\s+(.*)$/gm, '<div class="flex items-start gap-1.5 my-1"><span class="text-slate-700 font-bold shrink-0">•</span><span>$1</span></div>');
   // Numbered lists

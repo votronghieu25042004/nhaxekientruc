@@ -73,10 +73,10 @@
             <span class="text-lg font-black text-red-600 font-mono block">{{ verifiedTicket.booking_code }}</span>
           </div>
           <span
-            :class="['boarded', 'CHECKED_IN'].includes(verifiedTicket.checkin_status) ? 'bg-rose-500/20 text-rose-500 border-rose-500/30' : 'bg-green-500/20 text-green-600 border-green-500/30'"
+            :class="(['CANCELLED', 'REFUNDED'].includes(verifiedTicket.payment_status) || ['CANCELLED', 'NO_SHOW'].includes(verifiedTicket.checkin_status)) ? 'bg-red-500/20 text-red-600 border-red-500/30' : (['boarded', 'CHECKED_IN'].includes(verifiedTicket.checkin_status) ? 'bg-rose-500/20 text-rose-500 border-rose-500/30' : 'bg-green-500/20 text-green-600 border-green-500/30')"
             class="px-3 py-1 rounded-full text-xs font-bold border"
           >
-            {{ ['boarded', 'CHECKED_IN'].includes(verifiedTicket.checkin_status) ? 'ĐÃ CHECK-IN TRƯỚC ĐÓ' : 'HỢP LỆ - CHƯA LÊN XE' }}
+            {{ (['CANCELLED', 'REFUNDED'].includes(verifiedTicket.payment_status) || ['CANCELLED', 'NO_SHOW'].includes(verifiedTicket.checkin_status)) ? 'VÉ ĐÃ HỦY / HOÀN TIỀN' : (['boarded', 'CHECKED_IN'].includes(verifiedTicket.checkin_status) ? 'ĐÃ CHECK-IN TRƯỚC ĐÓ' : 'HỢP LỆ - CHƯA LÊN XE') }}
           </span>
         </div>
 
@@ -115,7 +115,10 @@
           </div>
         </div>
 
-        <div v-if="!['boarded', 'CHECKED_IN'].includes(verifiedTicket.checkin_status)">
+        <div v-if="['CANCELLED', 'REFUNDED'].includes(verifiedTicket.payment_status) || ['CANCELLED', 'NO_SHOW'].includes(verifiedTicket.checkin_status)" class="text-center p-3 bg-red-500/10 rounded-2xl text-xs text-red-600 font-bold">
+          ⛔ Vé này đã bị hủy, hoàn tiền hoặc bỏ chuyến — không thể check-in lên xe!
+        </div>
+        <div v-else-if="!['boarded', 'CHECKED_IN'].includes(verifiedTicket.checkin_status)">
           <button
             @click="confirmCheckin"
             :disabled="checkingIn"

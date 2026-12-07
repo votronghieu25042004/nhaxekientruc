@@ -858,12 +858,17 @@ class ConductorController extends Controller
             ]);
         }
 
-        // 2.4 Khách đã bị đánh dấu Bỏ Chuyến (No-show)
-        if ($booking->checkin_status === 'NO_SHOW' || $booking->checkin_status === 'CANCELLED') {
+        // 2.4 Khách đã bị đánh dấu Bỏ Chuyến (No-show) hoặc Vé đã Hủy / Hoàn tiền
+        if (
+            in_array($booking->checkin_status, ['NO_SHOW', 'CANCELLED'], true)
+            || in_array($booking->payment_status, ['CANCELLED', 'REFUNDED'], true)
+        ) {
             return response()->json([
                 'success' => false,
-                'error_type' => 'NO_SHOW',
-                'message' => 'CẢNH BÁO: Vé này đã bị ĐÁNH DẤU BỎ CHUYẾN (Ghế đã được giải phóng để bán cho khách khác)!',
+                'error_type' => $booking->payment_status === 'REFUNDED' ? 'REFUNDED' : 'NO_SHOW',
+                'message' => in_array($booking->payment_status, ['CANCELLED', 'REFUNDED'], true)
+                    ? 'CẢNH BÁO: Vé này đã bị HỦY hoặc ĐÃ HOÀN TIỀN, không hợp lệ để lên xe!'
+                    : 'CẢNH BÁO: Vé này đã bị ĐÁNH DẤU BỎ CHUYẾN (Ghế đã được giải phóng để bán cho khách khác)!',
                 'booking' => [
                     'id' => $booking->id,
                     'booking_code' => $booking->booking_code,
@@ -1067,7 +1072,17 @@ class ConductorController extends Controller
     public function collectPayment(Request $request, $bookingId)
     {
         $booking = Booking::findOrFail($bookingId);
+        if (in_array($booking->payment_status, ['CANCELLED', 'REFUNDED'], true) || in_array($booking->checkin_status, ['CANCELLED', 'NO_SHOW'], true)) {
+            $msg = 'Vé này đã bị hủy hoặc hoàn tiền, không thể thu tiền!';
+            return $request->wantsJson() ? response()->json(['success' => false, 'message' => $msg], 422) : back()->with('error', $msg);
+        }
+
         $rem = max(0, (float) $booking->total_amount - (float) $booking->paid_amount);
+        if ($booking->payment_status === 'PAID' && $rem <= 0) {
+            $msg = "Vé {$booking->booking_code} đã thanh toán đủ 100% trước đó!";
+            return $request->wantsJson() ? response()->json(['success' => true, 'message' => $msg]) : back()->with('success', $msg);
+        }
+
         $wasDeposit = ($booking->paid_amount > 0 && $booking->paid_amount < $booking->total_amount)
             || in_array(strtoupper((string) $booking->payment_method), ['DEPOSIT_30', 'VIETQR_DEPOSIT'])
             || str_contains((string) ($booking->notes ?? ''), 'Cọc trước 30%');
@@ -1189,12 +1204,10 @@ class ConductorController extends Controller
         $busPlate = $trip->bus?->license_plate ?? '43B-012.34';
         AuditLog::log(
             'ROADSIDE_TICKET',
-            "Lơ xe bán vé dọc đường ({$payMethod}) cho khách {$booking->customer_name} (Ghế {$seatNumber}, giá: " . number_format($price, 0, ',', '.') . "đ / niêm yết: " . number_format($basePrice, 0, ',', '.') . "đ)",
+            "Lơ xe bán vé dọc đường ({$payMethod}, xe {$busPlate}) cho khách {$booking->customer_name} (Ghế {$seatNumber}, giá: " . number_format($price, 0, ',', '.') . "đ / niêm yết: " . number_format($basePrice, 0, ',', '.') . "đ)",
             'Booking',
             $booking->id,
-            $trip->id,
-            $busPlate,
-            'conductor'
+            Auth::user()
         );
 
         if ($isVietQrRoadside) {
@@ -1247,10 +1260,9 @@ class ConductorController extends Controller
         $newSeat = trim($request->input('new_seat_number'));
         $oldSeatInput = $request->input('old_seat_number');
 
-        // Kiểm tra xem ghế mới có trống không (đồng bộ 100% với cả 4 bên)
+        // Kiểm tra xem ghế mới có trống không (chống trùng kể cả với ghế khác trong cùng đơn nhiều ghế)
         $allOccupied = SeatSegmentService::getAllBookedSeatsForTrip($booking->trip_id);
-        $currentBookingSeats = $booking->bookingSeats->pluck('seat_number')->toArray();
-        $isOccupied = in_array($newSeat, $allOccupied) && !in_array($newSeat, $currentBookingSeats);
+        $isOccupied = in_array($newSeat, $allOccupied, true);
 
         if ($isOccupied) {
             return back()->with('error', "Ghế {$newSeat} hiện đang có khách ngồi! Vui lòng chọn ghế khác.");
@@ -1498,8 +1510,7 @@ class ConductorController extends Controller
                         }
 
                         $isNewTransaction = empty($booking->payment_ref_code)
-                            || ($txRef === 'SEPAY-')
-                            || ($txRef !== (string) $booking->payment_ref_code);
+                            || ($txRef !== '' && $txRef !== 'SEPAY-' && $txRef !== (string) $booking->payment_ref_code);
 
                         $isExplicitConductorContent = str_contains($cleanTx, $expectedContent);
                         $isDepositContentOnly = str_contains($cleanTx, 'VE' . $cleanBookingCode) && !$isExplicitConductorContent;
@@ -1716,35 +1727,25 @@ class ConductorController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $activeBookings = $trip->bookings->whereNotIn('checkin_status', ['NO_SHOW', 'CANCELLED'])->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED']);
-        $totalRevenue = 0;
-        $onlinePaid = 0;
-        $cashCollected = 0;
-
-        foreach ($activeBookings as $b) {
-            $tot = (float) ($b->total_price ?: $b->total_amount ?: 0);
-            $paid = (float) ($b->paid_amount ?: 0);
-            $totalRevenue += $tot;
-
-            if ($b->payment_method === 'CASH' || $b->booking_source === 'ROADSIDE_ON_BUS') {
-                if ($b->payment_status === 'PAID' || $b->checkin_status === 'CHECKED_IN') {
-                    $cashCollected += $tot;
-                } else {
-                    $cashCollected += $paid;
-                }
-            } elseif ($b->payment_method === 'DEPOSIT_30' || str_contains($b->notes ?? '', 'Cọc trước 30%')) {
-                $depositOnline = round($tot * 0.3);
-                $onlinePaid += $depositOnline;
-                if ($b->payment_status === 'PAID' || $b->checkin_status === 'CHECKED_IN') {
-                    $cashCollected += max(0, $tot - $depositOnline);
-                }
-            } else {
-                $onlinePaid += $paid;
-            }
+        $existingClosing = TripClosing::where('trip_id', $trip->id)->first();
+        if ($existingClosing && $existingClosing->audit_status === 'AUDITED_OK') {
+            return back()->with('error', "Chuyến {$trip->trip_code} đã được kế toán duyệt chốt ca (AUDITED_OK), không thể chốt đè!");
         }
 
-        $totalExpenses = (float) $trip->expenses->sum('amount');
-        $expectedCash = max(0, $cashCollected - $totalExpenses);
+        $activeBookings = $trip->bookings->whereNotIn('checkin_status', ['NO_SHOW', 'CANCELLED'])->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED']);
+        $totalRevenue = 0.0;
+        $onlinePaid = 0.0;
+        $cashCollected = 0.0;
+
+        foreach ($activeBookings as $b) {
+            $split = Booking::calculateCashAndOnlineSplit($b);
+            $totalRevenue += (float) ($b->total_amount ?? 0);
+            $onlinePaid += $split['online'];
+            $cashCollected += $split['cash'];
+        }
+
+        $totalExpenses = (float) $trip->expenses->where('status', '!=', 'REJECTED')->sum('amount');
+        $expectedCash = $cashCollected - $totalExpenses;
         $actualCash = (float) $validated['actual_cash_submitted'];
         $diff = $actualCash - $expectedCash;
 
@@ -1753,7 +1754,7 @@ class ConductorController extends Controller
             [
                 'total_revenue' => $totalRevenue,
                 'total_expenses' => $totalExpenses,
-                'net_profit' => max(0, $totalRevenue - $totalExpenses),
+                'net_profit' => $totalRevenue - $totalExpenses,
                 'expected_cash_from_conductor' => $expectedCash,
                 'actual_cash_submitted' => $actualCash,
                 'cash_discrepancy' => $diff,

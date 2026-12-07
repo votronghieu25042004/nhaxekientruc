@@ -31,18 +31,7 @@ class AppServiceProvider extends ServiceProvider
             $url = $config['url'] ?? env('EMAIL_WEBHOOK_URL', '');
             return new WebhookTransport($url);
         });
-        // Tự động đảm bảo luôn có lịch trình và dữ liệu khi chạy artisan command hoặc an toàn
-        try {
-            if ($this->app->runningInConsole() && Schema::hasTable('trips')) {
-                $todayCount = Trip::whereDate('departure_time', Carbon::today('Asia/Ho_Chi_Minh'))->count();
-                if ($todayCount === 0) {
-                    Artisan::call('db:seed');
-                } else {
-                    Trip::syncRealTimeStatuses();
-                }
-            }
-        } catch (\Throwable $e) {
-            // bỏ qua khi đang migrate hoặc chạy console command khác
-        }
+        // KHÔNG tự động chạy db:seed trong console vì DatabaseSeeder có lệnh truncate xóa sạch dữ liệu thật.
+        // Việc đồng bộ trạng thái chuyến nên chạy qua lịch trình chủ động (Trip::syncRealTimeStatuses).
     }
 }

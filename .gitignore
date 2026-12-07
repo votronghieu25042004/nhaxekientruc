@@ -25,6 +25,7 @@ Thumbs.db
 scratch/
 /scripts/
 /demo_videos/
+/docs/
 /storage/inertia-devtools/
 *.docx
 *.zip

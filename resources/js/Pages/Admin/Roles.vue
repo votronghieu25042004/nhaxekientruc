@@ -423,9 +423,11 @@
               v-model="newUserForm.role" 
               class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-900 font-bold focus:bg-white focus:outline-none"
             >
+              <option value="admin">👑 Admin (Quản Trị Viên - Toàn quyền)</option>
               <option value="accountant">💼 Kế Toán Trưởng (Xem tài chính, chốt ca lơ xe)</option>
               <option value="dispatcher">🚍 Điều Hành Viên (Lịch xe, GPS - Ẩn doanh thu)</option>
               <option value="cashier">🎟️ Nhân Viên Bán Vé Quầy (POS Bán vé & CRM)</option>
+              <option value="admin">👑 Admin (Quản Trị Viên - Toàn quyền)</option>
               <option value="super_admin">👑 Super Admin (Giám Đốc - Toàn quyền)</option>
             </select>
           </div>
@@ -486,6 +488,7 @@
               v-model="editUserForm.role" 
               class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-900 font-bold focus:bg-white focus:outline-none"
             >
+              <option value="admin">👑 Admin (Quản Trị Viên - Toàn quyền)</option>
               <option value="super_admin">👑 Super Admin (Giám Đốc - Toàn quyền)</option>
               <option value="accountant">💼 Kế Toán Trưởng (Tài chính, chốt ca)</option>
               <option value="dispatcher">🚍 Điều Hành Viên (Lịch xe, GPS - Ẩn doanh thu)</option>

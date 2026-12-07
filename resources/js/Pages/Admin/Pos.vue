@@ -1121,10 +1121,11 @@ const submitBooking = () => {
     dropoff_stop_id: bookingForm.dropoff_stop_id,
     notes: bookingForm.notes,
   }, {
-    onSuccess: () => {
+    onSuccess: (page) => {
       isSubmitting.value = false;
+      const serverCode = page?.props?.flash?.pos_booking_code || ('BH-POS-' + Math.floor(100000 + Math.random() * 900000));
       printedTicket.value = {
-        booking_code: 'BH-POS-' + Math.floor(100000 + Math.random() * 900000),
+        booking_code: serverCode,
         customer_name: bookingForm.customer_name,
         customer_phone: bookingForm.customer_phone,
         seats: selectedSeats.value.join(', '),

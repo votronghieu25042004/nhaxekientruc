@@ -1545,7 +1545,10 @@ onMounted(() => {
 
 onUnmounted(() => {
     document.removeEventListener('click', handleClickOutsidePortal)
-    if (restTimer) clearInterval(restTimer)
+    if (typeof gpsBroadcastInterval !== 'undefined' && gpsBroadcastInterval) {
+        clearInterval(gpsBroadcastInterval)
+        gpsBroadcastInterval = null
+    }
     if (sosHoldTimer) clearInterval(sosHoldTimer)
     if (leafletMap) {
         leafletMap.remove()
