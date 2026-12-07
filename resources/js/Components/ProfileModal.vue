@@ -116,9 +116,9 @@
               <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200">
                 <span class="text-[10px] uppercase font-bold text-slate-400 block">Địa Chỉ Gmail</span>
                 <span class="text-xs font-black text-slate-800 truncate block mt-0.5">
-                  {{ user?.email || '(Chưa liên kết)' }}
+                  {{ (user?.email && !String(user.email).toLowerCase().endsWith('@nhaxekientruc.vn')) ? user.email : '(Chưa liên kết)' }}
                 </span>
-                <span v-if="user?.email" class="text-[10px] text-emerald-700 font-bold flex items-center gap-1 mt-0.5">
+                <span v-if="user?.email && !String(user.email).toLowerCase().endsWith('@nhaxekientruc.vn')" class="text-[10px] text-emerald-700 font-bold flex items-center gap-1 mt-0.5">
                   <span>🔒</span>
                   <span>Đã xác minh (Cố định)</span>
                 </span>
@@ -200,7 +200,7 @@
           </div>
 
           <!-- Trạng thái nếu đã có Gmail hoặc SĐT cố định -->
-          <div v-if="contactType === 'email' && user?.email" class="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-center space-y-2">
+          <div v-if="contactType === 'email' && user?.email && !String(user.email).toLowerCase().endsWith('@nhaxekientruc.vn')" class="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-center space-y-2">
             <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg mx-auto font-black">
               🔒
             </div>
@@ -628,8 +628,9 @@ const sendContactOtp = async () => {
   feedbackSuccess.value = ''
   feedbackError.value = ''
 
-  if (contactType.value === 'email' && !contactValue.value.endsWith('@gmail.com')) {
-    feedbackError.value = 'Hệ thống yêu cầu địa chỉ Email bắt buộc phải có đuôi @gmail.com!'
+  const lowerContact = String(contactValue.value || '').trim().toLowerCase()
+  if (contactType.value === 'email' && !lowerContact.endsWith('@gmail.com') && !lowerContact.endsWith('.edu.vn')) {
+    feedbackError.value = 'Hệ thống hỗ trợ địa chỉ Email có đuôi @gmail.com hoặc email sinh viên .edu.vn!'
     return
   }
 

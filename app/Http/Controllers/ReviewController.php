@@ -17,17 +17,21 @@ class ReviewController extends Controller
             ->where('booking_code', $bookingCode)
             ->firstOrFail();
 
+        if (!$booking->userCanAccess(Auth::user())) {
+            abort(403, 'Bạn không có quyền xem hoặc đánh giá vé này.');
+        }
+
         return Inertia::render('Reviews/Create', [
             'booking' => [
                 'id' => $booking->id,
                 'booking_code' => $booking->booking_code,
                 'customer_name' => $booking->customer_name,
-                'departure_time' => $booking->trip->departure_time->format('H:i - d/m/Y'),
+                'departure_time' => $booking->trip?->departure_time ? \Carbon\Carbon::parse($booking->trip->departure_time)->format('H:i - d/m/Y') : 'Chưa cập nhật',
                 'from_location' => $booking->trip?->route?->origin ?? 'Đà Nẵng',
                 'to_location' => $booking->trip?->route?->destination ?? 'Điểm đến',
-                'bus_type' => $booking->trip->bus->bus_type ?? 'Giường Nằm Cao Cấp',
-                'license_plate' => $booking->trip->bus->plate_number ?? $booking->trip->bus->license_plate ?? '43B-012.34',
-                'driver' => $booking->trip->driver ? [
+                'bus_type' => $booking->trip?->bus?->bus_type ?? 'Giường Nằm Cao Cấp',
+                'license_plate' => $booking->trip?->bus?->license_plate ?? '43B-012.34',
+                'driver' => $booking->trip?->driver ? [
                     'id' => $booking->trip->driver->id,
                     'name' => $booking->trip->driver->name,
                     'avatar' => $booking->trip->driver->avatar,
@@ -42,6 +46,14 @@ class ReviewController extends Controller
     public function store(Request $request, $bookingCode)
     {
         $booking = Booking::with('trip.driver')->where('booking_code', $bookingCode)->firstOrFail();
+
+        if (!$booking->userCanAccess(Auth::user())) {
+            abort(403, 'Bạn không có quyền gửi đánh giá cho vé này.');
+        }
+
+        if (in_array(strtoupper((string) $booking->payment_status), ['UNPAID', 'CANCELLED', 'REFUNDED'], true)) {
+            return back()->withErrors(['review' => 'Chỉ các vé đã thanh toán mới có thể gửi đánh giá chuyến đi.']);
+        }
 
         $validated = $request->validate([
             'rating' => 'required|integer|min:1|max:5',
@@ -58,7 +70,7 @@ class ReviewController extends Controller
             ['booking_id' => $booking->id],
             [
                 'user_id' => Auth::id() ?? $booking->user_id,
-                'driver_id' => $booking->trip->driver_id,
+                'driver_id' => $booking->trip?->driver_id,
                 'rating' => $validated['rating'],
                 'safety_rating' => $validated['safety_rating'],
                 'service_rating' => $validated['service_rating'],
@@ -68,7 +80,7 @@ class ReviewController extends Controller
             ]
         );
 
-        if ($booking->trip->driver) {
+        if ($booking->trip?->driver) {
             $booking->trip->driver->updateAverageRating();
         }
 

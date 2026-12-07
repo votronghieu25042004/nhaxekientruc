@@ -30,6 +30,34 @@ class SeatSegmentService
                 ]);
                 // Giải phóng các ghế đã gán trong đơn
                 \App\Models\BookingSeat::where('booking_id', $bk->id)->delete();
+
+                // Hoàn trả điểm thưởng đã trừ (nếu khách có quy đổi điểm)
+                if (!empty($bk->points_redeemed) && (int) $bk->points_redeemed > 0 && $bk->user_id) {
+                    \App\Models\User::whereKey($bk->user_id)->increment('reward_points', (int) $bk->points_redeemed);
+                }
+
+                // Hoàn trả lượt dùng Voucher nếu đơn UNPAID hết hạn chưa thanh toán
+                if (!empty($bk->voucher_code)) {
+                    $v = \App\Models\Voucher::where('code', $bk->voucher_code)->first();
+                    if ($v) {
+                        if (($v->usage_count ?? 0) > 0) {
+                            $v->decrement('usage_count');
+                        }
+                        if (\Illuminate\Support\Facades\Schema::hasColumn('vouchers', 'used_count') && ($v->used_count ?? 0) > 0) {
+                            $v->decrement('used_count');
+                        }
+                    }
+                    if ($bk->user_id && in_array(strtoupper((string) $bk->voucher_code), ['SINHVIEN0DONG', 'SINHVIEN100', 'SV0DONG', 'TET0DONG', 'VE0DONG'], true)) {
+                        $stillHasOther = \App\Models\Booking::where('user_id', $bk->user_id)
+                            ->where('id', '!=', $bk->id)
+                            ->whereIn('voucher_code', ['SINHVIEN0DONG', 'SINHVIEN100', 'SV0DONG', 'TET0DONG', 'VE0DONG'])
+                            ->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED'])
+                            ->exists();
+                        if (!$stillHasOther) {
+                            \App\Models\User::whereKey($bk->user_id)->update(['student_first_trip_used' => false]);
+                        }
+                    }
+                }
             }
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning("Error in autoReleaseExpiredHolds: " . $e->getMessage());

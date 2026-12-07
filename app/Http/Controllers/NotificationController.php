@@ -120,8 +120,19 @@ class NotificationController extends Controller
         } else {
             // 4. Thông báo cho Khách hàng
             if ($user) {
-                // Kiểm tra xem khách có vé xe nào không
-                $userBookings = Booking::with('trip.route')->where('user_id', $user->id)->orWhere('customer_phone', $user->phone)->orderBy('created_at', 'desc')->take(3)->get();
+                // Kiểm tra xem khách có vé xe nào không (bọc điều kiện an toàn, tránh rò vé khi phone NULL)
+                $userBookings = Booking::with(['trip.route', 'bookingSeats'])
+                    ->where(function ($q) use ($user) {
+                        $q->where('user_id', $user->id);
+                        if (!empty($user->phone)) {
+                            $q->orWhere(function ($pq) use ($user) {
+                                $pq->whereNull('user_id')->where('customer_phone', $user->phone);
+                            });
+                        }
+                    })
+                    ->orderBy('created_at', 'desc')
+                    ->take(3)
+                    ->get();
                 foreach ($userBookings as $b) {
                     $depText = $b->trip?->departure_time ? Carbon::parse($b->trip->departure_time)->format('H:i d/m') : 'Sắp tới';
                     $notifications[] = [

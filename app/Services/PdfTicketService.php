@@ -499,10 +499,12 @@ body{font-family:Arial,sans-serif;background:#f8fafc;padding:24px;display:flex;j
      */
     public static function generateMembershipInvoiceHtml($user, $planName, $price, $voucherCode, $invoiceCode = null): string
     {
-        $code = $invoiceCode ?: ('HV' . strtoupper(substr(md5(uniqid()), 0, 8)));
-        $userName = $user->name ?? 'Hành khách VIP';
-        $userPhone = $user->phone ?? '0905.123.456';
-        $userEmail = $user->email ?? 'customer@nhaxekientruc.vn';
+        $code = htmlspecialchars((string) ($invoiceCode ?: ('HV' . strtoupper(substr(md5(uniqid()), 0, 8)))), ENT_QUOTES, 'UTF-8');
+        $userName = htmlspecialchars((string) ($user->name ?? 'Hành khách VIP'), ENT_QUOTES, 'UTF-8');
+        $userPhone = htmlspecialchars((string) ($user->phone ?? '0905.123.456'), ENT_QUOTES, 'UTF-8');
+        $userEmail = htmlspecialchars((string) ($user->email ?? 'customer@nhaxekientruc.vn'), ENT_QUOTES, 'UTF-8');
+        $planName = htmlspecialchars((string) $planName, ENT_QUOTES, 'UTF-8');
+        $voucherCode = htmlspecialchars((string) $voucherCode, ENT_QUOTES, 'UTF-8');
         $formattedPrice = number_format($price, 0, ',', '.') . ' VNĐ';
         $nowStr = \Carbon\Carbon::now('Asia/Ho_Chi_Minh')->format('H:i d/m/Y');
         $expiresStr = \Carbon\Carbon::now('Asia/Ho_Chi_Minh')->addYear()->format('d/m/Y');

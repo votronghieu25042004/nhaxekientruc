@@ -12,6 +12,7 @@ use App\Models\BookingSeat;
 use App\Models\Driver;
 use App\Models\Review;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 class BusApiController extends Controller
@@ -75,7 +76,10 @@ class BusApiController extends Controller
         $trips = $query->orderBy('departure_time', 'asc')->get()->map(function ($trip) {
             $basePrice = (float) ($trip->base_price ?? 180000);
             $totalSeats = $trip->bus?->total_seats ?? 36;
-            $bookedSeats = $trip->bookings()->whereNotIn('checkin_status', ['CANCELLED'])->sum('total_seats') ?: 0;
+            $bookedSeats = $trip->bookings()
+                ->whereNotIn('checkin_status', ['CANCELLED', 'NO_SHOW'])
+                ->whereNotIn('payment_status', ['CANCELLED', 'REFUNDED'])
+                ->sum('total_seats') ?: 0;
 
             return [
                 'id' => $trip->id,
@@ -98,7 +102,7 @@ class BusApiController extends Controller
                     'phone' => $trip->driver->phone,
                     'rating' => (float) $trip->driver->avg_rating,
                 ] : null,
-                'available_seats' => max(1, $totalSeats - $bookedSeats),
+                'available_seats' => max(0, $totalSeats - $bookedSeats),
                 'total_seats' => $totalSeats,
                 'stops' => $trip->route?->stops ?? [],
             ];
@@ -160,6 +164,10 @@ class BusApiController extends Controller
     // 5. API Đặt vé & Tính cọc 30%
     public function createBooking(Request $request)
     {
+        if (!Auth::check()) {
+            return response()->json(['success' => false, 'message' => 'Vui lòng đăng nhập để đặt vé.'], 401);
+        }
+
         $validated = $request->validate([
             'trip_id' => 'required|exists:trips,id',
             'customer_name' => 'required|string|max:255',
@@ -174,6 +182,15 @@ class BusApiController extends Controller
         ]);
 
         $trip = Trip::with(['route.stops', 'bus'])->findOrFail($validated['trip_id']);
+
+        $occupied = \App\Services\SeatSegmentService::getAllBookedSeatsForTrip($trip->id);
+        $conflicted = array_intersect($validated['seat_numbers'], $occupied);
+        if (!empty($conflicted)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ghế ' . implode(', ', $conflicted) . ' đã được đặt trước đó!',
+            ], 409);
+        }
         
         // Calculate amount
         $insuranceFee = !empty($validated['has_insurance']) ? (count($validated['seat_numbers']) * 10000) : 0;
@@ -186,8 +203,10 @@ class BusApiController extends Controller
         $totalAmount += $insuranceFee;
 
         $isFull = (($validated['payment_choice'] ?? 'DEPOSIT') === 'FULL');
-        $paidAmount = $isFull ? $totalAmount : round($totalAmount * 0.3);
-        $paymentStatus = $isFull ? 'PAID' : 'PARTIALLY_PAID';
+        $paidAmount = 0;
+        $paymentStatus = 'UNPAID';
+        $firstStopId = $trip->route?->stops?->first()?->id ?? 1;
+        $lastStopId = $trip->route?->stops?->last()?->id ?? $firstStopId;
 
         $bookingCode = 'FUTA-' . strtoupper(Str::random(5));
         $qrToken = 'QR-' . Str::uuid()->toString();
@@ -195,6 +214,9 @@ class BusApiController extends Controller
         $booking = Booking::create([
             'booking_code' => $bookingCode,
             'trip_id' => $trip->id,
+            'user_id' => Auth::id(),
+            'pickup_stop_id' => $firstStopId,
+            'dropoff_stop_id' => $lastStopId,
             'booking_source' => 'API',
             'customer_name' => $validated['customer_name'],
             'customer_phone' => $validated['customer_phone'],
@@ -203,7 +225,7 @@ class BusApiController extends Controller
             'total_amount' => $totalAmount,
             'paid_amount' => $paidAmount,
             'payment_status' => $paymentStatus,
-            'payment_method' => 'ONLINE',
+            'payment_method' => $isFull ? 'VIETQR' : 'DEPOSIT_30',
             'checkin_status' => 'PENDING',
             'qr_token' => $qrToken,
             'notes' => "Đón: " . ($validated['pickup_stop_name'] ?? $trip->route?->origin) . " | Trả: " . ($validated['dropoff_stop_name'] ?? $trip->route?->destination),
@@ -245,6 +267,13 @@ class BusApiController extends Controller
             ->where('booking_code', $code)
             ->orWhere('qr_token', $code)
             ->firstOrFail();
+
+        if (!$booking->userCanAccess(Auth::user())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Bạn không có quyền xem thông tin vé này.',
+            ], 403);
+        }
 
         return response()->json([
             'success' => true,

@@ -365,7 +365,7 @@
                     <span class="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-tight">TẦNG 2 (DÃY B)</span>
                   </div>
                   <span class="px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-800 font-mono font-black text-xs">
-                    {{ formatPrice(trip.floor2_price || (trip.fare ? trip.fare - 10000 : 130000)) }}đ
+                    {{ formatPrice(trip.floor2_price ?? trip.floor1_price ?? trip.fare ?? 140000) }}đ
                   </span>
                 </div>
 
@@ -2037,7 +2037,7 @@ const userHasRealEmail = computed(() => {
 });
 
 const cleanCustomerName = computed(() => {
-  let name = (props.user?.name || customerForm.value?.name || 'Hành Khách').trim();
+  let name = (customerForm.value?.name || props.user?.name || 'Hành Khách').trim();
   // Loại bỏ tiền tố Sinh viên / Sinh vien
   name = name.replace(/^Sinh\s*viên\s+/i, '').replace(/^Sinh\s*vien\s+/i, '');
   // Nếu là username email như hieu_2251220108, lấy phần tên đầu viết hoa
@@ -2685,6 +2685,8 @@ const handleApplyVoucher = async () => {
       body: JSON.stringify({
         code: voucherCodeInput.value.trim(),
         amount: rawSeatPrice.value,
+        trip_id: props.trip?.id,
+        seat_numbers: selectedSeats.value.map(s => s.seat_number),
         seat_count: selectedSeats.value.length,
         email: customerForm.value.email || props.user?.email || '',
       }),
@@ -2707,11 +2709,16 @@ const handleApplyVoucher = async () => {
 };
 
 watch(() => selectedSeats.value.length, (newCount) => {
-  if (appliedVoucher.value && ['SINHVIEN0DONG', 'SINHVIEN100', 'SV0DONG', 'TET0DONG', 'VE0DONG'].includes((appliedVoucher.value.code || '').toUpperCase())) {
+  if (!appliedVoucher.value) return;
+  if (['SINHVIEN0DONG', 'SINHVIEN100', 'SV0DONG', 'TET0DONG', 'VE0DONG'].includes((appliedVoucher.value.code || '').toUpperCase())) {
     if (newCount > 1) {
       appliedVoucher.value = null;
       voucherError.value = 'Mã vé 0-Đồng chỉ áp dụng tối đa cho 1 ghế duy nhất. Đã hủy áp dụng mã vé 0-Đồng!';
+      return;
     }
+  }
+  if (newCount > 0 && voucherCodeInput.value) {
+    applyVoucher();
   }
 });
 

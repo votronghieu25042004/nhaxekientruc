@@ -553,10 +553,16 @@ const props = defineProps({
 });
 
 const activeMethod = ref('MBBANK'); // 'MBBANK' hoặc 'MOMO'
+const isPayingRemaining = ref(
+  ['DEPOSIT_PAID', 'PARTIAL', 'PARTIALLY_PAID'].includes(props.booking.payment_status) &&
+  Number(props.booking.remaining_amount || 0) > 0
+);
 const isPaid = ref(
-  props.booking.payment_status === 'PAID' || 
-  props.booking.payment_status === 'DEPOSIT_PAID' || 
-  props.booking.payment_status === 'PARTIALLY_PAID'
+  props.booking.payment_status === 'PAID' ||
+  (
+    ['DEPOSIT_PAID', 'PARTIAL', 'PARTIALLY_PAID'].includes(props.booking.payment_status) &&
+    Number(props.booking.remaining_amount || 0) <= 0
+  )
 );
 const isCancelled = ref(
   props.booking.payment_status === 'CANCELLED' ||
@@ -660,7 +666,10 @@ const checkStatus = async () => {
       if (timerInterval) clearInterval(timerInterval);
       return;
     }
-    if (res.data?.is_paid) {
+    const paymentCompleted = isPayingRemaining.value
+      ? res.data?.payment_status === 'PAID'
+      : Boolean(res.data?.is_paid);
+    if (paymentCompleted) {
       isPaid.value = true;
       if (pollInterval) clearInterval(pollInterval);
       if (timerInterval) clearInterval(timerInterval);
@@ -717,21 +726,23 @@ onMounted(() => {
     redirectToTicket();
     return;
   }
-  if (timeLeft.value <= 0) {
+  if (!isPayingRemaining.value && timeLeft.value <= 0) {
     isExpired.value = true;
     return;
   }
 
-  // Timer đếm ngược đúng 5 phút (300 giây)
-  timerInterval = setInterval(() => {
-    if (timeLeft.value > 0) {
-      timeLeft.value--;
-    } else {
-      clearInterval(timerInterval);
-      if (pollInterval) clearInterval(pollInterval);
-      isExpired.value = true;
-    }
-  }, 1000);
+  // Timer đếm ngược đúng 5 phút (300 giây) cho đơn giữ chỗ UNPAID
+  if (!isPayingRemaining.value) {
+    timerInterval = setInterval(() => {
+      if (timeLeft.value > 0) {
+        timeLeft.value--;
+      } else {
+        clearInterval(timerInterval);
+        if (pollInterval) clearInterval(pollInterval);
+        isExpired.value = true;
+      }
+    }, 1000);
+  }
 
   // Polling tự động kiểm tra mỗi 1.5 giây (Lắng nghe webhook/SePay thật từ máy chủ)
   pollInterval = setInterval(checkStatus, 1500);

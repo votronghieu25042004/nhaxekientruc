@@ -93,21 +93,22 @@ class VietQrService
         // 1. Số tiền cần thanh toán (Hỗ trợ tự động nhận diện đơn cọc 30% hoặc thanh toán đủ 100%)
         $amount = $customAmount;
         if ($amount === null) {
-            $isDeposit = ($booking->payment_method === 'DEPOSIT_30') 
-                || in_array($booking->payment_status, ['DEPOSIT_PAID', 'PARTIALLY_PAID'])
-                || str_contains($booking->notes ?? '', 'Cọc trước 30%');
+            $isDeposit = ($booking->payment_method === 'DEPOSIT_30')
+                || in_array($booking->payment_status, ['DEPOSIT_PAID', 'PARTIAL', 'PARTIALLY_PAID'])
+                || (empty($booking->payment_method) && str_contains($booking->notes ?? '', 'Cọc trước 30%'));
 
-            if ($isDeposit && in_array($booking->payment_status, ['UNPAID', 'PENDING', null])) {
-                // Khách đang thanh toán tiền cọc 30%
-                $amount = round((float)$booking->total_amount * 0.3);
-            } elseif ($booking->payment_status === 'PARTIAL' || $booking->payment_status === 'DEPOSIT_PAID') {
+            if ($booking->payment_status === 'PARTIAL' || $booking->payment_status === 'DEPOSIT_PAID' || $booking->payment_status === 'PARTIALLY_PAID') {
                 // Đã cọc rồi, thanh toán phần còn lại 70%
                 $amount = max(0, (float)$booking->total_amount - (float)$booking->paid_amount);
+            } elseif ($isDeposit && in_array($booking->payment_status, ['UNPAID', 'PENDING', null])) {
+                // Khách đang thanh toán tiền cọc 30%
+                $amount = round((float)$booking->total_amount * 0.3);
             } else {
                 $amount = (float)($booking->paid_amount ?: $booking->total_amount);
             }
         }
-        $amount = max(1000, (int)round($amount));
+        $amountInt = (int) round($amount);
+        $amount = $amountInt <= 0 ? 0 : max(1000, $amountInt);
 
         // 2. Nội dung chuyển tiền: VIẾT SÁT NHAU, KHÔNG DẤU CÁCH, KHÔNG GẠCH NGANG (e.g. VEKT2QFWP1)
         $cleanBookingCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $booking->booking_code));
