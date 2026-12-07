@@ -3,7 +3,7 @@
     <Navbar />
 
     <!-- 1. THANH TÌM KIẾM CHUYẾN XE CÓ AUTOCOMPLETE KHI GÕ ĐÀ NẴNG, HUẾ... -->
-    <div class="bg-white border-b border-slate-200 py-2.5 sm:py-4 shadow-xs md:sticky md:top-[68px] z-30">
+    <div class="bg-white border-b border-slate-200 py-2.5 sm:py-3.5 shadow-xs md:sticky md:top-16 z-30">
       <div class="max-w-7xl mx-auto px-3 sm:px-6">
         <!-- Khung tìm kiếm ngang Pill / Bo tròn -->
         <div class="bg-white border border-slate-300 hover:border-slate-400 rounded-2xl md:rounded-full shadow-sm p-1.5 md:p-2 flex flex-col md:flex-row items-stretch md:items-center gap-1.5 md:gap-0 transition-all">
@@ -238,7 +238,7 @@
         <!-- CỘT TRÁI: SIDEBAR BỘ LỌC CHUẨN ẢNH 2 (Chỉ hiện desktop lg) -->
         <!-- ============================================== -->
         <aside 
-          class="hidden lg:block lg:col-span-4 xl:col-span-3.5 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sticky top-[152px] max-h-[calc(100vh-170px)] overflow-y-auto custom-scrollbar"
+          class="hidden lg:block lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sticky top-[156px] max-h-[calc(100vh-172px)] overflow-y-auto custom-scrollbar"
         >
           
           <!-- Header Bộ Lọc + Nút Bỏ Lọc -->
@@ -262,69 +262,69 @@
             </button>
           </div>
 
-          <!-- Dãy Badge / Pill Filter Nhanh Bo Viền Tròn (Theo Ảnh 2) -->
+          <!-- Dãy Badge / Pill Filter Nhanh (100% tiêu chí có thật & hoạt động ngay) -->
           <div class="py-3 border-b border-slate-100 flex flex-wrap gap-1.5">
             <button
               type="button"
-              @click="toggleFastFilter('door_dropoff')"
+              @click="onlyBookable = !onlyBookable"
               class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer select-none"
-              :class="fastFilters.door_dropoff ? 'bg-red-50 border-red-500 text-red-700 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
+              :class="onlyBookable ? 'bg-emerald-50 border-emerald-500 text-emerald-700 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
             >
-              <span>🏠 Đón/Trả tận nơi</span>
+              <span>🎫 Còn vé đặt ngay</span>
             </button>
 
             <button
               type="button"
-              @click="openAccordion('operator')"
+              @click="toggleDepTime('morning')"
               class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer select-none"
-              :class="accordions.operator ? 'bg-indigo-50 border-indigo-400 text-indigo-700' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
+              :class="selectedDepTime === 'morning' ? 'bg-amber-50 border-amber-500 text-amber-800 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
             >
-              <span>🚌 Nhà xe</span>
+              <span>🌅 Sáng (06:00 - 12:00)</span>
             </button>
 
             <button
               type="button"
-              @click="openAccordion('pickup')"
-              class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer select-none"
-              :class="accordions.pickup ? 'bg-indigo-50 border-indigo-400 text-indigo-700' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
-            >
-              <span>Điểm lên</span>
-            </button>
-
-            <button
-              type="button"
-              @click="openAccordion('dropoff')"
-              class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer select-none"
-              :class="accordions.dropoff ? 'bg-indigo-50 border-indigo-400 text-indigo-700' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
-            >
-              <span>Điểm xuống</span>
-            </button>
-
-            <button
-              type="button"
-              @click="openAccordion('busType')"
+              @click="toggleDepTime('afternoon')"
               class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer select-none"
-              :class="accordions.busType ? 'bg-indigo-50 border-indigo-400 text-indigo-700' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
-            >
-              <span>🚌 Loại xe</span>
-            </button>
-
-            <button
-              type="button"
-              @click="toggleFastFilter('afternoon')"
-              class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer select-none"
-              :class="fastFilters.afternoon ? 'bg-amber-50 border-amber-500 text-amber-800 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
+              :class="selectedDepTime === 'afternoon' ? 'bg-orange-50 border-orange-500 text-orange-800 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
             >
               <span>☀️ Chiều (12:00 - 18:00)</span>
             </button>
 
             <button
               type="button"
-              @click="toggleFastFilter('night')"
+              @click="toggleDepTime('night')"
               class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer select-none"
-              :class="fastFilters.night ? 'bg-indigo-50 border-indigo-500 text-indigo-800 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
+              :class="selectedDepTime === 'night' ? 'bg-indigo-50 border-indigo-500 text-indigo-800 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
             >
               <span>🌙 Tối (18:00 - 24:00)</span>
+            </button>
+
+            <button
+              type="button"
+              @click="openAccordion('busType')"
+              class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer select-none"
+              :class="(accordions.busType || selectedBusTypes.length > 0) ? 'bg-red-50 border-red-400 text-red-700 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
+            >
+              <span>🚌 Loại xe</span>
+            </button>
+
+            <button
+              type="button"
+              @click="openAccordion('pickup')"
+              class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer select-none"
+              :class="(accordions.pickup || selectedPickupStops.length > 0) ? 'bg-indigo-50 border-indigo-400 text-indigo-700 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
+            >
+              <span>📍 Điểm lên</span>
+            </button>
+
+            <button
+              type="button"
+              @click="openAccordion('dropoff')"
+              class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer select-none"
+              :class="(accordions.dropoff || selectedDropoffStops.length > 0) ? 'bg-indigo-50 border-indigo-400 text-indigo-700 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
+            >
+              <span>🏁 Điểm xuống</span>
             </button>
           </div>
 
@@ -384,21 +384,23 @@
               </button>
 
               <div v-show="accordions.arrTime" class="mt-2.5 space-y-2 pl-1 animate-in fade-in duration-150">
-                <label v-for="t in arrTimeOptions" :key="t.id" class="flex items-center gap-2 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
-                  <input type="checkbox" v-model="selectedArrTimes" :value="t.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
-                  <span>{{ t.label }}</span>
+                <label v-for="t in arrTimeOptions" :key="t.id" class="flex items-center justify-between gap-2 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
+                  <span class="flex items-center gap-2">
+                    <input type="checkbox" v-model="selectedArrTimes" :value="t.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
+                    <span>{{ t.label }}</span>
+                  </span>
                 </label>
               </div>
             </div>
 
-            <!-- 3. LOẠI XE -->
-            <div class="py-3">
+            <!-- 3. LOẠI XE THỰC TẾ TRÊN TUYẾN -->
+            <div v-if="dynamicBusTypeOptions.length > 0" class="py-3">
               <button
                 type="button"
                 @click="accordions.busType = !accordions.busType"
                 class="w-full flex items-center justify-between text-left font-bold text-slate-900 group cursor-pointer"
               >
-                <span>Loại xe</span>
+                <span>Loại xe ({{ dynamicBusTypeOptions.length }})</span>
                 <svg
                   class="w-4 h-4 text-slate-400 transition-transform duration-200 group-hover:text-slate-700"
                   :class="accordions.busType ? 'rotate-180' : ''"
@@ -409,64 +411,45 @@
               </button>
 
               <div v-show="accordions.busType" class="mt-2.5 space-y-2 pl-1 animate-in fade-in duration-150">
-                <label v-for="bt in busTypeOptions" :key="bt.id" class="flex items-center gap-2 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
-                  <input type="checkbox" v-model="selectedBusTypes" :value="bt.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
-                  <span>{{ bt.label }}</span>
+                <label v-for="bt in dynamicBusTypeOptions" :key="bt.value" class="flex items-center justify-between gap-2 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
+                  <span class="flex items-center gap-2 min-w-0">
+                    <input type="checkbox" v-model="selectedBusTypes" :value="bt.value" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300 shrink-0" />
+                    <span class="truncate">{{ bt.label }}</span>
+                  </span>
+                  <span class="text-[10px] font-bold text-slate-400 shrink-0">({{ bt.count }})</span>
                 </label>
               </div>
             </div>
 
-            <!-- 4. TÍNH NĂNG XE KHÁCH -->
-            <div class="py-3">
+            <!-- 4. MỨC GIÁ VÉ -->
+            <div v-if="dynamicPriceOptions.length > 0" class="py-3">
               <button
                 type="button"
-                @click="accordions.features = !accordions.features"
+                @click="accordions.price = !accordions.price"
                 class="w-full flex items-center justify-between text-left font-bold text-slate-900 group cursor-pointer"
               >
-                <span>Tính năng xe khách</span>
+                <span>Mức giá vé</span>
                 <svg
                   class="w-4 h-4 text-slate-400 transition-transform duration-200 group-hover:text-slate-700"
-                  :class="accordions.features ? 'rotate-180' : ''"
+                  :class="accordions.price ? 'rotate-180' : ''"
                   viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 >
                   <path d="m6 9 6 6 6-6"></path>
                 </svg>
               </button>
 
-              <div v-show="accordions.features" class="mt-2.5 space-y-2 pl-1 animate-in fade-in duration-150">
-                <label v-for="feat in featureOptions" :key="feat.id" class="flex items-center gap-2 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
-                  <input type="checkbox" v-model="selectedFeatures" :value="feat.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
-                  <span>{{ feat.label }}</span>
+              <div v-show="accordions.price" class="mt-2.5 space-y-2 pl-1 animate-in fade-in duration-150">
+                <label v-for="pr in dynamicPriceOptions" :key="pr.id" class="flex items-center justify-between gap-2 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
+                  <span class="flex items-center gap-2">
+                    <input type="checkbox" v-model="selectedPriceRanges" :value="pr.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
+                    <span>{{ pr.label }}</span>
+                  </span>
+                  <span class="text-[10px] font-bold text-slate-400">({{ pr.count }})</span>
                 </label>
               </div>
             </div>
 
-            <!-- 5. NHÀ XE -->
-            <div class="py-3">
-              <button
-                type="button"
-                @click="accordions.operator = !accordions.operator"
-                class="w-full flex items-center justify-between text-left font-bold text-slate-900 group cursor-pointer"
-              >
-                <span>Nhà xe</span>
-                <svg
-                  class="w-4 h-4 text-slate-400 transition-transform duration-200 group-hover:text-slate-700"
-                  :class="accordions.operator ? 'rotate-180' : ''"
-                  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                >
-                  <path d="m6 9 6 6 6-6"></path>
-                </svg>
-              </button>
-
-              <div v-show="accordions.operator" class="mt-2.5 space-y-2 pl-1 animate-in fade-in duration-150">
-                <label v-for="op in operatorOptions" :key="op.id" class="flex items-center gap-2 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
-                  <input type="checkbox" v-model="selectedOperators" :value="op.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
-                  <span>{{ op.label }}</span>
-                </label>
-              </div>
-            </div>
-
-            <!-- 6. ĐIỂM LÊN XE (LỌC ĐỘNG THEO ĐIỂM ĐI TÌM KIẾM) -->
+            <!-- 5. ĐIỂM LÊN XE (LỌC ĐỘNG THEO ĐIỂM ĐI TÌM KIẾM) -->
             <div class="py-3">
               <button
                 type="button"
@@ -497,7 +480,7 @@
               </div>
             </div>
 
-            <!-- 7. ĐIỂM XUỐNG XE (LỌC ĐỘNG THEO ĐIỂM ĐẾN TÌM KIẾM) -->
+            <!-- 6. ĐIỂM XUỐNG XE (LỌC ĐỘNG THEO ĐIỂM ĐẾN TÌM KIẾM) -->
             <div class="py-3">
               <button
                 type="button"
@@ -528,38 +511,13 @@
               </div>
             </div>
 
-            <!-- 8. TIỆN NGHI & DỊCH VỤ -->
-            <div class="py-3">
-              <button
-                type="button"
-                @click="accordions.amenities = !accordions.amenities"
-                class="w-full flex items-center justify-between text-left font-bold text-slate-900 group cursor-pointer"
-              >
-                <span>Tiện nghi</span>
-                <svg
-                  class="w-4 h-4 text-slate-400 transition-transform duration-200 group-hover:text-slate-700"
-                  :class="accordions.amenities ? 'rotate-180' : ''"
-                  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                >
-                  <path d="m6 9 6 6 6-6"></path>
-                </svg>
-              </button>
-
-              <div v-show="accordions.amenities" class="mt-2.5 space-y-2 pl-1 animate-in fade-in duration-150">
-                <label v-for="am in amenityOptions" :key="am.id" class="flex items-center gap-2 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
-                  <input type="checkbox" v-model="selectedAmenities" :value="am.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
-                  <span>{{ am.label }}</span>
-                </label>
-              </div>
-            </div>
-
           </div>
         </aside>
 
         <!-- ============================================== -->
-        <!-- CỘT PHẢI: DANH SÁCH CHUYẾN XE (8.5 cols) -->
+        <!-- CỘT PHẢI: DANH SÁCH CHUYẾN XE (8 cols) -->
         <!-- ============================================== -->
-        <section class="lg:col-span-8 xl:col-span-8.5 space-y-4">
+        <section class="lg:col-span-8 space-y-4 min-w-0">
           
           <!-- Date Tabs Switcher: Hôm nay, Ngày mai, Ngày kia, Chọn ngày khác -->
           <div class="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
@@ -658,9 +616,11 @@
           <div
             v-for="trip in filteredTrips"
             :key="trip.id"
-            class="bg-white rounded-3xl border border-slate-200/90 hover:border-red-400 hover:shadow-lg transition-all p-4.5 sm:p-5 shadow-xs relative overflow-hidden group"
+            class="bg-white rounded-3xl border border-slate-200/90 hover:border-red-400 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-rose-500/10 transition-all duration-300 p-4.5 sm:p-5 shadow-xs relative overflow-hidden group card-hover-sweep"
             :class="{ 'opacity-80 bg-slate-50/50': trip.status === 'RUNNING' || trip.status === 'COMPLETED' }"
           >
+            <!-- Dải accent bên trái sáng lên khi hover -->
+            <div class="absolute inset-y-4 left-0 w-1 rounded-r-full bg-red-600 scale-y-0 group-hover:scale-y-100 transition-transform duration-300 origin-center"></div>
             <!-- Đường viền chỉ trạng thái màu cam khi xe đang chạy -->
             <div
               v-if="trip.status === 'RUNNING'"
@@ -738,29 +698,73 @@
                   </div>
                 </div>
 
-                <div class="flex-1 max-w-[180px] flex flex-col items-center">
+                <div class="flex-1 min-w-[140px] max-w-[235px] flex flex-col items-center">
                   <span
-                    v-if="trip.status === 'RUNNING'"
-                    class="text-[10px] font-bold text-orange-700 bg-orange-100 px-2 py-0.5 rounded-full"
+                    v-if="trip.status === 'RUNNING' || trip.status === 'IN_TRANSIT'"
+                    class="text-[10px] font-black text-orange-700 bg-orange-50 border border-orange-200 px-2.5 py-0.5 rounded-full flex items-center gap-1"
                   >
-                    ⚡ Đã xuất bến
+                    <span class="w-1.5 h-1.5 rounded-full bg-orange-500 animate-ping"></span>
+                    <span>Đang lăn bánh</span>
                   </span>
                   <span
                     v-else
-                    class="text-[10px] text-slate-500 font-bold"
+                    class="text-[10px] text-slate-600 font-bold bg-slate-100/90 px-2.5 py-0.5 rounded-full border border-slate-200/70"
                     :title="'Thời gian di chuyển thực tế (Đã tính ~1h dự phòng kẹt xe & nghỉ ngơi tại trạm dừng)'"
                   >
-                    {{ getTripDuration(trip) }}
+                    ⏱ {{ getTripDuration(trip) }}
                   </span>
 
-                  <!-- Line mũi tên -->
-                  <div class="w-full flex items-center mt-1">
-                    <div class="w-2.5 h-2.5 rounded-full" :class="trip.status === 'RUNNING' ? 'bg-orange-500' : 'bg-red-600'"></div>
+                  <!-- Cung Đường Vòng Cung Cao Tốc + Xe Khách VIP Lướt Trên Sóng Đường -->
+                  <div class="w-full h-10 mt-1 relative flex items-end justify-between px-1 overflow-hidden">
+                    <!-- SVG Đường cong Parabol nối Điểm đi ➔ Điểm đến -->
+                    <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 220 38" preserveAspectRatio="none" fill="none">
+                      <path
+                        d="M 10 30 Q 110 2 210 30"
+                        stroke="#E2E8F0"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                      />
+                      <path
+                        v-if="!isTripPast(trip) && trip.status !== 'COMPLETED' && trip.can_book !== false"
+                        d="M 10 30 Q 110 2 210 30"
+                        class="arc-flow-line"
+                        stroke="url(#tripArcGrad)"
+                        stroke-width="2.5"
+                        stroke-dasharray="7 7"
+                        stroke-linecap="round"
+                      />
+                      <defs>
+                        <linearGradient id="tripArcGrad" x1="10" y1="30" x2="210" y2="30" gradientUnits="userSpaceOnUse">
+                          <stop stop-color="#E11D48" />
+                          <stop offset="0.5" stop-color="#F59E0B" />
+                          <stop offset="1" stop-color="#10B981" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+
+                    <!-- Beacon Trạm Đi -->
+                    <div class="relative z-10 w-3 h-3 rounded-full mb-1" :class="trip.status === 'RUNNING' || trip.status === 'IN_TRANSIT' ? 'bg-orange-500 ring-4 ring-orange-100' : 'bg-red-600 ring-4 ring-rose-100'"></div>
+
+                    <!-- Xe khách VIP SVG lướt dọc đường cong hành trình (nếu còn mở bán) -->
                     <div
-                      class="flex-1 h-0.5 border-t border-dashed"
-                      :class="trip.status === 'RUNNING' ? 'border-orange-300' : 'border-slate-300'"
-                    ></div>
-                    <div class="w-2.5 h-2.5 rounded-full bg-emerald-600"></div>
+                      v-if="!isTripPast(trip) && trip.status !== 'COMPLETED' && trip.can_book !== false"
+                      class="arc-coach-glide absolute pointer-events-none z-20 flex items-center"
+                    >
+                      <svg class="w-9 h-5 drop-shadow-sm" viewBox="0 0 46 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="2" y="3" width="35" height="13" rx="3.5" fill="#DC2626"/>
+                        <rect x="2" y="11.5" width="35" height="2.8" fill="#991B1B"/>
+                        <rect x="5" y="5.5" width="7" height="4.5" rx="1" fill="#E0F2FE"/>
+                        <rect x="13.5" y="5.5" width="7" height="4.5" rx="1" fill="#E0F2FE"/>
+                        <rect x="22" y="5.5" width="7" height="4.5" rx="1" fill="#E0F2FE"/>
+                        <path d="M31 5.5H35C35.8 5.5 36.2 6.2 36.2 7.5V10H31V5.5Z" fill="#BAE6FD"/>
+                        <ellipse cx="41.5" cy="11.5" rx="4.5" ry="2.8" fill="#FDE047" opacity="0.85"/>
+                        <circle cx="10.5" cy="16.5" r="2.8" fill="#1E293B" stroke="#FFFFFF" stroke-width="1"/>
+                        <circle cx="29" cy="16.5" r="2.8" fill="#1E293B" stroke="#FFFFFF" stroke-width="1"/>
+                      </svg>
+                    </div>
+
+                    <!-- Beacon Trạm Đến -->
+                    <div class="relative z-10 w-3 h-3 rounded-full bg-emerald-600 ring-4 ring-emerald-100 mb-1"></div>
                   </div>
                 </div>
 
@@ -791,9 +795,10 @@
                   v-else
                   type="button"
                   @click="handleBookTrip(trip.id)"
-                  class="inline-block w-full sm:w-auto px-6 py-3.5 bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-700 hover:to-rose-700 active:scale-95 text-white font-black text-sm uppercase tracking-wider rounded-2xl shadow-lg shadow-red-500/30 text-center transition-all cursor-pointer"
+                  class="btn-glass-shine relative overflow-hidden group/cta inline-flex items-center justify-center gap-1.5 w-full sm:w-auto px-6 py-3.5 bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-700 hover:to-rose-700 active:scale-95 text-white font-black text-sm uppercase tracking-wider rounded-2xl shadow-lg shadow-red-500/30 text-center transition-all cursor-pointer"
                 >
-                  Chọn Ghế & Đặt Vé ➔
+                  <span>Chọn Ghế &amp; Đặt Vé</span>
+                  <span class="group-hover/cta:translate-x-1 transition-transform">➔</span>
                 </button>
               </div>
             </div>
@@ -847,31 +852,39 @@
 
           <!-- Body Filter Options -->
           <div class="p-4 overflow-y-auto space-y-4 flex-1 text-xs">
-            <!-- Fast Filters -->
+            <!-- Fast Filters (100% có thật & hoạt động) -->
             <div>
               <p class="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">Lọc Nhanh</p>
               <div class="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  @click="toggleFastFilter('door_dropoff')"
+                  @click="onlyBookable = !onlyBookable"
                   class="px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
-                  :class="fastFilters.door_dropoff ? 'bg-red-50 border-red-500 text-red-700 font-bold' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                  :class="onlyBookable ? 'bg-emerald-50 border-emerald-500 text-emerald-700 font-bold' : 'bg-slate-50 border-slate-200 text-slate-700'"
                 >
-                  <span>🏠 Đón/Trả tận nơi</span>
+                  <span>🎫 Còn vé đặt ngay</span>
                 </button>
                 <button
                   type="button"
-                  @click="toggleFastFilter('afternoon')"
+                  @click="toggleDepTime('morning')"
                   class="px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
-                  :class="fastFilters.afternoon ? 'bg-amber-50 border-amber-500 text-amber-800 font-bold' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                  :class="selectedDepTime === 'morning' ? 'bg-amber-50 border-amber-500 text-amber-800 font-bold' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                >
+                  <span>🌅 Sáng (06:00 - 12:00)</span>
+                </button>
+                <button
+                  type="button"
+                  @click="toggleDepTime('afternoon')"
+                  class="px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+                  :class="selectedDepTime === 'afternoon' ? 'bg-orange-50 border-orange-500 text-orange-800 font-bold' : 'bg-slate-50 border-slate-200 text-slate-700'"
                 >
                   <span>☀️ Chiều (12:00 - 18:00)</span>
                 </button>
                 <button
                   type="button"
-                  @click="toggleFastFilter('night')"
+                  @click="toggleDepTime('night')"
                   class="px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
-                  :class="fastFilters.night ? 'bg-indigo-50 border-indigo-500 text-indigo-800 font-bold' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                  :class="selectedDepTime === 'night' ? 'bg-indigo-50 border-indigo-500 text-indigo-800 font-bold' : 'bg-slate-50 border-slate-200 text-slate-700'"
                 >
                   <span>🌙 Tối (18:00 - 24:00)</span>
                 </button>
@@ -895,35 +908,52 @@
               </div>
             </div>
 
-            <!-- Loại xe -->
-            <div class="pt-3 border-t border-slate-100">
-              <p class="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">Loại Xe / Giường Nằm</p>
+            <!-- Loại xe thực tế -->
+            <div v-if="dynamicBusTypeOptions.length > 0" class="pt-3 border-t border-slate-100">
+              <p class="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">Loại Xe Thực Tế</p>
               <div class="space-y-2">
-                <label v-for="bt in busTypeOptions" :key="'m-bt-' + bt.id" class="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
-                  <input type="checkbox" v-model="selectedBusTypes" :value="bt.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
-                  <span>{{ bt.label }}</span>
+                <label v-for="bt in dynamicBusTypeOptions" :key="'m-bt-' + bt.value" class="flex items-center justify-between gap-2 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
+                  <span class="flex items-center gap-2.5">
+                    <input type="checkbox" v-model="selectedBusTypes" :value="bt.value" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
+                    <span>{{ bt.label }}</span>
+                  </span>
+                  <span class="text-[10px] text-slate-400 font-bold">({{ bt.count }})</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Mức giá vé -->
+            <div v-if="dynamicPriceOptions.length > 0" class="pt-3 border-t border-slate-100">
+              <p class="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">Mức Giá Vé</p>
+              <div class="space-y-2">
+                <label v-for="pr in dynamicPriceOptions" :key="'m-pr-' + pr.id" class="flex items-center justify-between gap-2 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
+                  <span class="flex items-center gap-2.5">
+                    <input type="checkbox" v-model="selectedPriceRanges" :value="pr.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
+                    <span>{{ pr.label }}</span>
+                  </span>
+                  <span class="text-[10px] text-slate-400 font-bold">({{ pr.count }})</span>
                 </label>
               </div>
             </div>
 
             <!-- Điểm đón -->
-            <div v-if="pickupStopOptions.length > 0" class="pt-3 border-t border-slate-100">
+            <div v-if="dynamicPickupStops.length > 0" class="pt-3 border-t border-slate-100">
               <p class="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">Điểm Đón</p>
               <div class="space-y-2 max-h-40 overflow-y-auto pr-1">
-                <label v-for="st in pickupStopOptions" :key="'m-pk-' + st.id" class="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
-                  <input type="checkbox" v-model="selectedPickupStops" :value="st.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
-                  <span>{{ st.label }}</span>
+                <label v-for="st in dynamicPickupStops" :key="'m-pk-' + st" class="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
+                  <input type="checkbox" v-model="selectedPickupStops" :value="st" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
+                  <span>{{ st }}</span>
                 </label>
               </div>
             </div>
 
             <!-- Điểm trả -->
-            <div v-if="dropoffStopOptions.length > 0" class="pt-3 border-t border-slate-100">
+            <div v-if="dynamicDropoffStops.length > 0" class="pt-3 border-t border-slate-100">
               <p class="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">Điểm Trả</p>
               <div class="space-y-2 max-h-40 overflow-y-auto pr-1">
-                <label v-for="st in dropoffStopOptions" :key="'m-dp-' + st.id" class="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
-                  <input type="checkbox" v-model="selectedDropoffStops" :value="st.id" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
-                  <span>{{ st.label }}</span>
+                <label v-for="st in dynamicDropoffStops" :key="'m-dp-' + st" class="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-950 cursor-pointer select-none">
+                  <input type="checkbox" v-model="selectedDropoffStops" :value="st" class="rounded text-red-600 focus:ring-red-500 w-4 h-4 border-slate-300" />
+                  <span>{{ st }}</span>
                 </label>
               </div>
             </div>
@@ -1101,56 +1131,30 @@ const alertRunningTrip = () => {
   alert('⚠️ Chuyến xe này đã xuất bến và đang di chuyển trên đường. Hệ thống đã đóng cổng đặt vé trực tuyến cho chuyến này. Quý khách vui lòng chọn chuyến xe tiếp theo!');
 };
 
-// Accordions
+// Accordions (Chỉ giữ các nhóm lọc có dữ liệu thật trong hệ thống)
 const accordions = reactive({
   depTime: false,
   arrTime: false,
-  busType: false,
-  features: false,
-  operator: false,
+  busType: true,
+  price: false,
   pickup: true,
   dropoff: true,
-  amenities: false,
 });
 
 const openAccordion = (name) => { accordions[name] = true; };
 
-// Fast Filter Badges
-const fastFilters = reactive({
-  door_dropoff: false,
-  afternoon: false,
-  night: false,
-});
-
+const onlyBookable = ref(false);
 const selectedDepTime = ref('');
 const toggleDepTime = (typeId) => {
-  if (selectedDepTime.value === typeId) {
-    selectedDepTime.value = '';
-    fastFilters.afternoon = false;
-    fastFilters.night = false;
-  } else {
-    selectedDepTime.value = typeId;
-    fastFilters.afternoon = (typeId === 'afternoon');
-    fastFilters.night = (typeId === 'night');
-  }
-};
-
-const toggleFastFilter = (type) => {
-  if (type === 'afternoon' || type === 'night') {
-    toggleDepTime(type);
-  } else {
-    fastFilters[type] = !fastFilters[type];
-  }
+  selectedDepTime.value = selectedDepTime.value === typeId ? '' : typeId;
 };
 
 // Checkboxes
 const selectedArrTimes = ref([]);
 const selectedBusTypes = ref([]);
-const selectedFeatures = ref([]);
-const selectedOperators = ref([]);
+const selectedPriceRanges = ref([]);
 const selectedPickupStops = ref([]);
 const selectedDropoffStops = ref([]);
-const selectedAmenities = ref([]);
 
 const depTimeOptions = [
   { id: 'early', label: 'Sáng sớm (00:00 - 06:00)' },
@@ -1166,33 +1170,53 @@ const arrTimeOptions = [
   { id: 'night', label: 'Buổi tối (18:00 - 24:00)' },
 ];
 
-const busTypeOptions = [
-  { id: 'limousine', label: 'Limousine VIP 34 Phòng' },
-  { id: 'sleeper', label: 'VIP Giường Nằm 40 Chỗ' },
-  { id: 'seater', label: 'Ghế Ngồi Cao Cấp 28 Chỗ' },
-  { id: 'palace', label: 'Cung Điện Di Động VIP' },
-];
+const getHourBucket = (timeStr) => {
+  if (!timeStr) return null;
+  let hour = 0;
+  if (typeof timeStr === 'string' && timeStr.length >= 13 && /^\d{4}-\d{2}-\d{2}/.test(timeStr)) {
+    hour = parseInt(timeStr.substring(11, 13), 10);
+  } else {
+    hour = new Date(timeStr).getHours();
+  }
+  if (Number.isNaN(hour)) return null;
+  if (hour >= 0 && hour < 6) return 'early';
+  if (hour >= 6 && hour < 12) return 'morning';
+  if (hour >= 12 && hour < 18) return 'afternoon';
+  return 'night';
+};
 
-const featureOptions = [
-  { id: 'wifi', label: 'Wifi tốc độ cao miễn phí' },
-  { id: 'usb', label: 'Cổng sạc Type-C & USB' },
-  { id: 'water', label: 'Nước uống & khăn lạnh' },
-  { id: 'curtain', label: 'Rèm che riêng tư từng phòng' },
-  { id: 'uv', label: 'Khử khuẩn ion kháng khuẩn' },
-];
+// Sinh danh sách Loại xe thật từ đúng các chuyến đang có trên hệ thống
+const dynamicBusTypeOptions = computed(() => {
+  const counts = new Map();
+  rawTrips.value.forEach(t => {
+    const label = String(t.bus?.bus_type || t.bus?.model || '').trim();
+    if (!label) return;
+    counts.set(label, (counts.get(label) || 0) + 1);
+  });
+  return Array.from(counts.entries()).map(([label, count]) => ({
+    value: label,
+    label,
+    count,
+  }));
+});
 
-const operatorOptions = [
-  { id: 'express', label: 'nhaxekientruc Express' },
-  { id: 'luxury', label: 'nhaxekientruc VIP Luxury' },
-  { id: 'royal', label: 'nhaxekientruc Royal Star' },
-];
-
-const amenityOptions = [
-  { id: 'home_drop', label: 'Trả tận nhà' },
-  { id: 'home_pick', label: 'Đón tận nơi' },
-  { id: 'deposit_30', label: 'Cọc linh hoạt 30%' },
-  { id: 'qr_ticket', label: 'Vé điện tử QR Check-in' },
-];
+// Sinh danh sách Mức giá thật từ các chuyến đang hiển thị
+const dynamicPriceOptions = computed(() => {
+  const buckets = [
+    { id: 'under_200', label: 'Dưới 200.000đ', min: 0, max: 199999 },
+    { id: '200_350', label: '200.000đ – 350.000đ', min: 200000, max: 350000 },
+    { id: 'over_350', label: 'Trên 350.000đ', min: 350001, max: Number.MAX_SAFE_INTEGER },
+  ];
+  return buckets
+    .map(b => ({
+      ...b,
+      count: rawTrips.value.filter(t => {
+        const p = Number(t.price || t.base_price || 0);
+        return p >= b.min && p <= b.max;
+      }).length,
+    }))
+    .filter(b => b.count > 0);
+});
 
 const dynamicPickupStops = computed(() => {
   const stopsSet = new Set();
@@ -1288,15 +1312,13 @@ const dynamicDropoffStops = computed(() => {
 
 const activeFilterCount = computed(() => {
   let count = 0;
-  if (fastFilters.door_dropoff) count++;
+  if (onlyBookable.value) count++;
   if (selectedDepTime.value) count++;
   count += selectedArrTimes.value.length;
   count += selectedBusTypes.value.length;
-  count += selectedFeatures.value.length;
-  count += selectedOperators.value.length;
+  count += selectedPriceRanges.value.length;
   count += selectedPickupStops.value.length;
   count += selectedDropoffStops.value.length;
-  count += selectedAmenities.value.length;
   if (originInput.value) count++;
   if (destinationInput.value) count++;
   return count;
@@ -1345,35 +1367,48 @@ const rawTrips = computed(() => {
 const filteredTrips = computed(() => {
   let list = [...rawTrips.value];
 
+  if (onlyBookable.value) {
+    list = list.filter(t => isBookableTrip(t));
+  }
+
   if (selectedDepTime.value) {
-    list = list.filter(t => {
-      const hour = new Date(t.departure_time).getHours();
-      if (selectedDepTime.value === 'early') return hour >= 0 && hour < 6;
-      if (selectedDepTime.value === 'morning') return hour >= 6 && hour < 12;
-      if (selectedDepTime.value === 'afternoon') return hour >= 12 && hour < 18;
-      if (selectedDepTime.value === 'night') return hour >= 18 && hour < 24;
-      return true;
-    });
+    list = list.filter(t => getHourBucket(t.departure_time) === selectedDepTime.value);
+  }
+
+  if (selectedArrTimes.value.length > 0) {
+    list = list.filter(t => selectedArrTimes.value.includes(getHourBucket(t.arrival_time || t.departure_time)));
   }
 
   if (selectedPickupStops.value.length > 0) {
     list = list.filter(t => {
       const stops = t.route?.stops || [];
-      return stops.some(s => selectedPickupStops.value.includes(s.stop_name));
+      return stops.some(s => selectedPickupStops.value.includes((s.stop_name || '').trim()));
     });
   }
 
   if (selectedDropoffStops.value.length > 0) {
     list = list.filter(t => {
       const stops = t.route?.stops || [];
-      return stops.some(s => selectedDropoffStops.value.includes(s.stop_name));
+      return stops.some(s => selectedDropoffStops.value.includes((s.stop_name || '').trim()));
     });
   }
 
   if (selectedBusTypes.value.length > 0) {
     list = list.filter(t => {
-      const type = (t.bus?.bus_type || '').toLowerCase();
-      return selectedBusTypes.value.some(b => type.includes(b.toLowerCase()));
+      const type = String(t.bus?.bus_type || t.bus?.model || '').trim();
+      return selectedBusTypes.value.includes(type);
+    });
+  }
+
+  if (selectedPriceRanges.value.length > 0) {
+    list = list.filter(t => {
+      const price = Number(t.price || t.base_price || 0);
+      return selectedPriceRanges.value.some(pid => {
+        if (pid === 'under_200') return price < 200000;
+        if (pid === '200_350') return price >= 200000 && price <= 350000;
+        if (pid === 'over_350') return price > 350000;
+        return true;
+      });
     });
   }
 
@@ -1411,17 +1446,13 @@ const resetAllFilters = () => {
   originInput.value = '';
   destinationInput.value = '';
   dateInput.value = todayStr;
-  fastFilters.door_dropoff = false;
-  fastFilters.afternoon = false;
-  fastFilters.night = false;
+  onlyBookable.value = false;
   selectedDepTime.value = '';
   selectedArrTimes.value = [];
   selectedBusTypes.value = [];
-  selectedFeatures.value = [];
-  selectedOperators.value = [];
+  selectedPriceRanges.value = [];
   selectedPickupStops.value = [];
   selectedDropoffStops.value = [];
-  selectedAmenities.value = [];
   sortBy.value = 'scheduled_first';
   router.get('/trips');
 };
@@ -1443,4 +1474,57 @@ const formatTime = (timeStr) => {
 .custom-scrollbar::-webkit-scrollbar { width: 5px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: #f8fafc; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+/* Cung đường vòng cung có dòng chảy nét đứt + xe khách chạy theo quỹ đạo cong */
+@keyframes arcDashFlow {
+  0% { stroke-dashoffset: 28; }
+  100% { stroke-dashoffset: 0; }
+}
+.arc-flow-line {
+  animation: arcDashFlow 1.1s linear infinite;
+}
+
+@keyframes arcCoachFlight {
+  0% { left: -24px; bottom: 2px; transform: rotate(-10deg) scale(0.9); opacity: 0; }
+  15% { opacity: 1; }
+  50% { left: calc(50% - 18px); bottom: 18px; transform: rotate(0deg) scale(1.06); opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: calc(100% - 14px); bottom: 2px; transform: rotate(10deg) scale(0.9); opacity: 0; }
+}
+.arc-coach-glide {
+  animation: arcCoachFlight 4.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.group:hover .arc-coach-glide {
+  animation-duration: 2.5s;
+}
+
+.card-hover-sweep::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgba(254, 226, 226, 0.32) 50%, transparent 65%);
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+.card-hover-sweep:hover::before {
+  transform: translateX(100%);
+  transition: transform 0.8s ease;
+}
+
+.btn-glass-shine::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: skewX(-20deg);
+  animation: tripCtaShine 4s infinite;
+}
+@keyframes tripCtaShine {
+  0% { left: -120%; }
+  22% { left: 180%; }
+  100% { left: 180%; }
+}
 </style>

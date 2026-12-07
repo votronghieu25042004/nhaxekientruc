@@ -158,9 +158,35 @@
                   <div class="text-[10px] text-slate-400">Soát vé QR, thu tiền mặt ca trực</div>
                 </div>
               </Link>
+
+              <!-- 6. Đăng Xuất Admin Để Chuyển Sang Khách Hàng -->
+              <button
+                type="button"
+                @click="handleLogout"
+                class="w-full text-left flex items-center gap-2.5 p-2 rounded-xl bg-red-50/70 hover:bg-red-100 text-red-700 font-black transition cursor-pointer border border-red-200/80 mt-1"
+              >
+                <div class="w-7 h-7 rounded-lg bg-red-600 text-white flex items-center justify-center text-xs">
+                  🚪
+                </div>
+                <div>
+                  <div class="font-black text-red-700">Đăng Xuất Tài Khoản</div>
+                  <div class="text-[10px] text-red-500 font-medium">Thoát Admin để đăng nhập Khách hàng</div>
+                </div>
+              </button>
             </div>
           </div>
         </div>
+
+        <!-- Nút Đăng Xuất Trực Tiếp Ngay Trên Header Admin -->
+        <button
+          type="button"
+          @click="handleLogout"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 hover:border-red-300 font-bold text-xs transition active:scale-95 cursor-pointer whitespace-nowrap shadow-2xs"
+          title="Đăng xuất Admin để đăng nhập tài khoản Khách hàng hoặc tài khoản khác"
+        >
+          <span>🚪</span>
+          <span>Đăng xuất</span>
+        </button>
       </div>
     </div>
 
@@ -626,23 +652,29 @@
             </div>
 
             <!-- Footer Drawer -->
-            <div class="p-3 bg-slate-50 border-t border-slate-200 text-center text-[10px] text-slate-400">
-              Admin Mobile Dashboard • nhaxekientruc Đà Nẵng
+            <div class="p-3 bg-slate-50 border-t border-slate-200 space-y-2">
+              <button
+                type="button"
+                @click="isMobileAdminOpen = false; handleLogout()"
+                class="w-full py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 transition"
+              >
+                <span>🚪</span>
+                <span>Đăng Xuất Admin (Về Trang Khách)</span>
+              </button>
+              <div class="text-center text-[10px] text-slate-400">
+                Admin Mobile Dashboard • nhaxekientruc Đà Nẵng
+              </div>
             </div>
           </div>
         </div>
       </div>
     </Teleport>
-
-    <!-- Floating Persistent AI Assistant -->
-    <AiChatModal />
   </header>
 </template>
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue';
-import { Link } from '@inertiajs/vue3';
-import AiChatModal from './AiChatModal.vue';
+import { Link, router } from '@inertiajs/vue3';
 import NotificationDropdown from './NotificationDropdown.vue';
 
 defineProps({
@@ -661,6 +693,17 @@ const isMobileAdminOpen = ref(false);
 const dropdownRef = ref(null);
 const chatBadgeCount = ref(0);
 let chatBadgeTimer = null;
+
+const handleLogout = () => {
+  isDropdownOpen.value = false;
+  try {
+    localStorage.removeItem('bushub_saved_vouchers');
+    localStorage.removeItem('saved_vouchers');
+    localStorage.removeItem('nhaxekientruc_saved_vouchers');
+    localStorage.removeItem('nhaxekientruc_read_notifs');
+  } catch (e) {}
+  router.post('/logout');
+};
 
 let badgeStopped = false;
 const refreshChatBadge = async () => {

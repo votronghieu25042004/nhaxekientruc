@@ -1,6 +1,6 @@
 <template>
-  <div>
-    <!-- TRỢ LÝ AI (GÓC DƯỚI MÀN HÌNH, TRÁNH CHE THANH MENU MOBILE) -->
+  <div v-if="!isInternalStaffRole">
+    <!-- TRỢ LÝ AI (CHỈ HIỂN THỊ CHO KHÁCH HÀNG / KHÁCH VÃNG LAI, ẨN HOÀN TOÀN VỚI ADMIN, TÀI XẾ, LƠ XE) -->
     <div
       v-if="!isOpen"
       class="fixed bottom-[76px] right-2 sm:bottom-6 sm:right-6 z-40 flex flex-col items-center cursor-pointer group select-none"
@@ -3371,6 +3371,11 @@ const currentUser = computed(() => {
   return authUserOverride.value || page.props.auth?.user || null;
 });
 
+const isInternalStaffRole = computed(() => {
+  const role = String(currentUser.value?.role || page.props.auth?.user?.role || '').toLowerCase().trim();
+  return ['admin', 'driver', 'conductor', 'staff'].includes(role);
+});
+
 const getMissingAuthMode = (u) => {
   if (!u) return 'auth_required';
   const cleanPhone = String(u.phone || '').replace(/\D/g, '');
@@ -4227,6 +4232,10 @@ const emailLogs = ref([
 ]);
 
 const openModal = () => {
+  if (isInternalStaffRole.value) {
+    isOpen.value = false;
+    return;
+  }
   isOpen.value = true;
   isAiTyping.value = false;
   if (!chatSessions.value || chatSessions.value.length === 0) {
@@ -4248,6 +4257,12 @@ const closeModal = () => {
   isCallModeActive.value = false;
   stopAllPaymentPolling();
 };
+
+watch(isInternalStaffRole, (staff) => {
+  if (staff && isOpen.value) {
+    closeModal();
+  }
+});
 
 onUnmounted(() => {
   window.removeEventListener('focus', handleWindowFocusSync);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\Booking;
+use App\Models\Driver;
 use App\Models\Trip;
 use Carbon\Carbon;
 
@@ -13,65 +14,106 @@ class NotificationController extends Controller
     /**
      * Lấy danh sách thông báo theo phân quyền người dùng (Khách hàng, Admin, Lơ xe, Tài xế)
      */
-    public function getNotifications(?Request $request = null)
+    public function getNotifications(Request $request)
     {
         $user = Auth::user();
-        $role = $user ? $user->role : 'customer';
+        $userRole = $user ? strtolower(trim((string) ($user->role ?? 'customer'))) : 'customer';
+        $requestedPortal = strtolower(trim((string) $request->query('portal', '')));
 
-        $sessionReadIds = session('read_notifications', []);
+        // Chỉ Admin mới được xem thông báo theo portal khi đang kiểm tra giao diện Tài xế / Lơ xe.
+        // Tài xế, Lơ xe hoặc Khách hàng luôn khóa cứng đúng theo vai trò thực của tài khoản.
+        if ($userRole === 'admin' && in_array($requestedPortal, ['driver', 'conductor', 'staff'], true)) {
+            $role = $requestedPortal;
+        } else {
+            $role = $userRole;
+        }
+
+        $userIdKey = $user ? (string) $user->id : 'guest';
+        $sessionKey = "read_notifications_{$userIdKey}_{$role}";
+        $sessionReadIds = session($sessionKey, []);
+        if (!is_array($sessionReadIds)) {
+            $sessionReadIds = [];
+        }
+
         $notifications = [];
 
         if ($role === 'admin') {
-            // 1. Thông báo cho Admin
-            $pendingRefunds = Booking::where('refund_status', 'PENDING')->orderBy('created_at', 'desc')->take(3)->get();
+            // 1. Thông báo vận hành cho Quản trị viên
+            $pendingRefunds = Booking::where('refund_status', 'PENDING')
+                ->orderBy('created_at', 'desc')
+                ->take(3)
+                ->get();
+
             foreach ($pendingRefunds as $b) {
                 $notifications[] = [
-                    'id' => 'refund_' . $b->id,
+                    'id' => 'admin_refund_' . $b->id,
                     'type' => 'refund',
                     'icon' => '🚫',
-                    'title' => 'Yêu cầu hoàn tiền vé #' . $b->booking_code,
-                    'content' => "Khách hàng {$b->customer_name} yêu cầu hoàn " . number_format($b->refund_amount ?: $b->paid_amount) . "đ. Cần xét duyệt!",
-                    'detail' => "Khách hàng: {$b->customer_name}\nSố điện thoại: {$b->customer_phone}\nMã vé: #{$b->booking_code}\nSố tiền đề nghị hoàn: " . number_format($b->refund_amount ?: $b->paid_amount) . " VNĐ.\nLý do: " . ($b->refund_reason ?: 'Khách hàng đổi lịch trình công tác') . ".\nVui lòng vào mục Quản lý hoàn tiền để rà soát và phê duyệt chuyển khoản cho khách.",
+                    'title' => '[Hoàn tiền] Yêu cầu hủy vé #' . $b->booking_code,
+                    'content' => "Khách {$b->customer_name} đề nghị hoàn " . number_format($b->refund_amount ?: $b->paid_amount) . "đ. Chờ Admin duyệt!",
+                    'detail' => "Khách hàng: {$b->customer_name}\nSố điện thoại: {$b->customer_phone}\nMã vé: #{$b->booking_code}\nSố tiền đề nghị hoàn: " . number_format($b->refund_amount ?: $b->paid_amount) . " VNĐ.\nLý do: " . ($b->refund_reason ?: 'Khách hàng thay đổi lịch trình') . ".\nVui lòng vào mục Hoàn Tiền & Hủy Vé để rà soát và phê duyệt.",
                     'time' => $b->created_at ? $b->created_at->diffForHumans() : 'Vừa xong',
                     'link' => '/admin/refunds',
-                    'action_label' => 'Xem Xét Duyệt Hoàn Tiền',
-                    'is_read' => in_array('refund_' . $b->id, $sessionReadIds),
+                    'action_label' => 'Xét Duyệt Hoàn Tiền',
+                    'is_read' => in_array('admin_refund_' . $b->id, $sessionReadIds, true),
                 ];
             }
 
-            $recentBookings = Booking::with('trip.route')->orderBy('created_at', 'desc')->take(4)->get();
+            $recentBookings = Booking::with('trip.route')
+                ->orderBy('created_at', 'desc')
+                ->take(4)
+                ->get();
+
             foreach ($recentBookings as $b) {
-                $statusText = $b->payment_status === 'PAID' ? 'Đã thanh toán 100%' : 'Đã đặt cọc 30%';
+                $statusText = $b->payment_status === 'PAID'
+                    ? 'Đã thanh toán 100%'
+                    : ($b->payment_status === 'DEPOSIT' ? 'Đã đặt cọc 30%' : 'Chờ thanh toán');
                 $routeName = $b->trip?->route?->name ?? 'Tuyến liên tỉnh';
                 $notifications[] = [
-                    'id' => 'booking_' . $b->id,
+                    'id' => 'admin_booking_' . $b->id,
                     'type' => 'booking',
-                    'icon' => '🎫',
-                    'title' => 'Đơn đặt vé mới #' . $b->booking_code,
-                    'content' => "{$b->customer_name} ({$b->customer_phone}) vừa đặt {$routeName} - {$statusText}.",
-                    'detail' => "Khách hàng {$b->customer_name} ({$b->customer_phone}) vừa hoàn tất đặt chỗ chuyến {$routeName}.\nTrạng thái: {$statusText}.\nTổng tiền: " . number_format($b->total_amount) . " VNĐ (Đã thu: " . number_format($b->paid_amount) . " VNĐ).\nHóa đơn và mã vé điện tử đã được hệ thống tự động xuất lưu trữ tại thư mục PDF.",
+                    'icon' => '🛡️',
+                    'title' => '[Điều hành] Đơn vé mới #' . $b->booking_code,
+                    'content' => "{$b->customer_name} ({$b->customer_phone}) đặt {$routeName} — {$statusText}.",
+                    'detail' => "Thông báo giám sát hệ thống:\n• Mã đơn: #{$b->booking_code}\n• Hành khách: {$b->customer_name} ({$b->customer_phone})\n• Tuyến: {$routeName}\n• Trạng thái: {$statusText}\n• Tổng tiền: " . number_format($b->total_amount) . " VNĐ (Đã thu: " . number_format($b->paid_amount) . " VNĐ).",
                     'time' => $b->created_at ? $b->created_at->diffForHumans() : 'Gần đây',
                     'link' => '/admin/trips',
-                    'action_label' => 'Xem Quản Lý Vé',
-                    'is_read' => in_array('booking_' . $b->id, $sessionReadIds),
+                    'action_label' => 'Mở Quản Lý Chuyến & Vé',
+                    'is_read' => in_array('admin_booking_' . $b->id, $sessionReadIds, true),
                 ];
             }
         } elseif ($role === 'driver') {
-            // 2. Thông báo cho Tài xế
-            $todayTrips = Trip::with('route')->whereDate('departure_time', Carbon::today())->take(2)->get();
+            // 2. Thông báo điều phối cho Tài xế
+            $todayTripsQuery = Trip::with('route')->whereDate('departure_time', '>=', Carbon::today());
+            if ($userRole === 'driver' && $user) {
+                $driverRecord = Driver::where('user_id', $user->id)->first()
+                    ?? ($user->phone ? Driver::where('phone', $user->phone)->first() : null)
+                    ?? ($user->email ? Driver::where('email', $user->email)->first() : null);
+                if ($driverRecord) {
+                    $assignedQuery = (clone $todayTripsQuery)->where(function ($q) use ($driverRecord) {
+                        $q->where('driver_id', $driverRecord->id)
+                          ->orWhere('second_driver_id', $driverRecord->id);
+                    });
+                    if ($assignedQuery->exists()) {
+                        $todayTripsQuery = $assignedQuery;
+                    }
+                }
+            }
+
+            $todayTrips = $todayTripsQuery->orderBy('departure_time', 'asc')->take(2)->get();
             foreach ($todayTrips as $t) {
-                $depTime = $t->departure_time ? Carbon::parse($t->departure_time)->format('H:i') : '07:00';
+                $depTime = $t->departure_time ? Carbon::parse($t->departure_time)->format('H:i d/m') : '07:00';
                 $notifications[] = [
                     'id' => 'driver_trip_' . $t->id,
                     'type' => 'trip',
-                    'icon' => '🚍',
+                    'icon' => '🧑‍✈️',
                     'title' => 'Điều phối chuyến xe #' . $t->trip_code,
-                    'content' => "Lộ trình {$t->route?->name}. Xuất bến lúc {$depTime}. Hãy kiểm tra an toàn phương tiện!",
-                    'detail' => "Bác tài đã được phân công phụ trách chuyến xe #{$t->trip_code}.\nTuyến: {$t->route?->name}.\nGiờ xuất bến: {$depTime} hôm nay.\nYêu cầu chuẩn bị:\n• Kiểm tra áp suất lốp, dầu nhớt và hệ thống phanh an toàn.\n• Khởi động camera hành trình và thiết bị định vị GPS trước khi rời bến 15 phút.",
-                    'time' => 'Hôm nay',
+                    'content' => "Lộ trình {$t->route?->name}. Xuất bến lúc {$depTime}. Kiểm tra an toàn xe trước giờ chạy!",
+                    'detail' => "Bác tài được phân công phụ trách chuyến xe #{$t->trip_code}.\nTuyến: {$t->route?->name}.\nGiờ xuất bến: {$depTime}.\nYêu cầu chuẩn bị:\n• Kiểm tra 8 hạng mục an toàn phương tiện (lốp, phanh, dầu, đèn).\n• Bật GPS trực tuyến và camera hành trình trước khi rời bến 15 phút.",
+                    'time' => 'Lịch chạy',
                     'link' => '/driver',
                     'action_label' => 'Mở Bàn Điều Khiển Lái Xe',
-                    'is_read' => in_array('driver_trip_' . $t->id, $sessionReadIds),
+                    'is_read' => in_array('driver_trip_' . $t->id, $sessionReadIds, true),
                 ];
             }
 
@@ -79,29 +121,42 @@ class NotificationController extends Controller
                 'id' => 'driver_safety',
                 'type' => 'safety',
                 'icon' => '⚠️',
-                'title' => 'Quy định an toàn & Nghỉ ngơi',
-                'content' => 'Quy định pháp luật: Chú ý đổi ca lái xe sau 4 tiếng liên tục để đảm bảo an toàn tuyệt đối.',
-                'detail' => "Theo quy chuẩn an toàn giao thông đường bộ và quy chế vận tải Nhà xe Kiến Trúc:\n• Nghiêm cấm tài xế lái xe liên tục quá 4 giờ.\n• Mỗi tài xế phải nghỉ ngơi tối thiểu 15 phút sau mỗi chặng dài.\n• Giữ tốc độ an toàn qua các đoạn đèo dốc và khu dân cư.",
-                'time' => 'Hệ thống',
+                'title' => 'Quy định đổi ca lái 4 giờ & An toàn',
+                'content' => 'Lưu ý an toàn: Đổi ca lái xe phụ sau 4 tiếng liên tục và nhấn SOS ngay nếu gặp sự cố.',
+                'detail' => "Quy chuẩn vận hành Nhà xe Kiến Trúc:\n• Không lái xe liên tục quá 4 giờ.\n• Nghỉ tối thiểu 15 phút sau mỗi chặng dài.\n• Quan sát danh sách lưu ý hành khách say xe trên màn hình Tài xế.",
+                'time' => 'Vận hành',
                 'link' => '/driver',
-                'action_label' => 'Xem Lịch Trình',
-                'is_read' => in_array('driver_safety', $sessionReadIds),
+                'action_label' => 'Xem Chuyến Của Tôi',
+                'is_read' => in_array('driver_safety', $sessionReadIds, true),
             ];
         } elseif ($role === 'conductor' || $role === 'staff') {
-            // 3. Thông báo cho Lơ xe / Phụ xe
-            $activeTrip = Trip::with('route')->whereIn('status', ['BOARDING', 'READY', 'IN_TRANSIT'])->first();
+            // 3. Thông báo tác nghiệp cho Lơ xe / Phụ xe
+            $activeTripQuery = Trip::with('route')->whereIn('status', ['BOARDING', 'READY', 'IN_TRANSIT']);
+            if ($userRole !== 'admin' && $user) {
+                $myActiveQuery = (clone $activeTripQuery)->where(function ($q) use ($user) {
+                    $q->where('conductor_id', $user->id)
+                      ->orWhere('second_conductor_id', $user->id);
+                });
+                if ($myActiveQuery->exists()) {
+                    $activeTripQuery = $myActiveQuery;
+                }
+            }
+
+            $activeTrip = $activeTripQuery->orderBy('departure_time', 'asc')->first()
+                ?? Trip::with('route')->whereDate('departure_time', '>=', Carbon::today())->orderBy('departure_time', 'asc')->first();
+
             if ($activeTrip) {
                 $notifications[] = [
                     'id' => 'conductor_pax_' . $activeTrip->id,
                     'type' => 'passenger',
-                    'icon' => '🚶',
-                    'title' => 'Danh sách đón trả khách #' . $activeTrip->trip_code,
-                    'content' => "Chuyến {$activeTrip->route?->name} đang đón khách. Kiểm tra vé điện tử và số ghế trước khi xuất bến.",
-                    'detail' => "Chuyến xe #{$activeTrip->trip_code} ({$activeTrip->route?->name}) đang trong quá trình đón khách.\nNhiệm vụ phụ xe:\n• Dùng camera quét mã QR trên vé điện tử của từng khách.\n• Hướng dẫn hành khách lên đúng số giường/ghế quy định.\n• Kiểm tra thu phần tiền 70% còn lại đối với các đơn vé chọn hình thức đặt cọc 30%.",
-                    'time' => 'Đang chạy',
+                    'icon' => '🎫',
+                    'title' => 'Soát vé & Đón khách #' . $activeTrip->trip_code,
+                    'content' => "Chuyến {$activeTrip->route?->name}: dùng camera quét QR check-in và thu nốt 70% với vé cọc.",
+                    'detail' => "Chuyến xe #{$activeTrip->trip_code} ({$activeTrip->route?->name}).\nNhiệm vụ Lơ xe:\n• Quét mã QR trên vé điện tử khi hành khách lên xe.\n• Thu 70% phần tiền còn lại (tiền mặt hoặc tạo VietQR động trên màn hình Lơ xe).\n• Chốt ca doanh thu khi kết thúc hành trình.",
+                    'time' => 'Ca trực',
                     'link' => '/conductor',
-                    'action_label' => 'Mở Danh Sách Khách',
-                    'is_read' => in_array('conductor_pax_' . $activeTrip->id, $sessionReadIds),
+                    'action_label' => 'Mở Cổng Lơ Xe',
+                    'is_read' => in_array('conductor_pax_' . $activeTrip->id, $sessionReadIds, true),
                 ];
             }
 
@@ -109,18 +164,17 @@ class NotificationController extends Controller
                 'id' => 'conductor_luggage',
                 'type' => 'luggage',
                 'icon' => '🏷️',
-                'title' => 'Kiểm đếm hành lý dán tem',
-                'content' => 'Đảm bảo dán tem cuống thẻ hành lý cho tất cả vali dưới gầm xe trước khi xe lăn bánh.',
-                'detail' => "Quy trình kiểm soát hành lý ký gửi:\n• Mọi kiện hành lý cất trong hầm xe bắt buộc phải dán tem đôi (1 tem dán vào kiện đồ, 1 cuống giao cho hành khách giữ).\n• Đối với xe máy ký gửi, kiểm tra rút cạn xăng và bọc bảo vệ gương đèn trước khi xếp vào khoang.",
+                'title' => 'Kiểm đếm hành lý & Chốt sổ quỹ ca',
+                'content' => 'Dán tem hành lý đầy đủ dưới hầm xe và đối soát tiền mặt cuối chuyến.',
+                'detail' => "Quy trình chuẩn Lơ xe:\n• Dán tem đôi cho mọi hành lý ký gửi.\n• Kiểm tra kỹ các đơn vé Đã Cọc 30% trước khi xe xuất bến.\n• Lập biên bản chốt ca ngay sau khi hoàn tất trả khách.",
                 'time' => 'Quy trình',
                 'link' => '/conductor',
                 'action_label' => 'Kiểm Tra Chuyến Xe',
-                'is_read' => in_array('conductor_luggage', $sessionReadIds),
+                'is_read' => in_array('conductor_luggage', $sessionReadIds, true),
             ];
         } else {
-            // 4. Thông báo cho Khách hàng
+            // 4. Thông báo dành riêng cho Hành khách (không hiển thị cho tài khoản nội bộ)
             if ($user) {
-                // Kiểm tra xem khách có vé xe nào không (bọc điều kiện an toàn, tránh rò vé khi phone NULL)
                 $userBookings = Booking::with(['trip.route', 'bookingSeats'])
                     ->where(function ($q) use ($user) {
                         $q->where('user_id', $user->id);
@@ -133,6 +187,7 @@ class NotificationController extends Controller
                     ->orderBy('created_at', 'desc')
                     ->take(3)
                     ->get();
+
                 foreach ($userBookings as $b) {
                     $depText = $b->trip?->departure_time ? Carbon::parse($b->trip->departure_time)->format('H:i d/m') : 'Sắp tới';
                     $notifications[] = [
@@ -145,15 +200,13 @@ class NotificationController extends Controller
                         'time' => $b->created_at ? $b->created_at->diffForHumans() : 'Vừa xong',
                         'link' => '/my-bookings',
                         'action_label' => 'Mở Vé Của Tôi',
-                        'is_read' => in_array('cust_b_' . $b->id, $sessionReadIds),
+                        'is_read' => in_array('cust_b_' . $b->id, $sessionReadIds, true),
                     ];
                 }
 
-                // Kiểm tra phân loại tài khoản: Sinh viên hay Khách hàng phổ thông
-                $isStudent = (bool)($user->is_student || str_contains(strtolower($user->email ?? ''), '.edu.vn') || str_contains(strtolower($user->email ?? ''), 'sinhvien'));
+                $isStudent = (bool) ($user->is_student || str_contains(strtolower($user->email ?? ''), '.edu.vn') || str_contains(strtolower($user->email ?? ''), 'sinhvien'));
 
                 if ($isStudent) {
-                    // CHỈ HIỂN THỊ THÔNG BÁO SINH VIÊN KHI TÀI KHOẢN ĐÚNG LÀ SINH VIÊN
                     $notifications[] = [
                         'id' => 'cust_promo_student',
                         'type' => 'promo',
@@ -164,12 +217,11 @@ class NotificationController extends Controller
                         'time' => 'Ưu đãi sinh viên',
                         'link' => '/',
                         'action_label' => 'Đặt Vé Trợ Giá Ngay',
-                        'is_read' => in_array('cust_promo_student', $sessionReadIds),
+                        'is_read' => in_array('cust_promo_student', $sessionReadIds, true),
                     ];
                 } else {
-                    // TÀI KHOẢN KHÁCH HÀNG BÌNH THƯỜNG / HỘI VIÊN
                     $tier = $user->loyalty_tier ?? 'MEMBER';
-                    $tierName = match($tier) {
+                    $tierName = match ($tier) {
                         'DIAMOND' => 'VIP Kim Cương',
                         'GOLD' => 'VIP Vàng',
                         'SILVER' => 'Thân Thiết Bạc',
@@ -186,11 +238,10 @@ class NotificationController extends Controller
                         'time' => 'Hội viên',
                         'link' => '/',
                         'action_label' => 'Tìm Chuyến Xe Ngay',
-                        'is_read' => in_array('cust_promo_general', $sessionReadIds),
+                        'is_read' => in_array('cust_promo_general', $sessionReadIds, true),
                     ];
                 }
 
-                // Chính sách đặt cọc 30% giữ chỗ (chỉ dành cho tài khoản đã đăng nhập)
                 $notifications[] = [
                     'id' => 'cust_deposit',
                     'type' => 'info',
@@ -201,15 +252,14 @@ class NotificationController extends Controller
                     'time' => 'Hướng dẫn',
                     'link' => '/my-bookings',
                     'action_label' => 'Xem Vé Của Tôi',
-                    'is_read' => in_array('cust_deposit', $sessionReadIds),
+                    'is_read' => in_array('cust_deposit', $sessionReadIds, true),
                 ];
             } else {
-                // Khách chưa đăng nhập (hoặc vừa đăng xuất) -> Không có thông báo cá nhân
                 $notifications = [];
             }
         }
 
-        $unreadCount = count(array_filter($notifications, fn($n) => !$n['is_read']));
+        $unreadCount = count(array_filter($notifications, fn ($n) => !$n['is_read']));
 
         return response()->json([
             'success' => true,
@@ -224,25 +274,41 @@ class NotificationController extends Controller
      */
     public function markAsRead(Request $request)
     {
+        $user = Auth::user();
+        $userRole = $user ? strtolower(trim((string) ($user->role ?? 'customer'))) : 'customer';
+        $requestedPortal = strtolower(trim((string) $request->input('portal', '')));
+
+        if ($userRole === 'admin' && in_array($requestedPortal, ['driver', 'conductor', 'staff'], true)) {
+            $role = $requestedPortal;
+        } else {
+            $role = $userRole;
+        }
+
+        $userIdKey = $user ? (string) $user->id : 'guest';
+        $sessionKey = "read_notifications_{$userIdKey}_{$role}";
+
         $id = $request->input('id');
         $all = $request->input('all', false);
 
-        $current = session('read_notifications', []);
+        $current = session($sessionKey, []);
         if (!is_array($current)) {
             $current = [];
         }
 
         if ($all) {
             $ids = $request->input('ids', []);
-            $current = array_unique(array_merge($current, $ids));
+            if (is_array($ids)) {
+                $current = array_unique(array_merge($current, $ids));
+            }
         } elseif ($id) {
             $current = array_unique(array_merge($current, [$id]));
         }
 
-        session(['read_notifications' => $current]);
+        session([$sessionKey => $current]);
 
         return response()->json([
             'success' => true,
+            'role' => $role,
             'read_count' => count($current),
         ]);
     }

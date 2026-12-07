@@ -31,25 +31,23 @@
       </div>
 
       <!-- ========================================================================= -->
-      <!-- HIỆU ỨNG SA BÀN XA LỘ XE KHÁCH CHẠY QUA CHẠY LẠI (GIỐNG ĐĂNG KÝ)          -->
+      <!-- SA BÀN XA LỘ BAN NGÀY SÁNG SẠCH & XE KHÁCH CHẠY 2 CHIỀU                    -->
       <!-- ========================================================================= -->
-      <div class="relative rounded-3xl bg-gradient-to-br from-[#1a0508] via-[#380811] to-[#540b17] border-2 border-red-900/40 text-white p-4 sm:p-5 shadow-xl overflow-hidden select-none">
+      <div class="relative rounded-3xl bg-gradient-to-br from-white via-rose-50/75 to-amber-50/60 border border-rose-200/90 text-slate-900 p-4 sm:p-5 shadow-sm overflow-hidden select-none">
         
-        <!-- Stars & Glow Backdrop -->
-        <div class="absolute inset-0 pointer-events-none opacity-60 overflow-hidden">
-          <div class="star star-1"></div>
-          <div class="star star-2"></div>
-          <div class="star star-3"></div>
-          <div class="star star-4"></div>
-          <div class="star star-5"></div>
-          <div class="absolute -top-10 -right-10 w-44 h-44 rounded-full bg-amber-500/20 blur-3xl"></div>
+        <!-- Soft Daylight Sky Glow -->
+        <div class="absolute inset-0 pointer-events-none overflow-hidden">
+          <div class="absolute -top-12 -right-10 w-44 h-44 rounded-full bg-amber-200/35 blur-3xl"></div>
+          <div class="absolute -bottom-10 -left-10 w-40 h-40 rounded-full bg-rose-200/30 blur-3xl"></div>
+          <div class="absolute top-3 left-16 w-12 h-4 rounded-full bg-sky-100/80 blur-[1px]"></div>
+          <div class="absolute top-5 right-36 w-16 h-5 rounded-full bg-sky-100/70 blur-[1px]"></div>
         </div>
 
         <!-- Header Sa Bàn: Xa lộ Đà Nẵng + Nút Còi xe -->
-        <div class="relative z-10 flex items-center justify-between gap-2 text-xs font-bold mb-3 pb-2.5 border-b border-white/10">
+        <div class="relative z-10 flex items-center justify-between gap-2 text-xs font-bold mb-3 pb-2.5 border-b border-rose-100">
           <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span class="text-slate-100 font-black text-xs sm:text-sm tracking-wide">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-xs shadow-emerald-400/50"></span>
+            <span class="text-slate-800 font-black text-xs sm:text-sm tracking-wide">
               Xa lộ Đà Nẵng ⇄ Liên Tỉnh Toàn Quốc
             </span>
           </div>
@@ -57,7 +55,7 @@
           <button
             type="button"
             @click="honkHorn"
-            class="px-3 py-1 rounded-full text-[11px] font-black transition flex items-center gap-1.5 cursor-pointer border border-amber-500/60 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 active:scale-95 shadow-sm"
+            class="px-3 py-1 rounded-full text-[11px] font-black transition flex items-center gap-1.5 cursor-pointer border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 active:scale-95 shadow-2xs"
             :class="isHornHonking ? 'ring-2 ring-amber-400 bg-amber-400 text-slate-950 font-black' : ''"
             title="Bấm để còi xe chào hành khách"
           >
@@ -66,39 +64,40 @@
           </button>
         </div>
 
-        <!-- Lòng Đường & 2 Làn Xe Chạy 2 Chiều -->
-        <div class="relative h-24 w-full rounded-2xl bg-slate-950 border border-slate-800/80 overflow-hidden flex flex-col justify-between py-1.5 px-2 shadow-inner">
+        <!-- Lòng Đường Sáng & 2 Làn Xe Chạy 2 Chiều -->
+        <div class="relative h-24 w-full rounded-2xl bg-gradient-to-b from-sky-50/90 via-slate-100 to-slate-200/85 border border-slate-200/90 overflow-hidden flex flex-col justify-between py-2 px-2 shadow-inner">
           
           <!-- Làn 1: Xe chạy Trái sang Phải (Đà Nẵng đi các tỉnh) -->
           <div class="relative h-9 w-full flex items-center overflow-hidden">
-            <div class="bus-lane-1 absolute flex items-center gap-2 px-3 py-1 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 border border-amber-300 text-white shadow-lg text-[11px] font-black whitespace-nowrap">
+            <div class="bus-lane-1 absolute flex items-center gap-2 px-3 py-1 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 border border-white text-white shadow-md shadow-red-500/20 text-[11px] font-black whitespace-nowrap">
               <span class="text-sm">🚌</span>
               <span class="tracking-wider">NHAXEKIENTRUC VIP</span>
-              <span class="text-[9.5px] px-1.5 py-0.2 rounded bg-white/20 text-amber-200 font-mono">{{ booking.license_plate || '43B-012.34' }}</span>
+              <span class="text-[9.5px] px-1.5 py-0.2 rounded bg-white/25 text-white font-mono">{{ booking.license_plate || '43B-012.34' }}</span>
               <span class="w-1.5 h-1.5 rounded-full bg-amber-300 animate-ping"></span>
             </div>
           </div>
 
           <!-- Vạch kẻ đường đứt đoạn chuyển động -->
-          <div class="road-strip h-1 w-full opacity-80 my-0.5"></div>
+          <div class="road-strip h-1 w-full opacity-90 my-0.5"></div>
 
-          <!-- Làn 2: Xe chạy Phải sang Trái (Xe trung chuyển đón tận nơi 0đ) -->
+          <!-- Làn 2: Xe chạy Phải sang Trái -->
           <div class="relative h-9 w-full flex items-center overflow-hidden">
-            <div class="bus-lane-2 absolute flex items-center gap-2 px-3 py-1 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 border border-white text-slate-950 shadow-lg text-[10.5px] font-black whitespace-nowrap">
+            <div class="bus-lane-2 absolute flex items-center gap-2 px-3 py-1 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-300 border border-amber-200 text-slate-900 shadow-md shadow-amber-400/20 text-[10.5px] font-black whitespace-nowrap">
               <span class="text-sm">🚐</span>
-              <span>TRUNG CHUYỂN 0Đ</span>
-              <span class="text-[9px] px-1.5 py-0.2 rounded bg-black/15 text-slate-900 font-mono">ĐÓN TRẢ TẬN NƠI</span>
+              <span>ĐÓN TRẢ ĐÚNG TRẠM</span>
+              <span class="text-[9px] px-1.5 py-0.2 rounded bg-white/70 text-amber-900 font-mono">ĐÚNG GIỜ 100%</span>
             </div>
           </div>
 
         </div>
 
         <!-- Caption dưới sa bàn -->
-        <div class="relative z-10 flex items-center justify-between text-[11px] text-slate-300 mt-2 px-1">
-          <span class="flex items-center gap-1 text-amber-300 font-bold">
-            <span>✓</span> Bác tài và nhà xe luôn đồng hành cùng bạn
+        <div class="relative z-10 flex items-center justify-between text-[11px] text-slate-500 mt-2.5 px-1">
+          <span class="flex items-center gap-1.5 text-emerald-700 font-bold">
+            <span class="w-4 h-4 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px]">✓</span>
+            <span>Bác tài và nhà xe luôn đồng hành cùng bạn</span>
           </span>
-          <span class="text-slate-400 hidden sm:inline">100% tài xế được đào tạo chuẩn 5 sao</span>
+          <span class="text-slate-500 font-medium hidden sm:inline">100% tài xế được đào tạo chuẩn 5 sao</span>
         </div>
 
       </div>
@@ -461,38 +460,38 @@ const submitReview = () => {
 
 /* Làn 1: Xe khách đỏ chạy từ Trái sang Phải */
 .bus-lane-1 {
-  animation: driveLeftToRight 8s linear infinite;
+  animation: driveLeftToRight 8.5s linear infinite;
 }
 @keyframes driveLeftToRight {
   0% {
-    transform: translateX(-240px);
+    left: -260px;
   }
   100% {
-    transform: translateX(780px);
+    left: 105%;
   }
 }
 
-/* Làn 2: Xe trung chuyển vàng chạy từ Phải sang Trái */
+/* Làn 2: Xe đón trả chạy từ Phải sang Trái */
 .bus-lane-2 {
-  animation: driveRightToLeft 9.5s linear infinite;
+  animation: driveRightToLeft 10s linear infinite;
 }
 @keyframes driveRightToLeft {
   0% {
-    transform: translateX(780px);
+    left: 105%;
   }
   100% {
-    transform: translateX(-240px);
+    left: -260px;
   }
 }
 
-/* Dải kẻ đường cao tốc đứt đoạn chuyển động liên tục */
+/* Dải kẻ đường cao tốc ban ngày chuyển động liên tục */
 .road-strip {
   background-image: repeating-linear-gradient(
     90deg,
     transparent,
     transparent 16px,
-    rgba(245, 158, 11, 0.85) 16px,
-    rgba(245, 158, 11, 0.85) 32px
+    rgba(225, 29, 72, 0.45) 16px,
+    rgba(225, 29, 72, 0.45) 32px
   );
   background-size: 64px 3px;
   background-position: center;

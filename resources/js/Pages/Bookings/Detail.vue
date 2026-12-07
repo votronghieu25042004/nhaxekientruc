@@ -229,34 +229,42 @@
 
 
       <!-- MAIN TICKET CARD -->
-      <div class="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden">
-        <!-- Ticket Header Gradient -->
-        <div class="bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
+      <div class="bg-white rounded-3xl border border-slate-200 shadow-lg overflow-hidden">
+        <!-- Ticket Header Gradient (Đỏ Ruby Hiện Đại, Dễ Nhìn & Sang Trọng) -->
+        <div class="bg-gradient-to-r from-red-600 via-rose-600 to-red-700 text-white p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden">
+          <div class="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/10 blur-2xl pointer-events-none"></div>
+          <div class="relative z-10">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-white/20 backdrop-blur-md border border-white/20">
-                THẺ LÊN XE ĐIỆN TỬ • NHAXEKIENTRUC
+              <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase bg-white/15 backdrop-blur-md border border-white/25 tracking-wider">
+                🎫 THẺ LÊN XE ĐIỆN TỬ • NHAXEKIENTRUC
               </span>
               <span 
-                class="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase"
+                class="px-3 py-1 rounded-lg text-[10px] font-black uppercase shadow-xs"
                 :class="bookingBadgeClass"
               >
                 {{ bookingBadgeText }}
               </span>
             </div>
-            <h1 class="text-2xl sm:text-3xl font-black mt-2 tracking-tight">
+            <h1 class="text-2xl sm:text-3xl font-black mt-2.5 tracking-tight">
               {{ trip?.route_name || (trip?.origin + ' ➔ ' + trip?.destination) }}
             </h1>
-            <p class="text-xs text-white/80 mt-1">
-              Khởi hành lúc <strong class="text-white">{{ trip?.departure_time }}</strong> • Ngày <strong class="text-white">{{ trip?.departure_date }}</strong>
+            <p class="text-xs text-rose-100 mt-1 font-medium">
+              Khởi hành lúc <strong class="text-white font-black">{{ trip?.departure_time }}</strong> • Ngày <strong class="text-white font-black">{{ trip?.departure_date }}</strong>
             </p>
           </div>
 
-          <div class="bg-black/20 backdrop-blur-md p-4 rounded-2xl border border-white/20 text-left md:text-right shrink-0">
-            <span class="text-[10px] uppercase font-bold tracking-wider text-white/80 block">MÃ ĐẶT VÉ</span>
-            <span class="text-2xl font-mono font-black text-amber-300 tracking-wider block">{{ booking.booking_code }}</span>
-            <span class="text-[11px] text-white/70 block mt-0.5">Đặt lúc: {{ booking.created_at }}</span>
+          <div class="relative z-10 bg-white/15 backdrop-blur-md p-4 rounded-2xl border border-white/30 text-left md:text-right shrink-0 shadow-inner">
+            <span class="text-[10px] uppercase font-bold tracking-wider text-rose-100 block">MÃ ĐẶT VÉ</span>
+            <span class="text-2xl font-mono font-black text-amber-200 tracking-wider block">{{ booking.booking_code }}</span>
+            <span class="text-[11px] text-rose-100/90 block mt-0.5">Đặt lúc: {{ booking.created_at }}</span>
           </div>
+        </div>
+
+        <!-- Đường răng cưa tách cuống vé điện tử -->
+        <div class="relative h-4 bg-slate-50 border-b border-dashed border-slate-300 flex items-center justify-between">
+          <span class="w-4 h-4 rounded-full bg-[#F8FAFC] border-r border-slate-200 -ml-2"></span>
+          <span class="text-[9px] font-mono uppercase tracking-[0.25em] text-slate-400">E-BOARDING PASS • VERIFIED</span>
+          <span class="w-4 h-4 rounded-full bg-[#F8FAFC] border-l border-slate-200 -mr-2"></span>
         </div>
 
         <!-- Ticket Content Body (Grid) -->
@@ -286,7 +294,7 @@
                 <span class="text-[11px] font-bold text-slate-400 uppercase block">TỔNG TIỀN VÉ</span>
                 <span class="text-2xl font-black text-emerald-700 font-mono block">{{ formatCurrency(booking.total_amount) }}</span>
                 
-                <div v-if="booking.is_deposit || booking.payment_status === 'DEPOSIT_PAID'" class="mt-1 text-[11px] font-medium space-y-0.5">
+                <div v-if="booking.payment_status !== 'PAID' && booking.remaining_amount > 0 && (booking.is_deposit || booking.payment_status === 'DEPOSIT_PAID')" class="mt-1 text-[11px] font-medium space-y-0.5">
                   <div class="text-amber-800 font-bold">
                     ⚡ Đã cọc 30%: {{ formatCurrency(booking.paid_amount) }}
                   </div>
@@ -294,6 +302,9 @@
                     Còn lại 70%: {{ formatCurrency(booking.remaining_amount) }} (Thu khi lên xe)
                   </div>
                 </div>
+                <span v-else-if="booking.payment_status === 'PAID'" class="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                  ✓ Đã thanh toán đủ ({{ booking.payment_method === 'CASH' ? 'Tiền mặt' : (booking.payment_method === 'DEPOSIT_30_VIETQR' || booking.payment_method === 'VIETQR' ? 'VietQR 24/7' : 'Online') }})
+                </span>
                 <span v-else class="text-[11px] text-slate-500 block">
                   {{ booking.payment_method === 'CASH' ? 'Tiền mặt' : (booking.payment_method === 'TRANSFER' ? 'Chuyển khoản' : (booking.payment_method === 'VIETQR' ? 'VietQR Napas 247' : 'Online')) }}
                 </span>
@@ -501,11 +512,14 @@
             <div class="p-5 rounded-3xl border border-slate-200 bg-white space-y-3.5 shadow-2xs">
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                  <span
+                    class="w-2.5 h-2.5 rounded-full"
+                    :class="['COMPLETED', 'CLOSED'].includes(trip?.status) ? 'bg-emerald-600' : 'bg-emerald-500 animate-ping'"
+                  ></span>
                   <h3 class="text-xs font-black uppercase text-slate-800 tracking-wider">VỊ TRÍ XE THỜI GIAN THỰC</h3>
                 </div>
                 <span class="text-[11px] font-mono font-bold text-slate-500">
-                  {{ trip?.current_speed ? `${trip.current_speed} km/h` : 'Đang đỗ tại bến' }}
+                  {{ ['COMPLETED', 'CLOSED'].includes(trip?.status) ? 'Đã cập bến' : (trip?.current_speed ? `${trip.current_speed} km/h` : 'Đang đỗ tại bến') }}
                 </span>
               </div>
 
@@ -513,7 +527,20 @@
               <div id="customer-live-map" class="w-full h-48 rounded-2xl border border-slate-200 overflow-hidden bg-slate-100 relative z-10"></div>
 
               <div class="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-100">
-                <span>Trạng thái: <strong class="text-slate-800">{{ trip?.status === 'IN_TRANSIT' ? 'Đang di chuyển' : (trip?.status === 'BOARDING' ? 'Đang đón khách' : 'Chờ xuất bến') }}</strong></span>
+                <span>
+                  Trạng thái:
+                  <strong class="text-slate-800">
+                    {{
+                      ['COMPLETED', 'CLOSED'].includes(trip?.status)
+                        ? 'Đã hoàn thành hành trình'
+                        : (trip?.status === 'IN_TRANSIT' || trip?.status === 'RUNNING'
+                          ? 'Đang di chuyển trên tuyến'
+                          : (trip?.status === 'REST_STOP'
+                            ? 'Đang nghỉ tại trạm'
+                            : (trip?.status === 'BOARDING' ? 'Đang đón khách lên xe' : 'Chờ xuất bến')))
+                    }}
+                  </strong>
+                </span>
                 <span class="text-[11px] text-slate-400">{{ trip?.gps_updated_at ? `Cập nhật: ${trip.gps_updated_at}` : 'Định vị GPS chuẩn' }}</span>
               </div>
             </div>
@@ -1108,10 +1135,13 @@ const bookingBadgeClass = computed(() => {
   if (props.booking.refund_status === 'REJECTED' || props.booking.payment_status === 'CANCELLED') {
     return 'bg-rose-500 text-white';
   }
-  if (props.booking.payment_status === 'DEPOSIT_PAID' || (props.booking.is_deposit && props.booking.paid_amount > 0)) {
-    return 'bg-amber-500 text-white font-bold';
+  if (props.booking.payment_status === 'PAID' || (props.booking.remaining_amount !== undefined && props.booking.remaining_amount <= 0 && props.booking.paid_amount > 0)) {
+    return 'bg-emerald-500 text-white';
   }
-  return props.booking.payment_status === 'PAID' ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-950';
+  if (props.booking.payment_status === 'DEPOSIT_PAID' || (props.booking.is_deposit && props.booking.paid_amount > 0)) {
+    return 'bg-amber-400 text-slate-950 font-black';
+  }
+  return 'bg-amber-400 text-slate-950';
 });
 
 const bookingBadgeText = computed(() => {
@@ -1127,10 +1157,13 @@ const bookingBadgeText = computed(() => {
   if (props.booking.payment_status === 'CANCELLED') {
     return '✕ ĐÃ HỦY VÉ';
   }
+  if (props.booking.payment_status === 'PAID' || (props.booking.remaining_amount !== undefined && props.booking.remaining_amount <= 0 && props.booking.paid_amount > 0)) {
+    return '✓ ĐÃ THANH TOÁN 100%';
+  }
   if (props.booking.payment_status === 'DEPOSIT_PAID' || (props.booking.is_deposit && props.booking.paid_amount > 0)) {
     return '⚡ ĐÃ CỌC 30% (CÒN THIẾU 70%)';
   }
-  return props.booking.payment_status === 'PAID' ? '✓ ĐÃ THANH TOÁN 100%' : '⏳ CHỜ THANH TOÁN';
+  return '⏳ CHỜ THANH TOÁN';
 });
 
 const printTicket = () => {

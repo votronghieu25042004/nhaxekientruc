@@ -792,7 +792,6 @@
       </div>
     </div>
 
-    <AiChatModal />
   </div>
 </template>
 
@@ -800,7 +799,6 @@
 import { ref, computed } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import AdminHeader from '@/Components/AdminHeader.vue';
-import AiChatModal from '@/Components/AiChatModal.vue';
 
 
 const showCreateModal = ref(false);

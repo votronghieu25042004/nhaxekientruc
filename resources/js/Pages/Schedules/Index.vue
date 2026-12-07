@@ -2,11 +2,13 @@
   <div class="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans pb-20 md:pb-0">
     <Navbar />
 
-    <!-- ==================== TOP HERO BANNER (MATCHES IMAGE 2 EXACTLY) ==================== -->
-    <section class="relative bg-white border-b border-slate-200/80 pt-4 sm:pt-6 pb-6 sm:pb-10 px-3 sm:px-6 lg:px-8 overflow-hidden">
-      <!-- Ánh hồng / vàng cực nhẹ tạo chiều sâu cho nền trắng -->
-      <div class="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-red-50/80 blur-3xl pointer-events-none"></div>
-      <div class="absolute top-12 left-1/3 w-72 h-72 rounded-full bg-amber-50/60 blur-3xl pointer-events-none"></div>
+    <!-- ==================== TOP HERO BANNER (GIỮ NGUYÊN BỐ CỤC CŨ + 1 DẢI ÁNH SÁNG ĐỎ NHẸ CHẠY QUA) ==================== -->
+    <section class="relative bg-gradient-to-br from-rose-100/75 via-red-50/55 to-rose-100/75 border-b border-rose-200 pt-4 sm:pt-6 pb-6 sm:pb-10 px-3 sm:px-6 lg:px-8 overflow-hidden">
+      <!-- Duy nhất 1 dải ánh sáng đỏ hồng nhẹ chạy mượt qua hết banner rồi lặp lại -->
+      <div class="animate-hero-red-sweep absolute inset-y-0 w-[48%] bg-gradient-to-r from-transparent via-red-300/60 to-transparent pointer-events-none"></div>
+      <!-- Ánh hồng / đỏ nhẹ tạo chiều sâu -->
+      <div class="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-rose-200/70 blur-3xl pointer-events-none"></div>
+      <div class="absolute top-12 left-1/3 w-72 h-72 rounded-full bg-red-200/45 blur-3xl pointer-events-none"></div>
 
       <div class="relative z-10 max-w-7xl mx-auto space-y-3.5 sm:space-y-5">
         <!-- Breadcrumb -->
@@ -150,38 +152,19 @@
 
     <!-- ==================== MAIN CONTENT ==================== -->
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full space-y-5">
-      <!-- ==================== BỘ LỌC HỢP NHẤT: TỈNH/THÀNH + NGÀY + CHIỀU + TÌM KIẾM + CHẾ ĐỘ XEM ==================== -->
+      <!-- ==================== BỘ LỌC HỢP NHẤT: NGÀY + TỈNH/THÀNH ĐẦY ĐỦ + CHIỀU + TÌM KIẾM + CHẾ ĐỘ XEM ==================== -->
       <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-4 sm:p-6 space-y-4">
-        <!-- Hàng 1: Chọn Tỉnh/Thành Phố (Trái) + Chọn Ngày Khởi Hành (Phải) -->
-        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-          
-          <!-- Các nút chọn Tỉnh/Thành phố (Pills sáng sạch 1 hàng ngang duy nhất) -->
-          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 sm:pb-0 flex-1 min-w-0">
-            <button
-              type="button"
-              @click="destFilter = 'ALL'"
-              :class="destFilter === 'ALL'
-                ? 'bg-[#DC2626] text-white font-extrabold shadow-sm shadow-red-600/20'
-                : 'bg-slate-50 hover:bg-red-50 hover:text-[#DC2626] text-slate-700 font-bold border border-slate-200/80'"
-              class="shrink-0 px-4 py-2.5 rounded-full text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
-            >
-              Tất cả tuyến ({{ rawList.length }})
-            </button>
-            <button
-              v-for="dest in destinationTabs"
-              :key="dest.name"
-              type="button"
-              @click="destFilter = dest.name"
-              :class="destFilter === dest.name
-                ? 'bg-[#DC2626] text-white font-extrabold shadow-sm shadow-red-600/20'
-                : 'bg-slate-50 hover:bg-red-50 hover:text-[#DC2626] text-slate-700 font-bold border border-slate-200/80'"
-              class="shrink-0 px-4 py-2.5 rounded-full text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
-            >
-              {{ dest.label }} ({{ dest.count }})
-            </button>
+        <!-- Hàng 1: Thông tin ngày & Bộ chọn Ngày Khởi Hành (tách gọn, không chèn ép tab tỉnh) -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span class="font-bold text-slate-600">Lịch khởi hành ngày:</span>
+            <strong class="font-mono text-[#DC2626] font-black">{{ formatDisplayDate(currentDate) }}</strong>
+            <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-bold">
+              {{ filteredDisplayList.length }} tuyến khả dụng
+            </span>
           </div>
 
-          <!-- Cụm chọn Ngày khởi hành -->
           <div class="flex flex-wrap items-center gap-2 bg-slate-50 p-1.5 rounded-2xl border border-slate-200/80 shrink-0">
             <button
               type="button"
@@ -189,7 +172,7 @@
               :class="currentDate === today_date
                 ? 'bg-[#DC2626] text-white font-extrabold shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white font-bold'"
-              class="px-4 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
+              class="px-3.5 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
             >
               Hôm nay ({{ formatDisplayDate(today_date) }})
             </button>
@@ -199,7 +182,7 @@
               :class="currentDate === tomorrowDate
                 ? 'bg-[#DC2626] text-white font-extrabold shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white font-bold'"
-              class="px-3.5 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
+              class="px-3.5 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
             >
               Ngày mai ({{ formatDisplayDate(tomorrowDate) }})
             </button>
@@ -215,93 +198,107 @@
           </div>
         </div>
 
-        <!-- Hàng 2: Thông tin ngày (trên) và Thanh điều khiển Lọc chiều + Tìm kiếm + Switch View (dưới) -->
-        <div class="space-y-3 pt-1">
-          <!-- Dòng 2A: Thông tin ngày khởi hành -->
-          <div class="flex items-center gap-2 text-xs sm:text-sm">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span class="font-bold text-slate-600">Lịch khởi hành ngày:</span>
-            <strong class="font-mono text-[#DC2626] font-black">{{ formatDisplayDate(currentDate) }}</strong>
-            <span class="text-slate-400 font-semibold">({{ filteredDisplayList.length }} tuyến khả dụng)</span>
-            <span class="text-slate-200 ml-1">|</span>
+        <!-- Hàng 2: Toàn bộ các nút Tỉnh/Thành Phố hiển thị đầy đủ (không bị cắt chữ) -->
+        <div class="flex flex-wrap items-center gap-2 pb-1">
+          <button
+            type="button"
+            @click="destFilter = 'ALL'"
+            :class="destFilter === 'ALL'
+              ? 'bg-[#DC2626] text-white font-extrabold shadow-sm shadow-red-600/20'
+              : 'bg-slate-50 hover:bg-red-50 hover:text-[#DC2626] text-slate-700 font-bold border border-slate-200/80'"
+            class="px-4 py-2 rounded-full text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
+          >
+            Tất cả tuyến ({{ rawList.length }})
+          </button>
+          <button
+            v-for="dest in destinationTabs"
+            :key="dest.name"
+            type="button"
+            @click="destFilter = dest.name"
+            :class="destFilter === dest.name
+              ? 'bg-[#DC2626] text-white font-extrabold shadow-sm shadow-red-600/20'
+              : 'bg-slate-50 hover:bg-red-50 hover:text-[#DC2626] text-slate-700 font-bold border border-slate-200/80'"
+            class="px-4 py-2 rounded-full text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
+          >
+            {{ dest.label }} ({{ dest.count }})
+          </button>
+        </div>
+
+        <!-- Hàng 3: Lọc chiều (trái) và Tìm kiếm + View Mode (phải) -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+          <!-- Trái: Bộ lọc Chiều đi từ Đà Nẵng / Chiều về Đà Nẵng -->
+          <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/70 text-xs font-bold shrink-0">
+            <button
+              type="button"
+              @click="directionFilter = 'ALL'"
+              :class="directionFilter === 'ALL' ? 'bg-white text-slate-900 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'"
+              class="px-3 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap"
+            >
+              Tất cả chiều
+            </button>
+            <button
+              type="button"
+              @click="directionFilter = 'FROM_DN'"
+              :class="directionFilter === 'FROM_DN' ? 'bg-white text-slate-900 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'"
+              class="px-3 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap"
+            >
+              Đi từ Đà Nẵng
+            </button>
+            <button
+              type="button"
+              @click="directionFilter = 'TO_DN'"
+              :class="directionFilter === 'TO_DN' ? 'bg-white text-slate-900 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'"
+              class="px-3 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap"
+            >
+              Về Đà Nẵng
+            </button>
           </div>
 
-          <!-- Dòng 2B: Lọc chiều (trái) và Tìm kiếm + View Mode (phải) -->
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <!-- Trái: Bộ lọc Chiều đi từ Đà Nẵng / Chiều về Đà Nẵng -->
-            <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/70 text-xs font-bold shrink-0">
+          <!-- Phải: Tìm kiếm nhanh & Chuyển đổi Bảng Lịch Trình / Dạng Thẻ -->
+          <div class="flex items-center gap-2.5 shrink-0">
+            <div class="relative w-56 sm:w-64">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
+              <input
+                v-model="destSearch"
+                type="text"
+                placeholder="Tìm nhanh theo điểm đến"
+                class="w-full pl-9 pr-7 py-2 rounded-xl bg-slate-50 focus:bg-white border border-slate-200 focus:border-[#DC2626] text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none transition"
+              />
               <button
+                v-if="destSearch"
+                @click="destSearch = ''"
                 type="button"
-                @click="directionFilter = 'ALL'"
-                :class="directionFilter === 'ALL' ? 'bg-white text-slate-900 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'"
-                class="px-3 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600"
               >
-                Tất cả chiều
-              </button>
-              <button
-                type="button"
-                @click="directionFilter = 'FROM_DN'"
-                :class="directionFilter === 'FROM_DN' ? 'bg-white text-slate-900 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'"
-                class="px-3 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap"
-              >
-                Đi từ Đà Nẵng
-              </button>
-              <button
-                type="button"
-                @click="directionFilter = 'TO_DN'"
-                :class="directionFilter === 'TO_DN' ? 'bg-white text-slate-900 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'"
-                class="px-3 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap"
-              >
-                Về Đà Nẵng
+                ✕
               </button>
             </div>
 
-            <!-- Phải: Tìm kiếm nhanh & Chuyển đổi Bảng Lịch Trình / Dạng Thẻ -->
-            <div class="flex items-center gap-2.5 shrink-0">
-              <div class="relative w-56 sm:w-64">
-                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
-                <input
-                  v-model="destSearch"
-                  type="text"
-                  placeholder="Tìm nhanh theo điểm đến"
-                  class="w-full pl-9 pr-7 py-2 rounded-xl bg-slate-50 focus:bg-white border border-slate-200 focus:border-[#DC2626] text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none transition"
-                />
-                <button
-                  v-if="destSearch"
-                  @click="destSearch = ''"
-                  type="button"
-                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs shrink-0">
-                <button
-                  type="button"
-                  @click="viewMode = 'table'"
-                  :class="viewMode === 'table' ? 'bg-white text-slate-900 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900 font-bold'"
-                  class="px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <span class="text-[#DC2626] font-black text-xs leading-none">〓</span>
-                  <span>Bảng Lịch Trình</span>
-                </button>
-                <button
-                  type="button"
-                  @click="viewMode = 'cards'"
-                  :class="viewMode === 'cards' ? 'bg-white text-slate-900 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900 font-bold'"
-                  class="px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <span class="text-amber-500 font-black text-xs leading-none">⸬</span>
-                  <span>Dạng Thẻ</span>
-                </button>
-              </div>
+            <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs shrink-0">
+              <button
+                type="button"
+                @click="viewMode = 'table'"
+                :class="viewMode === 'table' ? 'bg-white text-slate-900 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900 font-bold'"
+                class="px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <span class="text-[#DC2626] font-black text-xs leading-none">〓</span>
+                <span>Bảng Lịch Trình</span>
+              </button>
+              <button
+                type="button"
+                @click="viewMode = 'cards'"
+                :class="viewMode === 'cards' ? 'bg-white text-slate-900 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900 font-bold'"
+                class="px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <span class="text-amber-500 font-black text-xs leading-none">⸬</span>
+                <span>Dạng Thẻ</span>
+              </button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- ==================== VIEW 1: BẢNG LỊCH TRÌNH 4 CỘT CHUẨN XÁC NHƯ ẢNH (IMAGE 2) ==================== -->
+      <!-- ==================== VIEW 1: BẢNG LỊCH TRÌNH 4 CỘT (CÂN ĐỐI, SỐ GHẾ THỰC TẾ, KHÔNG LẶP CHỮ) ==================== -->
       <div v-if="viewMode === 'table'" class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
         <!-- Table Title Header Bar -->
         <div class="px-6 py-3.5 bg-gradient-to-r from-slate-50 via-white to-rose-50/20 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
@@ -316,8 +313,8 @@
           </div>
 
           <div class="flex items-center gap-2 text-xs text-slate-500 font-medium">
-            <span class="w-2 h-2 rounded-full bg-red-500"></span>
-            <span>Khung giờ đang chọn: Xuất bến đúng giờ • Trả khách tận nơi theo trạm</span>
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>Đón &amp; trả đúng trạm cố định • Bấm trực tiếp vào giờ chạy để chọn ghế ngay</span>
           </div>
         </div>
 
@@ -326,28 +323,38 @@
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="bg-slate-50/90 text-slate-600 text-[11px] font-black uppercase tracking-wider border-b border-slate-200">
-                <th class="py-3 px-6 w-[28%]">Tuyến Đường & Lộ Trình Trạm Dừng</th>
-                <th class="py-3 px-4 w-[20%]">Loại Xe & Hành Trình</th>
-                <th class="py-3 px-4 w-[34%]">Chọn Khung Giờ Xuất Bến Trong Ngày</th>
-                <th class="py-3 px-6 text-right w-[18%]">Giá Vé & Đặt Chỗ</th>
+                <th class="py-3 px-6 w-[27%]">Tuyến Đường &amp; Lộ Trình Trạm Dừng</th>
+                <th class="py-3 px-4 w-[21%]">Loại Xe &amp; Hành Trình</th>
+                <th class="py-3 px-4 w-[34%]">Khung Giờ Xuất Bến &amp; Ghế Trống</th>
+                <th class="py-3 px-6 text-right w-[18%]">Giá Vé &amp; Đặt Chỗ</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-xs">
               <tr
                 v-for="item in filteredDisplayList"
                 :key="item.id"
-                class="hover:bg-rose-50/20 transition-colors group"
+                class="hover:bg-rose-50/25 transition-colors group"
               >
                 <!-- Cột 1: Tuyến Đường & Lộ Trình Trạm Dừng -->
-                <td class="py-4 px-6 align-top">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-black text-sm text-slate-900 group-hover:text-red-600 transition">
-                      {{ cleanLocationName(item.origin) }}
-                    </span>
-                    <span class="text-rose-500 font-black">➔</span>
-                    <span class="font-black text-sm text-rose-600">
-                      {{ cleanLocationName(item.destination) }}
-                    </span>
+                <td class="py-4 px-6 align-middle">
+                  <div class="inline-block relative">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="font-black text-sm text-slate-900 group-hover:text-red-600 transition">
+                        {{ cleanLocationName(item.origin) }}
+                      </span>
+                      <span class="text-rose-500 font-black inline-block group-hover:translate-x-1 transition-transform duration-300">➔</span>
+                      <span class="font-black text-sm text-rose-600">
+                        {{ cleanLocationName(item.destination) }}
+                      </span>
+                      <span
+                        v-if="isPopularRoute(item)"
+                        class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-black"
+                      >
+                        Phổ biến
+                      </span>
+                    </div>
+                    <!-- Gạch chân kinetic chạy mượt khi hover hàng -->
+                    <span class="block h-[2px] w-0 group-hover:w-full bg-gradient-to-r from-red-500 via-rose-400 to-amber-400 transition-all duration-500 rounded-full mt-0.5"></span>
                   </div>
 
                   <div class="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5">
@@ -362,51 +369,94 @@
                       class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold border border-rose-200/80 transition cursor-pointer inline-flex items-center gap-1"
                     >
                       <span>📍</span>
-                      <span>Xem trạm dừng ({{ item.stops?.length || 6 }} trạm)</span>
+                      <span>Xem trạm dừng ({{ getRouteStopsCount(item) }} trạm)</span>
                     </button>
                   </div>
                 </td>
 
-                <!-- Cột 2: Loại Xe & Hành Trình -->
-                <td class="py-4 px-4 align-top">
-                  <span class="px-2.5 py-1 rounded-full text-[11px] font-bold inline-block border bg-rose-50 text-rose-700 border-rose-200">
-                    {{ item.bus_type || 'Ghế ngồi cao cấp VIP' }}
-                  </span>
-                  <div class="text-xs font-bold text-slate-800 font-mono mt-1.5">
-                    {{ item.distance_km }} km <span class="text-slate-300">•</span> {{ item.estimated_hours }}h
-                  </div>
-                  <div class="text-[10px] text-slate-400 mt-0.5">
-                    (Đã gồm nghỉ trạm)
+                <!-- Cột 2: Vòng Quay Quỹ Đạo Radar + Thông Số Hành Trình (Hoàn toàn khác trang Tìm chuyến) -->
+                <td class="py-4 px-4 align-middle min-w-[205px]">
+                  <div class="flex items-center gap-3">
+                    <!-- Vòng Radar Quỹ Đạo Xoay Độc Lạ -->
+                    <div class="relative w-12 h-12 shrink-0 flex items-center justify-center rounded-2xl bg-gradient-to-br from-rose-50 to-amber-50/70 border border-rose-200/80 shadow-2xs group-hover:scale-105 group-hover:border-rose-400 transition-all duration-300">
+                      <!-- Vòng tròn quỹ đạo xoay liên tục -->
+                      <svg class="w-10 h-10 orbit-ring-spin" viewBox="0 0 40 40" fill="none">
+                        <circle cx="20" cy="20" r="16" stroke="#FECDD3" stroke-width="2" />
+                        <circle
+                          cx="20"
+                          cy="20"
+                          r="16"
+                          stroke="#E11D48"
+                          stroke-width="2.2"
+                          stroke-dasharray="28 72"
+                          stroke-linecap="round"
+                        />
+                        <!-- Hạt quỹ đạo bay quanh vòng -->
+                        <circle cx="20" cy="4" r="2.6" fill="#F59E0B" />
+                      </svg>
+                      <!-- Số giờ ở tâm vòng radar -->
+                      <span class="absolute text-[10px] font-black text-rose-700 font-mono">
+                        {{ item.estimated_hours }}h
+                      </span>
+                    </div>
+
+                    <!-- Thông tin xe & khoảng cách -->
+                    <div class="min-w-0 flex-1 space-y-1">
+                      <span
+                        class="px-2.5 py-0.5 rounded-full text-[11px] font-bold inline-block border bg-rose-50 text-rose-700 border-rose-200 max-w-full truncate"
+                        :title="item.bus_type"
+                      >
+                        {{ item.bus_type || 'Giường nằm VIP' }}
+                      </span>
+                      <div class="text-xs font-black text-slate-800 font-mono flex items-center gap-1.5">
+                        <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+                        <span>{{ item.distance_km }} km</span>
+                      </div>
+                      <div class="text-[10px] text-slate-400 font-medium">
+                        Chạy đều 2 chiều/ngày
+                      </div>
+                    </div>
                   </div>
                 </td>
 
-                <!-- Cột 3: Khung Giờ Xuất Bến Trong Ngày (Giờ Thật Từ DB - Bấm để chuyển sang Tìm Chuyến) -->
-                <td class="py-4 px-4 align-top">
+                <!-- Cột 3: Khung Giờ Xuất Bến Trong Ngày + Số Ghế Trống Thực Tế -->
+                <td class="py-4 px-4 align-middle">
                   <div class="space-y-2">
-                    <!-- Pills Khung Giờ Thật Từ Database -->
                     <div v-if="getRouteTrips(item).length > 0" class="flex flex-wrap items-center gap-1.5">
                       <button
                         v-for="trip in getRouteTrips(item)"
                         :key="trip.id || trip.departure_time"
                         type="button"
-                        @click="goToTripSearch(item, trip)"
-                        class="px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold transition cursor-pointer select-none border flex items-center gap-1.5 group/pill shadow-2xs hover:shadow-xs active:scale-95"
+                        @click="goToTripDirect(item, trip)"
+                        class="px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition cursor-pointer select-none border flex items-center gap-1.5 group/pill shadow-2xs hover:shadow-xs active:scale-95"
                         :class="trip.can_book
                           ? 'bg-white hover:bg-red-600 hover:text-white hover:border-red-600 text-slate-800 border-slate-200'
                           : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100'"
-                        :title="trip.can_book ? `Bấm để tìm và đặt vé chuyến ${trip.departure_time}` : `Chuyến ${trip.departure_time} đã qua giờ hoặc hết vé`"
+                        :title="trip.can_book ? `Xe ${trip.bus_plate} (${trip.bus_type}) • Còn ${trip.available_seats} chỗ • Bấm để chọn ghế ngay` : `Chuyến ${trip.departure_time} đã xuất bến hoặc hết vé`"
                       >
-                        <span class="w-1.5 h-1.5 rounded-full" :class="trip.can_book ? 'bg-emerald-500 group-hover/pill:bg-white' : 'bg-slate-400'"></span>
+                        <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="trip.can_book ? 'bg-emerald-500 group-hover/pill:bg-white' : 'bg-slate-400'"></span>
                         <span>{{ trip.departure_time }}</span>
-                        <span class="text-[10px] text-slate-400 group-hover/pill:text-white transition">➔</span>
+                        <span
+                          v-if="hasDuplicateDepartureTime(item, trip)"
+                          class="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 group-hover/pill:bg-white/20 group-hover/pill:text-white font-sans font-bold"
+                        >
+                          {{ trip.bus_plate }}
+                        </span>
+                        <span
+                          class="text-[10px] px-1.5 py-0.2 rounded-md font-sans font-bold transition"
+                          :class="trip.can_book
+                            ? 'bg-emerald-50 text-emerald-700 group-hover/pill:bg-white/20 group-hover/pill:text-white'
+                            : 'bg-slate-200/70 text-slate-500'"
+                        >
+                          {{ trip.can_book ? `${trip.available_seats} chỗ` : 'Ngừng đặt' }}
+                        </span>
                       </button>
                     </div>
 
-                    <!-- Trường hợp hôm nay chưa có chuyến mở bán -->
                     <div v-else class="flex items-center gap-2 py-1">
                       <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/80 text-[11px] font-semibold">
                         <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                        Chưa có chuyến mở bán hôm nay
+                        Chưa có chuyến mở bán ngày này
                       </span>
                       <button
                         type="button"
@@ -417,21 +467,22 @@
                       </button>
                     </div>
 
-                    <!-- Ghi chú khung giờ -->
+                    <!-- Tóm tắt gọn (không lặp dòng chữ thừa ở mọi hàng) -->
                     <div v-if="getRouteTrips(item).length > 0" class="text-[11px] flex flex-wrap items-center gap-2 pt-0.5 text-slate-500">
                       <span class="text-emerald-700 font-bold flex items-center gap-1">
                         <span>✓</span>
-                        <span>{{ getRouteTrips(item).length }} chuyến trong ngày</span>
+                        <span>{{ getRouteTrips(item).length }} chuyến/ngày</span>
                       </span>
-                      <span class="text-slate-400">
-                        • Bấm vào giờ để chuyển sang tìm chuyến & đặt chỗ
+                      <span class="text-slate-300">•</span>
+                      <span class="font-semibold text-slate-600">
+                        Còn <strong class="text-slate-900">{{ getTotalAvailableSeats(item) }}</strong> chỗ mở đặt
                       </span>
                     </div>
                   </div>
                 </td>
 
                 <!-- Cột 4: Giá Vé & Đặt Chỗ -->
-                <td class="py-4 px-6 text-right align-top whitespace-nowrap">
+                <td class="py-4 px-6 text-right align-middle whitespace-nowrap">
                   <div>
                     <span class="text-xl sm:text-2xl font-black text-red-600 font-mono tracking-tight block">
                       {{ formatPrice(getSelectedTrip(item.id)?.base_price || item.min_price) }}
@@ -445,10 +496,10 @@
                     <button
                       type="button"
                       @click="goToTripSearch(item)"
-                      class="px-5 py-2.5 rounded-full bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-black text-xs transition shadow-sm hover:shadow-md inline-flex items-center gap-1.5 cursor-pointer active:scale-98"
+                      class="btn-glass-shine relative overflow-hidden group/btn px-5 py-2.5 rounded-full bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-black text-xs transition shadow-sm hover:shadow-md hover:shadow-red-500/25 inline-flex items-center gap-1.5 cursor-pointer active:scale-98"
                     >
-                      <span>Tìm & Đặt Chuyến</span>
-                      <span>➔</span>
+                      <span>Tìm &amp; Đặt Chuyến</span>
+                      <span class="group-hover/btn:translate-x-1 transition-transform">➔</span>
                     </button>
                   </div>
                 </td>
@@ -512,22 +563,29 @@
               KHUNG GIỜ XUẤT BẾN ({{ getRouteTrips(item).length }} CHUYẾN/NGÀY):
             </div>
 
-            <div v-if="getRouteTrips(item).length > 0" class="flex flex-wrap items-center gap-2.5">
+            <div v-if="getRouteTrips(item).length > 0" class="flex flex-wrap items-center gap-2">
               <button
-                v-for="(trip, tIdx) in getRouteTrips(item)"
+                v-for="trip in getRouteTrips(item)"
                 :key="trip.id || trip.departure_time"
                 type="button"
                 @click="selectTripForRoute(item.id, trip)"
                 :class="[
                   getSelectedTrip(item.id)?.id === trip.id
                     ? 'bg-red-600 text-white border-red-600 shadow-xs'
-                    : tIdx === 1
-                    ? 'border-amber-300 bg-amber-50/40 text-slate-800 hover:border-amber-400'
-                    : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300'
+                    : trip.can_book
+                    ? 'border-slate-200 bg-white text-slate-800 hover:border-red-300'
+                    : 'border-slate-200 bg-slate-50 text-slate-400'
                 ]"
-                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-mono font-bold transition cursor-pointer border active:scale-95"
+                class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-mono font-bold transition cursor-pointer border active:scale-95 flex items-center gap-1.5"
               >
-                {{ trip.departure_time }}
+                <span>{{ trip.departure_time }}</span>
+                <span v-if="hasDuplicateDepartureTime(item, trip)" class="text-[10px] font-sans opacity-85">{{ trip.bus_plate }}</span>
+                <span
+                  class="text-[10px] px-1.5 py-0.2 rounded font-sans font-bold"
+                  :class="getSelectedTrip(item.id)?.id === trip.id ? 'bg-white/20 text-white' : (trip.can_book ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-500')"
+                >
+                  {{ trip.can_book ? `${trip.available_seats} chỗ` : 'Hết' }}
+                </span>
               </button>
             </div>
 
@@ -564,7 +622,7 @@
 
             <button
               type="button"
-              @click="goToTripSearch(item, getSelectedTrip(item.id))"
+              @click="goToTripDirect(item, getSelectedTrip(item.id))"
               class="px-6 py-3 rounded-full bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs sm:text-sm transition cursor-pointer shadow-sm hover:shadow-md active:scale-95 flex items-center gap-1.5 whitespace-nowrap"
             >
               <span>Chọn Chuyến</span>
@@ -599,24 +657,33 @@
           </button>
         </div>
 
-        <!-- Danh sách trạm dừng chuẩn 6 trạm -->
-        <div class="space-y-3 py-1 max-h-[60vh] overflow-y-auto custom-scrollbar pr-1">
-          <div
-            v-for="(stop, sIdx) in getRouteStopsList(selectedRouteForStops)"
-            :key="sIdx"
-            class="flex items-start gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100"
-          >
-            <div class="w-7 h-7 rounded-full bg-red-100 text-red-600 font-black text-xs flex items-center justify-center shrink-0">
-              {{ sIdx + 1 }}
-            </div>
-            <div class="flex-1">
-              <div class="flex items-center justify-between">
+        <!-- Danh sách trạm dừng dạng Timeline dọc trực quan -->
+        <div class="py-2 pl-4 pr-1 max-h-[60vh] overflow-y-auto custom-scrollbar">
+          <div class="relative border-l-2 border-rose-200 pl-6 space-y-4">
+            <div
+              v-for="(stop, sIdx) in getRouteStopsList(selectedRouteForStops)"
+              :key="sIdx"
+              class="relative p-3 rounded-2xl bg-slate-50 border border-slate-100"
+            >
+              <!-- Nút mốc trên trục Timeline -->
+              <span
+                class="absolute -left-[33px] top-4 w-4 h-4 rounded-full border-2 border-white shadow-xs flex items-center justify-center"
+                :class="sIdx === 0 ? 'bg-red-600' : (sIdx === getRouteStopsList(selectedRouteForStops).length - 1 ? 'bg-emerald-600' : 'bg-rose-400')"
+              ></span>
+              <div class="flex items-center justify-between gap-2">
                 <h4 class="font-black text-xs text-slate-900">{{ stop.stop_name }}</h4>
-                <span class="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
+                <span
+                  class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0"
+                  :class="sIdx === 0
+                    ? 'bg-red-50 text-red-700 border-red-200'
+                    : (sIdx === getRouteStopsList(selectedRouteForStops).length - 1
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-white text-slate-600 border-slate-200')"
+                >
                   {{ stop.time_offset || `+${sIdx * 35} phút` }}
                 </span>
               </div>
-              <p class="text-[11px] text-slate-500 mt-0.5">{{ stop.address || 'Điểm đón/trả khách cố định' }}</p>
+              <p class="text-[11px] text-slate-500 mt-1">{{ stop.address || 'Điểm đón/trả khách cố định' }}</p>
             </div>
           </div>
         </div>
@@ -812,6 +879,34 @@ const getRouteStopsCount = (item) => {
   return getRouteStopsList(item).length;
 };
 
+const getTotalAvailableSeats = (item) => {
+  return getRouteTrips(item)
+    .filter(t => t.can_book)
+    .reduce((sum, t) => sum + Number(t.available_seats || 0), 0);
+};
+
+const hasDuplicateDepartureTime = (item, trip) => {
+  const list = getRouteTrips(item);
+  return list.filter(t => t.departure_time === trip.departure_time).length > 1;
+};
+
+const isPopularRoute = (item) => {
+  return getRouteTrips(item).length >= 3 || (item.destination || '').includes('Huế') || (item.origin || '').includes('Huế');
+};
+
+// Bấm trực tiếp vào 1 khung giờ còn mở đặt -> vào thẳng màn hình chọn ghế của chuyến đó
+const goToTripDirect = (item, trip) => {
+  if (trip?.id && trip.can_book) {
+    if (!page.props.auth?.user) {
+      showAuthModal.value = true;
+      return;
+    }
+    router.visit(`/trips/${trip.id}`);
+    return;
+  }
+  goToTripSearch(item, trip);
+};
+
 // Chuyển sang trang Tìm Chuyến (/trips) để khách xem và đặt chỗ
 const goToTripSearch = (item, trip = null) => {
   const origin = item.origin || '';
@@ -887,8 +982,16 @@ const formatPrice = (val) => {
 }
 
 /* =====================================================================
-   HIỆU ỨNG XE KHÁCH LƯỚT ÊM TRÊN CẦU RỒNG BAN NGÀY (WHITE DAYLIGHT THEME)
+   HIỆU ỨNG NỀN ĐỎ NHẸ QUÉT NGANG + XE KHÁCH LƯỚT ÊM TRÊN CẦU RỒNG BAN NGÀY
    ===================================================================== */
+@keyframes heroRedSweep {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(240%); }
+}
+.animate-hero-red-sweep {
+  animation: heroRedSweep 11s ease-in-out infinite;
+}
+
 @keyframes roadDashLight {
   0% { background-position: 0 0; }
   100% { background-position: -80px 0; }
@@ -919,6 +1022,35 @@ const formatPrice = (val) => {
 }
 .animate-cloud {
   animation: cloudFloat 6s ease-in-out infinite;
+}
+
+/* Vòng Radar Quỹ Đạo xoay mượt quanh số giờ hành trình trong Bảng Lịch Trình */
+@keyframes orbitRingSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+.orbit-ring-spin {
+  animation: orbitRingSpin 5.5s linear infinite;
+}
+tr.group:hover .orbit-ring-spin {
+  animation-duration: 2.2s;
+}
+
+.btn-glass-shine::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: skewX(-20deg);
+  animation: btnGlassSweep 4s infinite;
+}
+@keyframes btnGlassSweep {
+  0% { left: -120%; }
+  25% { left: 180%; }
+  100% { left: 180%; }
 }
 
 @keyframes wheelSpin {

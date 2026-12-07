@@ -641,9 +641,9 @@ const maintForm = reactive({
 });
 
 const fuelForm = reactive({
-  plate_number: props.buses?.[0]?.license_plate || '43B-067.89',
+  plate_number: props.buses?.[0]?.license_plate || '',
   driver_name: '',
-  trip_code: 'BH-0039',
+  trip_code: '',
   distance_km: 310,
   liters_filled: 68.2,
   fuel_rate_standard: 22.0,
@@ -652,7 +652,7 @@ const fuelForm = reactive({
 });
 
 const fixedForm = reactive({
-  plate_number: props.buses?.[0]?.license_plate || '43B-012.34',
+  plate_number: props.buses?.[0]?.license_plate || '',
   expense_category: 'INSURANCE',
   title: 'Bảo hiểm trách nhiệm dân sự & thân vỏ',
   provider_name: 'Bảo hiểm PVI',

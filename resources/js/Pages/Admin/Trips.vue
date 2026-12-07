@@ -122,6 +122,7 @@ const tripForm = useForm({
     route_id: '',
     bus_id: '',
     driver_id: '',
+    conductor_id: '',
     departure_time: '',
     arrival_time: '',
     base_price: 150000,
@@ -1013,9 +1014,9 @@ const formatCurrency = (val) => new Intl.NumberFormat('vi-VN', { style: 'currenc
                             <!-- Xe, Tài Xế & Sức chứa 30 chỗ -->
                             <div class="grid grid-cols-2 gap-2 text-xs">
                                 <div class="p-2.5 bg-slate-50 rounded-xl space-y-0.5">
-                                    <span class="text-[10px] text-slate-400 uppercase font-bold block">Xe Buýt</span>
+                                    <span class="text-[10px] text-slate-400 uppercase font-bold block">Phương Tiện</span>
                                     <div class="font-black text-slate-800 font-mono">{{ t.bus_plate }}</div>
-                                    <div class="text-[10px] text-slate-500">VIP 30 Chỗ</div>
+                                    <div class="text-[10px] text-slate-500">{{ t.bus_type || 'Giường nằm VIP' }}</div>
                                 </div>
                                 <div class="p-2.5 bg-slate-50 rounded-xl space-y-0.5">
                                     <span class="text-[10px] text-slate-400 uppercase font-bold block">Tài Xế</span>
@@ -1383,11 +1384,15 @@ const formatCurrency = (val) => new Intl.NumberFormat('vi-VN', { style: 'currenc
                         </select>
                     </div>
 
+                    <div v-if="tripForm.hasErrors" class="p-3 bg-red-50 border border-red-300 rounded-xl text-red-700 text-xs font-bold">
+                        {{ tripForm.errors.bus_id || tripForm.errors.driver_id || tripForm.errors.conductor_id || tripForm.errors.arrival_time || Object.values(tripForm.errors)[0] }}
+                    </div>
+
                     <div class="grid grid-cols-2 gap-3">
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Xe Buýt (30 Chỗ) *</label>
+                            <label class="block font-bold text-slate-700 mb-1">Xe Khách Giường Nằm *</label>
                             <select v-model="tripForm.bus_id" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:bg-white outline-none">
-                                <option value="" disabled>-- Chọn xe buýt --</option>
+                                <option value="" disabled>-- Chọn xe --</option>
                                 <option v-for="b in busesList" :key="b.id" :value="b.id">{{ b.license_plate }} ({{ b.bus_type }})</option>
                             </select>
                         </div>
@@ -1398,6 +1403,14 @@ const formatCurrency = (val) => new Intl.NumberFormat('vi-VN', { style: 'currenc
                                 <option v-for="d in driversList" :key="d.id" :value="d.id">{{ d.name }}</option>
                             </select>
                         </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Lơ Xe Phụ Trách (Tùy chọn)</label>
+                        <select v-model="tripForm.conductor_id" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:bg-white outline-none">
+                            <option value="">-- Chưa phân công lơ xe --</option>
+                            <option v-for="c in conductorsList" :key="c.id" :value="c.id">{{ c.name }}</option>
+                        </select>
                     </div>
 
                     <div class="grid grid-cols-2 gap-3">
@@ -1507,7 +1520,7 @@ const formatCurrency = (val) => new Intl.NumberFormat('vi-VN', { style: 'currenc
                     <div v-if="assignForm.hasErrors || $page.props.flash?.error" class="p-3.5 bg-red-50 border-2 border-red-300 rounded-2xl text-red-700 text-xs font-bold flex items-start gap-2.5 shadow-sm">
                         <span class="text-lg shrink-0">⚠️</span>
                         <div class="leading-relaxed">
-                            {{ assignForm.errors.driver_id || assignForm.errors.bus_id || assignForm.errors.conflict || $page.props.flash?.error }}
+                            {{ assignForm.errors.driver_id || assignForm.errors.second_driver_id || assignForm.errors.conductor_id || assignForm.errors.second_conductor_id || assignForm.errors.bus_id || assignForm.errors.conflict || $page.props.flash?.error }}
                         </div>
                     </div>
                     <div>
@@ -1526,7 +1539,7 @@ const formatCurrency = (val) => new Intl.NumberFormat('vi-VN', { style: 'currenc
                     </div>
 
                     <div>
-                        <label class="block font-bold text-slate-700 mb-1">Phương Tiện (Xe Buýt 30 Chỗ)</label>
+                        <label class="block font-bold text-slate-700 mb-1">Phương Tiện (Xe Khách)</label>
                         <select v-model="assignForm.bus_id" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800">
                             <option v-for="b in busesList" :key="b.id" :value="b.id">{{ b.license_plate }} ({{ b.bus_type }})</option>
                         </select>

@@ -58,7 +58,7 @@ class DriverController extends Controller
             if ($driverId) {
                 $currentDriver = Driver::find($driverId);
             } else {
-                $currentDriver = $drivers->firstWhere('name', 'Bùi Tiến Dũng') ?? $drivers->first();
+                $currentDriver = $drivers->first(fn($d) => str_contains($d->name, 'Bùi Tiến Dũng')) ?? $drivers->first();
             }
             if (!$currentDriver) {
                 $currentDriver = $drivers->first();
@@ -533,30 +533,38 @@ class DriverController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        // Hệ thống thông báo thông minh
+        if ($currentDriver) {
+            $expRaw = $currentDriver->license_expiry ?? $currentDriver->license_expires_at ?? null;
+            $currentDriver->setAttribute('license_expires_at', $expRaw ? Carbon::parse($expRaw)->format('d/m/Y') : '15/12/2028');
+        }
+
+        // Hệ thống thông báo thông minh từ dữ liệu thật
+        $firstTodayTrip = $todayTrips->first();
         $notifications = [
             [
                 'id' => 1,
                 'type' => 'TRIP_ASSIGNED',
-                'title' => 'Chuyến xe mới được phân công',
-                'content' => 'Bạn được phân công chuyến Đà Nẵng → Hội An (08:00). Xe 43B-012.34.',
-                'time' => '30 phút trước',
+                'title' => 'Chuyến xe được phân công hôm nay',
+                'content' => $firstTodayTrip
+                    ? "Bạn phụ trách chuyến {$firstTodayTrip->route?->name} (" . Carbon::parse($firstTodayTrip->departure_time)->format('H:i') . "). Xe " . ($firstTodayTrip->bus?->license_plate ?? 'chính') . "."
+                    : 'Hiện tại lịch chạy đã đồng bộ đầy đủ theo ca làm việc của bạn.',
+                'time' => 'Hôm nay',
                 'read' => false
             ],
             [
                 'id' => 2,
                 'type' => 'REMINDER',
-                'title' => 'Nhắc nhở giờ khởi hành',
-                'content' => 'Còn 60 phút nữa chuyến xe tiếp theo của bạn sẽ khởi hành. Vui lòng kiểm tra xe!',
+                'title' => 'Nhắc nhở kiểm tra an toàn xe',
+                'content' => 'Vui lòng thực hiện kiểm tra phanh, lốp, đèn trước giờ xuất bến 30 phút.',
                 'time' => '1 giờ trước',
                 'read' => false
             ],
             [
                 'id' => 3,
                 'type' => 'LICENSE_WARNING',
-                'title' => 'Hạn giấy phép lái xe Hạng E',
-                'content' => 'GPLX số ' . ($currentDriver->license_number ?? 'B2-99887766') . ' còn hạn đến 12/2027.',
-                'time' => '1 ngày trước',
+                'title' => 'Thông tin giấy phép lái xe',
+                'content' => 'GPLX số ' . ($currentDriver?->license_number ?? 'Đang cập nhật') . ' có hiệu lực đến ' . ($currentDriver?->license_expires_at ?? '15/12/2028') . '.',
+                'time' => 'Đã xác thực',
                 'read' => true
             ]
         ];

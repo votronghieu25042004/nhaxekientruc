@@ -6,7 +6,7 @@ use Illuminate\Notifications\Notifiable;
 class User extends Authenticatable {
     use Notifiable;
     protected $fillable = [
-        'name', 'email', 'phone', 'role', 'password', 'status', 
+        'name', 'email', 'phone', 'cccd_number', 'avatar', 'cccd_path', 'role', 'password', 'status', 
         'reward_points', 'loyalty_tier', 'driver_id',
         'is_student', 'student_registered_at', 'student_discount_expires_at', 
         'student_first_trip_used', 'membership_plan', 'membership_discount_percent', 'membership_expires_at'

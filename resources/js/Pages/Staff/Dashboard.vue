@@ -1398,11 +1398,11 @@ onBeforeUnmount(() => {
                 <span class="text-[9px] sm:text-[10px] bg-[#10b981] text-slate-950 px-2 py-0.5 rounded-full font-black uppercase tracking-wider shadow-xs shrink-0">ONLINE</span>
               </div>
               <p class="text-[11px] sm:text-xs text-red-100 flex items-center gap-1.5 font-medium flex-wrap mt-0.5">
-                <span class="font-bold text-white">{{ activeConductor?.name || user?.name || 'Bùi Gia Huy' }}</span>
+                <span class="font-bold text-white">{{ activeConductor?.name || user?.name || 'Lơ xe Nhà xe Kiến Trúc' }}</span>
                 <span>•</span>
-                <span class="font-mono text-amber-200 font-bold">Xe: {{ currentBus?.license_plate || currentTrip?.bus?.license_plate || '43B-067.89' }}</span>
+                <span class="font-mono text-amber-200 font-bold">Xe: {{ currentBus?.license_plate || currentTrip?.bus?.license_plate || 'Chưa phân xe' }}</span>
                 <span class="hidden sm:inline">•</span>
-                <span class="hidden sm:inline">Tài xế: {{ currentTrip?.driver?.name || 'Bùi Tiến Dũng' }}</span>
+                <span class="hidden sm:inline">Tài xế: {{ currentTrip?.driver?.name || 'Chưa phân công' }}</span>
               </p>
             </div>
           </div>
@@ -3947,11 +3947,11 @@ onBeforeUnmount(() => {
                 <span class="px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 font-black text-[10px] uppercase">
                   Tài khoản chính 1
                 </span>
-                <span class="font-mono text-xs font-bold text-amber-900 bg-white px-2 py-0.5 rounded border border-amber-300">Xe: 43B-067.89</span>
+                <span class="font-mono text-xs font-bold text-amber-900 bg-white px-2 py-0.5 rounded border border-amber-300">Xe: 43B-012.34</span>
               </div>
               <div>
-                <strong class="text-sm font-black text-slate-900 block">Nguyễn Văn Phúc (Lơ Xe Trưởng)</strong>
-                <span class="text-xs text-slate-600 block">Tuyến: Đà Nẵng ⇄ Quảng Bình</span>
+                <strong class="text-sm font-black text-slate-900 block">Nguyễn Văn Phúc (Lơ Xe)</strong>
+                <span class="text-xs text-slate-600 block">Tuyến: Đà Nẵng ⇄ Thừa Thiên Huế</span>
               </div>
               <div class="p-2.5 rounded-xl bg-white/90 border border-amber-200 text-xs space-y-1 font-mono">
                 <div class="flex justify-between">
